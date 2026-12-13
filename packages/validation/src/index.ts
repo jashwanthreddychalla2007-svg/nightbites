@@ -216,3 +216,75 @@ export const customerRoomAddressSchema = z
     dropPreference: z.enum(['ROOM_DOOR', 'BLOCK_LOBBY', 'CALL_ON_ARRIVAL']).default('ROOM_DOOR'),
   })
   .strict();
+
+const hhmmRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export const adminUpdateStoreAvailabilitySchema = z
+  .object({
+    mode: z.enum(['AUTO', 'MANUAL_OPEN', 'MANUAL_CLOSED']),
+    manualReason: z.string().trim().max(200).optional(),
+  })
+  .strict();
+
+export const adminUpdateWeeklyHoursSchema = z
+  .object({
+    days: z
+      .array(
+        z.object({
+          dayOfWeek: z.number().int().min(0).max(6),
+          isActive: z.boolean(),
+          opensAt: z.string().regex(hhmmRegex, 'Invalid HH:MM opening time'),
+          closesAt: z.string().regex(hhmmRegex, 'Invalid HH:MM closing time'),
+        }),
+      )
+      .min(1)
+      .max(7),
+  })
+  .strict();
+
+export const adminBannerSchema = z
+  .object({
+    title: z.string().trim().min(2).max(120),
+    subtitle: z.string().trim().min(2).max(240),
+    ctaLabel: z.string().trim().min(1).max(40),
+    ctaHref: z.string().trim().min(1).max(120),
+    imageUrl: z.string().trim().min(1).max(500000).default('/images/brand/banner-late-night.svg'),
+    sortOrder: z.number().int().min(0).max(999).default(0),
+    isActive: z.boolean().default(true),
+  })
+  .strict();
+
+export const adminCategorySchema = z
+  .object({
+    slug: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/).min(2).max(60),
+    name: z.string().trim().min(2).max(80),
+    iconName: z.string().trim().max(40).optional(),
+    sortOrder: z.number().int().min(0).max(999).default(0),
+    isActive: z.boolean().default(true),
+  })
+  .strict();
+
+export const adminCouponSchema = z
+  .object({
+    code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,32}$/),
+    discountType: z.enum(['FLAT_PAISE', 'PERCENT_BPS']),
+    discountValue: z.number().int().positive().max(100000),
+    maxDiscountPaise: z.number().int().positive().max(100000).nullable().optional(),
+    minOrderPaise: z.number().int().min(0).max(500000).default(0),
+    firstOrderOnly: z.boolean().default(false),
+    maxRedemptionsTotal: z.number().int().positive().max(100000).nullable().optional(),
+    isActive: z.boolean().default(true),
+    daysValid: z.number().int().min(1).max(3650).default(30),
+  })
+  .strict();
+
+export const adminRiderSchema = z
+  .object({
+    displayName: z.string().trim().min(2).max(100),
+    phone: z.string().trim().min(8).max(20),
+    vehicleType: z.enum(['ON_FOOT', 'BICYCLE', 'SCOOTER']).default('ON_FOOT'),
+    assignedHostelCode: z.string().trim().min(2).max(20).default('ALL'),
+    isActive: z.boolean().default(true),
+    isOnline: z.boolean().default(false),
+  })
+  .strict();

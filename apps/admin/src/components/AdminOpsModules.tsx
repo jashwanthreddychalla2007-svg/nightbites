@@ -1,0 +1,603 @@
+'use client';
+
+import React, { useState } from 'react';
+import {
+  BarChart3,
+  ClipboardList,
+  Download,
+  Image as ImageIcon,
+  Layers,
+  Plus,
+  Search,
+  Tag,
+  Trash2,
+  UserCheck,
+} from 'lucide-react';
+import { NbButton } from '@nightbite/web-ui';
+import { formatInrPaise } from '@nightbite/localization';
+import type {
+  AdminBannerView,
+  AdminCategoryView,
+  AdminCouponView,
+  AdminRiderView,
+} from '@nightbite/domain-types';
+
+export function BannersPanel({
+  banners,
+  onCreate,
+  onToggle,
+  onDelete,
+}: {
+  banners: AdminBannerView[];
+  onCreate: (input: Omit<AdminBannerView, 'id'>) => void;
+  onToggle: (id: string, isActive: boolean) => void;
+  onDelete: (id: string) => void;
+}) {
+  const [title, setTitle] = useState('');
+  const [subtitle, setSubtitle] = useState('');
+  const [ctaLabel, setCtaLabel] = useState('Order Now');
+  const [ctaHref, setCtaHref] = useState('/snacks');
+  const [imageUrl, setImageUrl] = useState('/images/brand/banner-late-night.svg');
+  const [sortOrder, setSortOrder] = useState('1');
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
+        <h2 className="font-display text-lg font-black text-[#111827] flex items-center gap-2">
+          <ImageIcon className="h-5 w-5 text-[#C2410C]" /> Homepage Banners
+        </h2>
+        <p className="text-xs text-[#6B7280] mt-0.5">
+          Manage promotional hero campaigns displayed at the top of the NIGHTBITE customer storefront.
+        </p>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!title.trim() || !subtitle.trim()) return;
+            onCreate({
+              title: title.trim(),
+              subtitle: subtitle.trim(),
+              ctaLabel: ctaLabel.trim() || 'Explore',
+              ctaHref: ctaHref.trim() || '/snacks',
+              imageUrl: imageUrl.trim() || '/images/brand/banner-late-night.svg',
+              sortOrder: Math.max(0, Number(sortOrder || 0)),
+              isActive: true,
+            });
+            setTitle('');
+            setSubtitle('');
+          }}
+          className="mt-4 grid gap-3 sm:grid-cols-3 text-xs items-end"
+        >
+          <div>
+            <label className="block font-bold mb-1">Banner Title</label>
+            <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Exam Week Midnight Combos" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block font-bold mb-1">Subtitle / Offer Message</label>
+            <input required value={subtitle} onChange={(e) => setSubtitle(e.target.value)} placeholder="Flat ₹25 off orders above ₹149 using STUDY50" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+          </div>
+          <div>
+            <label className="block font-bold mb-1">CTA Label</label>
+            <input required value={ctaLabel} onChange={(e) => setCtaLabel(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+          </div>
+          <div>
+            <label className="block font-bold mb-1">Target Route</label>
+            <select value={ctaHref} onChange={(e) => setCtaHref(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
+              <option value="/snacks">Snacks Storefront (/snacks)</option>
+              <option value="/fresh-meals">Canteen Meals (/fresh-meals)</option>
+              <option value="/combos">Study Combos (/combos)</option>
+              <option value="/offers">Offers (/offers)</option>
+            </select>
+          </div>
+          <div className="flex gap-2 items-end">
+            <div className="flex-1">
+              <label className="block font-bold mb-1">Image URL</label>
+              <input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-mono text-[11px]" />
+            </div>
+            <div className="w-16">
+              <label className="block font-bold mb-1">Order</label>
+              <input type="number" min="0" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-2" />
+            </div>
+            <NbButton type="submit" size="sm">
+              <Plus className="h-3.5 w-3.5" /> Add
+            </NbButton>
+          </div>
+        </form>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        {banners.map((b) => (
+          <div key={b.id} className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs flex flex-col justify-between gap-3 text-xs">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className={`rounded px-2 py-0.5 text-[10px] font-black ${b.isActive ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#6B7280]'}`}>
+                    {b.isActive ? 'ACTIVE' : 'HIDDEN'}
+                  </span>
+                  <span className="text-[11px] font-bold text-[#6B7280]">Sort #{b.sortOrder} · {b.ctaHref}</span>
+                </div>
+                <h3 className="font-display text-base font-black text-[#111827] mt-1">{b.title}</h3>
+                <p className="text-[#4B5563] mt-0.5">{b.subtitle}</p>
+              </div>
+              <img src={b.imageUrl} alt={b.title} className="h-14 w-20 rounded-xl object-cover border border-[#E5E7EB] bg-[#F7F8FA] shrink-0" />
+            </div>
+            <div className="flex justify-between items-center border-t border-[#F3F4F6] pt-2.5">
+              <span className="font-bold text-[#C2410C]">Button: {b.ctaLabel}</span>
+              <div className="flex gap-2">
+                <NbButton size="sm" variant="secondary" onClick={() => onToggle(b.id, !b.isActive)}>
+                  {b.isActive ? 'Hide Banner' : 'Activate'}
+                </NbButton>
+                <button type="button" onClick={() => onDelete(b.id)} className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-1.5 text-[#DC2626] cursor-pointer" aria-label={`Delete banner ${b.title}`}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function CategoriesPanel({
+  categories,
+  onCreate,
+  onToggle,
+  onDelete,
+}: {
+  categories: AdminCategoryView[];
+  onCreate: (input: { slug: string; name: string; iconName: string; sortOrder: number; isActive: boolean }) => void;
+  onToggle: (id: string, isActive: boolean) => void;
+  onDelete: (id: string) => void;
+}) {
+  const [name, setName] = useState('');
+  const [slug, setSlug] = useState('');
+  const [iconName, setIconName] = useState('sparkles');
+  const [sortOrder, setSortOrder] = useState('10');
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
+        <h2 className="font-display text-lg font-black text-[#111827] flex items-center gap-2">
+          <Layers className="h-5 w-5 text-[#C2410C]" /> Categories Management
+        </h2>
+        <p className="text-xs text-[#6B7280] mt-0.5">
+          Add, organize, or pause storefront categories synced with product grouping.
+        </p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!name.trim()) return;
+            const computedSlug = (slug.trim() || name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')).replace(/^-|-$/g, '');
+            onCreate({
+              name: name.trim(),
+              slug: computedSlug,
+              iconName: iconName.trim() || 'tag',
+              sortOrder: Math.max(0, Number(sortOrder || 0)),
+              isActive: true,
+            });
+            setName('');
+            setSlug('');
+          }}
+          className="mt-4 grid gap-3 sm:grid-cols-5 text-xs items-end"
+        >
+          <div className="sm:col-span-2">
+            <label className="block font-bold mb-1">Category Name</label>
+            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Energy Drinks" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+          </div>
+          <div>
+            <label className="block font-bold mb-1">Slug</label>
+            <input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="energy-drinks" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-mono" />
+          </div>
+          <div>
+            <label className="block font-bold mb-1">Sort Order</label>
+            <input type="number" min="0" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+          </div>
+          <NbButton type="submit" size="sm">
+            <Plus className="h-3.5 w-3.5" /> Add Category
+          </NbButton>
+        </form>
+      </div>
+
+      <div className="rounded-2xl border border-[#E5E7EB] bg-white overflow-x-auto text-xs shadow-xs">
+        <table className="w-full text-left">
+          <thead className="border-b bg-[#FAFAFC]">
+            <tr>
+              <th className="p-3">Category</th>
+              <th className="p-3">Slug</th>
+              <th className="p-3">Order</th>
+              <th className="p-3">Items</th>
+              <th className="p-3">Status</th>
+              <th className="p-3">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {categories.map((c) => (
+              <tr key={c.id}>
+                <td className="p-3 font-extrabold text-[#111827]">{c.name}</td>
+                <td className="p-3 font-mono text-[#6B7280]">{c.slug}</td>
+                <td className="p-3">{c.sortOrder}</td>
+                <td className="p-3 font-bold">{c.productCount ?? 0}</td>
+                <td className="p-3">
+                  <span className={`rounded px-2 py-0.5 text-[10px] font-black ${c.isActive ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#6B7280]'}`}>
+                    {c.isActive ? 'ACTIVE' : 'PAUSED'}
+                  </span>
+                </td>
+                <td className="p-3 flex gap-2">
+                  <NbButton size="sm" variant="secondary" onClick={() => onToggle(c.id, !c.isActive)}>
+                    {c.isActive ? 'Pause' : 'Enable'}
+                  </NbButton>
+                  <button type="button" onClick={() => onDelete(c.id)} className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-1.5 text-[#DC2626] cursor-pointer" aria-label={`Remove ${c.name}`}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+export function RidersPanel({
+  riders,
+  hostelCodes,
+  onCreate,
+  onUpdate,
+}: {
+  riders: AdminRiderView[];
+  hostelCodes: string[];
+  onCreate: (input: { displayName: string; phone: string; vehicleType: 'ON_FOOT' | 'BICYCLE' | 'SCOOTER'; assignedHostelCode: string }) => void;
+  onUpdate: (id: string, patch: Partial<AdminRiderView>) => void;
+}) {
+  const [displayName, setDisplayName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [vehicleType, setVehicleType] = useState<'ON_FOOT' | 'BICYCLE' | 'SCOOTER'>('ON_FOOT');
+  const [assignedHostelCode, setAssignedHostelCode] = useState('ALL');
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
+        <h2 className="font-display text-lg font-black text-[#111827] flex items-center gap-2">
+          <UserCheck className="h-5 w-5 text-[#C2410C]" /> Delivery Staff &amp; Runners
+        </h2>
+        <p className="text-xs text-[#6B7280] mt-0.5">
+          Onboard hostel delivery runners, assign hostel coverage, and monitor on-duty availability.
+        </p>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!displayName.trim() || !phone.trim()) return;
+            onCreate({ displayName: displayName.trim(), phone: phone.trim(), vehicleType, assignedHostelCode });
+            setDisplayName('');
+            setPhone('');
+          }}
+          className="mt-4 grid gap-3 sm:grid-cols-5 text-xs items-end"
+        >
+          <div>
+            <label className="block font-bold mb-1">Rider Name</label>
+            <input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Rohit Kumar" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+          </div>
+          <div>
+            <label className="block font-bold mb-1">Phone</label>
+            <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98..." className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+          </div>
+          <div>
+            <label className="block font-bold mb-1">Mode</label>
+            <select value={vehicleType} onChange={(e) => setVehicleType(e.target.value as 'ON_FOOT' | 'BICYCLE' | 'SCOOTER')} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
+              <option value="ON_FOOT">On Foot (Hostel Block)</option>
+              <option value="BICYCLE">Bicycle</option>
+              <option value="SCOOTER">Scooter / EV</option>
+            </select>
+          </div>
+          <div>
+            <label className="block font-bold mb-1">Assigned Hostel</label>
+            <select value={assignedHostelCode} onChange={(e) => setAssignedHostelCode(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
+              <option value="ALL">ALL HOSTELS</option>
+              {hostelCodes.map((code) => (
+                <option key={code} value={code}>{code}</option>
+              ))}
+            </select>
+          </div>
+          <NbButton type="submit" size="sm">
+            <Plus className="h-3.5 w-3.5" /> Add Rider
+          </NbButton>
+        </form>
+      </div>
+
+      <div className="rounded-2xl border border-[#E5E7EB] bg-white overflow-x-auto text-xs shadow-xs">
+        <table className="w-full text-left">
+          <thead className="border-b bg-[#FAFAFC]">
+            <tr>
+              <th className="p-3">Runner</th>
+              <th className="p-3">Phone</th>
+              <th className="p-3">Mode</th>
+              <th className="p-3">Hostel</th>
+              <th className="p-3">Duty Status</th>
+              <th className="p-3">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {riders.length === 0 ? (
+              <tr><td colSpan={6} className="p-5 text-center text-[#6B7280]">No delivery runners added yet.</td></tr>
+            ) : (
+              riders.map((r) => (
+                <tr key={r.id}>
+                  <td className="p-3 font-extrabold text-[#111827]">{r.displayName}</td>
+                  <td className="p-3 font-mono">{r.phone}</td>
+                  <td className="p-3">{r.vehicleType}</td>
+                  <td className="p-3 font-bold">{r.assignedHostelCode}</td>
+                  <td className="p-3">
+                    <span className={`rounded px-2 py-0.5 text-[10px] font-black ${r.isOnline ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#6B7280]'}`}>
+                      {r.isOnline ? 'ON DUTY' : 'OFFLINE'}
+                    </span>
+                  </td>
+                  <td className="p-3 flex gap-2">
+                    <NbButton size="sm" variant="secondary" onClick={() => onUpdate(r.id, { isOnline: !r.isOnline })}>
+                      {r.isOnline ? 'Set Offline' : 'Set On Duty'}
+                    </NbButton>
+                    <NbButton size="sm" variant={r.isActive ? 'secondary' : 'danger'} onClick={() => onUpdate(r.id, { isActive: !r.isActive })}>
+                      {r.isActive ? 'Active' : 'Suspended'}
+                    </NbButton>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+export function CouponsPanel({
+  coupons,
+  onCreate,
+  onToggle,
+  onDelete,
+}: {
+  coupons: AdminCouponView[];
+  onCreate: (input: {
+    code: string;
+    discountType: 'FLAT_PAISE' | 'PERCENT_BPS';
+    discountValue: number;
+    maxDiscountPaise: number | null;
+    minOrderPaise: number;
+    firstOrderOnly: boolean;
+    daysValid: number;
+  }) => void;
+  onToggle: (id: string, isActive: boolean) => void;
+  onDelete: (id: string) => void;
+}) {
+  const [code, setCode] = useState('');
+  const [discountType, setDiscountType] = useState<'FLAT_PAISE' | 'PERCENT_BPS'>('FLAT_PAISE');
+  const [valueInput, setValueInput] = useState('25');
+  const [maxCapRupees, setMaxCapRupees] = useState('40');
+  const [minOrderRupees, setMinOrderRupees] = useState('149');
+  const [firstOrderOnly, setFirstOrderOnly] = useState(false);
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
+        <h2 className="font-display text-lg font-black text-[#111827] flex items-center gap-2">
+          <Tag className="h-5 w-5 text-[#C2410C]" /> Promo Coupons &amp; Student Offers
+        </h2>
+        <p className="text-xs text-[#6B7280] mt-0.5">
+          Server-verified coupons with no stacking abuse, enforced on both Web Checkout and NestJS Checkout API.
+        </p>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!code.trim()) return;
+            const numVal = Math.max(1, Number(valueInput || 1));
+            const discountValue = discountType === 'FLAT_PAISE' ? Math.round(numVal * 100) : Math.round(numVal * 100);
+            const maxDiscountPaise =
+              discountType === 'PERCENT_BPS'
+                ? Math.max(100, Math.round(Number(maxCapRupees || 40) * 100))
+                : discountValue;
+            onCreate({
+              code: code.trim().toUpperCase(),
+              discountType,
+              discountValue,
+              maxDiscountPaise,
+              minOrderPaise: Math.max(0, Math.round(Number(minOrderRupees || 0) * 100)),
+              firstOrderOnly,
+              daysValid: 90,
+            });
+            setCode('');
+          }}
+          className="mt-4 grid gap-3 sm:grid-cols-6 text-xs items-end"
+        >
+          <div>
+            <label className="block font-bold mb-1">Coupon Code</label>
+            <input required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="MIDNIGHT20" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-mono uppercase" />
+          </div>
+          <div>
+            <label className="block font-bold mb-1">Type</label>
+            <select value={discountType} onChange={(e) => setDiscountType(e.target.value as 'FLAT_PAISE' | 'PERCENT_BPS')} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
+              <option value="FLAT_PAISE">Flat ₹ Off</option>
+              <option value="PERCENT_BPS">Percent % Off</option>
+            </select>
+          </div>
+          <div>
+            <label className="block font-bold mb-1">{discountType === 'FLAT_PAISE' ? 'Discount (₹)' : 'Percent (%)'}</label>
+            <input type="number" min="1" value={valueInput} onChange={(e) => setValueInput(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+          </div>
+          <div>
+            <label className="block font-bold mb-1">Min Order (₹)</label>
+            <input type="number" min="0" value={minOrderRupees} onChange={(e) => setMinOrderRupees(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+          </div>
+          <label className="flex items-center gap-2 font-bold py-2 cursor-pointer">
+            <input type="checkbox" checked={firstOrderOnly} onChange={(e) => setFirstOrderOnly(e.target.checked)} className="h-4 w-4 accent-[#C2410C]" />
+            <span>1st Order Only</span>
+          </label>
+          <NbButton type="submit" size="sm">
+            <Plus className="h-3.5 w-3.5" /> Save Coupon
+          </NbButton>
+          {discountType === 'PERCENT_BPS' && (
+            <div className="sm:col-span-2">
+              <label className="block font-bold mb-1">Max Discount Cap (₹)</label>
+              <input type="number" min="1" value={maxCapRupees} onChange={(e) => setMaxCapRupees(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+            </div>
+          )}
+        </form>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        {coupons.map((cp) => (
+          <div key={cp.id} className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs flex items-center justify-between gap-3 text-xs">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-sm font-black text-[#111827]">{cp.code}</span>
+                <span className={`rounded px-2 py-0.5 text-[10px] font-black ${cp.isActive ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#6B7280]'}`}>
+                  {cp.isActive ? 'ACTIVE' : 'PAUSED'}
+                </span>
+                {cp.firstOrderOnly && <span className="rounded bg-[#FFF7ED] px-2 py-0.5 text-[10px] font-bold text-[#C2410C]">1st Order</span>}
+              </div>
+              <p className="text-[#4B5563] mt-1 font-semibold">
+                {cp.discountType === 'FLAT_PAISE'
+                  ? `Flat ${formatInrPaise(cp.discountValue)} off`
+                  : `${(cp.discountValue / 100).toFixed(0)}% off${cp.maxDiscountPaise ? ` (up to ${formatInrPaise(cp.maxDiscountPaise)})` : ''}`}{' '}
+                · Min Order {formatInrPaise(cp.minOrderPaise)}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <NbButton size="sm" variant="secondary" onClick={() => onToggle(cp.id, !cp.isActive)}>
+                {cp.isActive ? 'Pause' : 'Enable'}
+              </NbButton>
+              <button type="button" onClick={() => onDelete(cp.id)} className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-1.5 text-[#DC2626] cursor-pointer" aria-label={`Delete coupon ${cp.code}`}>
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function ReportsPanel({
+  orders,
+  hostelBreakdown,
+  onExportCsv,
+}: {
+  orders: Array<{ orderNumber: string; hostelCode: string; status: string; totalPayablePaise: number; deliveryFeePaise: number; createdAt: string }>;
+  hostelBreakdown: Array<{ hostelCode: string; hostelName: string; orderCount: number; gmvPaise: number }>;
+  onExportCsv: () => void;
+}) {
+  const validOrders = orders.filter((o) => o.status !== 'CANCELLED');
+  const totalGmv = validOrders.reduce((s, o) => s + o.totalPayablePaise, 0);
+  const delivered = orders.filter((o) => o.status === 'DELIVERED').length;
+  const cancelled = orders.filter((o) => o.status === 'CANCELLED').length;
+  const aov = validOrders.length > 0 ? Math.round(totalGmv / validOrders.length) : 0;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
+        <div>
+          <h2 className="font-display text-lg font-black text-[#111827] flex items-center gap-2">
+            <BarChart3 className="h-5 w-5 text-[#C2410C]" /> Operations &amp; Sales Reports
+          </h2>
+          <p className="text-xs text-[#6B7280] mt-0.5">
+            Live order metrics calculated exclusively from recorded NIGHTBITE orders (no fabricated statistics).
+          </p>
+        </div>
+        <NbButton size="sm" variant="secondary" onClick={onExportCsv}>
+          <Download className="h-3.5 w-3.5" /> Export Orders CSV
+        </NbButton>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-4 text-xs">
+        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Recorded Orders</p><p className="mt-1 text-xl font-black">{orders.length}</p></div>
+        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Delivered / Cancelled</p><p className="mt-1 text-xl font-black">{delivered} / <span className="text-[#DC2626]">{cancelled}</span></p></div>
+        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Recorded GMV</p><p className="mt-1 text-xl font-black text-[#15803D]">{formatInrPaise(totalGmv)}</p></div>
+        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Avg Order Value</p><p className="mt-1 text-xl font-black">{formatInrPaise(aov)}</p></div>
+      </div>
+
+      <div className="rounded-2xl border border-[#E5E7EB] bg-white overflow-x-auto text-xs shadow-xs">
+        <div className="border-b px-4 py-3 font-extrabold text-[#111827]">Orders &amp; GMV by Hostel</div>
+        <table className="w-full text-left">
+          <thead className="border-b bg-[#FAFAFC]">
+            <tr>
+              <th className="p-3">Hostel Code</th>
+              <th className="p-3">Hostel Name</th>
+              <th className="p-3">Orders</th>
+              <th className="p-3">Gross Value</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {hostelBreakdown.map((h) => (
+              <tr key={h.hostelCode}>
+                <td className="p-3 font-mono font-bold">{h.hostelCode}</td>
+                <td className="p-3">{h.hostelName}</td>
+                <td className="p-3 font-bold">{h.orderCount}</td>
+                <td className="p-3 font-bold text-[#15803D]">{formatInrPaise(h.gmvPaise)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+export function AuditLogsPanel({
+  logs,
+  onSync,
+}: {
+  logs: Array<{ id: string; timestamp: string; action: string; detail: string }>;
+  onSync: () => void;
+}) {
+  const [filter, setFilter] = useState('');
+  const filtered = logs.filter(
+    (l) => !filter.trim() || l.action.toLowerCase().includes(filter.toLowerCase()) || l.detail.toLowerCase().includes(filter.toLowerCase()),
+  );
+
+  return (
+    <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs space-y-4 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-lg font-black text-[#111827] flex items-center gap-2">
+            <ClipboardList className="h-5 w-5 text-[#C2410C]" /> Audit Logs ({filtered.length})
+          </h2>
+          <p className="text-[#6B7280] mt-0.5">Immutable record of store status overrides, hours edits, fees, hostels, coupons, and product changes.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <Search className="h-3.5 w-3.5 text-[#6B7280] absolute left-2.5 top-2" />
+            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter action..." className="rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] pl-8 pr-3 py-1.5" />
+          </div>
+          <NbButton size="sm" variant="secondary" onClick={onSync}>Sync DB Logs</NbButton>
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <p className="text-[#6B7280]">No matching audit entries recorded yet.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead className="border-b bg-[#FAFAFC]">
+              <tr>
+                <th className="p-2.5">Timestamp</th>
+                <th className="p-2.5">Action</th>
+                <th className="p-2.5">Details</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {filtered.map((a) => (
+                <tr key={a.id}>
+                  <td className="p-2.5 text-[#6B7280] whitespace-nowrap">{new Date(a.timestamp).toLocaleString()}</td>
+                  <td className="p-2.5 font-mono font-extrabold text-[#111827]">{a.action}</td>
+                  <td className="p-2.5 text-[#374151]">{a.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

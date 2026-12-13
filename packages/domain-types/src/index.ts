@@ -201,3 +201,74 @@ export interface PilotAssumptionsConfig {
   targetAovPaise: Paise;
   isSyntheticPlanningAssumption: boolean;
 }
+
+export type StoreAvailabilityMode = 'AUTO' | 'MANUAL_OPEN' | 'MANUAL_CLOSED';
+
+export interface WeeklyOperatingDay {
+  dayOfWeek: number; // 0 = Sunday .. 6 = Saturday
+  dayName: string;
+  isActive: boolean;
+  opensAt: string; // HH:MM (24-hour IST)
+  closesAt: string; // HH:MM (24-hour IST; < opensAt means next day +1d)
+}
+
+export interface StoreConfigResponse {
+  deliveryFeePaise: Paise;
+  processingFeePaise: Paise;
+  commissionBps: number;
+  maintenanceMode: boolean;
+  campusSuspended: boolean;
+  availabilityMode: StoreAvailabilityMode;
+  manualReason: string;
+  timezone: string;
+  isOpenNow: boolean;
+  statusLabel: string;
+  activeWindowLabel: string;
+  weeklyHours: WeeklyOperatingDay[];
+}
+
+export interface AdminBannerView {
+  id: string;
+  title: string;
+  subtitle: string;
+  ctaLabel: string;
+  ctaHref: string;
+  imageUrl: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface AdminCategoryView {
+  id: string;
+  slug: string;
+  name: string;
+  iconName: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  productCount?: number;
+}
+
+export interface AdminCouponView {
+  id: string;
+  code: string;
+  discountType: 'FLAT_PAISE' | 'PERCENT_BPS';
+  discountValue: number;
+  maxDiscountPaise: Paise | null;
+  minOrderPaise: Paise;
+  firstOrderOnly: boolean;
+  maxRedemptionsTotal: number | null;
+  startsAt: string;
+  endsAt: string;
+  isActive: boolean;
+}
+
+export interface AdminRiderView {
+  id: string;
+  displayName: string;
+  phone: string;
+  vehicleType: 'ON_FOOT' | 'BICYCLE' | 'SCOOTER';
+  assignedHostelCode: string;
+  isActive: boolean;
+  isOnline: boolean;
+  activeDeliveriesCount: number;
+}

@@ -11,6 +11,7 @@ const SQL_FILES = [
   'database/migrations/0003_catalog_and_inventory.sql',
   'database/migrations/0004_commerce_delivery_finance.sql',
   'database/migrations/0005_support_marketing_infra.sql',
+  'database/migrations/0006_store_schedule_and_ops.sql',
   'database/functions/0001_core_functions.sql',
   'database/policies/0001_rls_policies.sql',
   'database/seeds/0001_dev_seed.sql',
@@ -58,11 +59,47 @@ async function run() {
       END $$;
     `);
 
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        filename TEXT PRIMARY KEY,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+
+    const bootstrapCheck = await pool.query(`
+      SELECT (SELECT count(*)::int FROM schema_migrations) AS tracked,
+             (to_regclass('public.profiles') IS NOT NULL) AS has_profiles;
+    `);
+    const { tracked, has_profiles: hasProfiles } = bootstrapCheck.rows[0];
+    if (tracked === 0 && hasProfiles) {
+      const preApplied = [
+        'database/migrations/0001_extensions_and_identity.sql',
+        'database/migrations/0002_locations_and_partners.sql',
+        'database/migrations/0003_catalog_and_inventory.sql',
+        'database/migrations/0004_commerce_delivery_finance.sql',
+        'database/migrations/0005_support_marketing_infra.sql',
+        'database/functions/0001_core_functions.sql',
+        'database/policies/0001_rls_policies.sql',
+        'database/seeds/0001_dev_seed.sql',
+      ];
+      for (const f of preApplied) {
+        await pool.query(`INSERT INTO schema_migrations (filename) VALUES ($1) ON CONFLICT DO NOTHING`, [f]);
+      }
+    }
+
+    const appliedRes = await pool.query(`SELECT filename FROM schema_migrations`);
+    const appliedSet = new Set(appliedRes.rows.map((r) => r.filename));
+
     for (const relPath of SQL_FILES) {
+      if (appliedSet.has(relPath)) {
+        console.log(`SKIP (already applied): ${relPath}`);
+        continue;
+      }
       const fullPath = resolve(rootDir, relPath);
       const sql = readFileSync(fullPath, 'utf8');
       console.log(`Applying ${relPath}...`);
       await pool.query(sql);
+      await pool.query(`INSERT INTO schema_migrations (filename) VALUES ($1) ON CONFLICT DO NOTHING`, [relPath]);
       console.log(`OK: ${relPath}`);
     }
     console.log('All NIGHTBITE migrations, functions, policies, and seeds completed.');

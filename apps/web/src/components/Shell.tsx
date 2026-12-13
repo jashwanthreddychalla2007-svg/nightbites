@@ -115,11 +115,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#111827]">
-      {(storeConfig.maintenanceMode || storeConfig.campusSuspended) && (
+      {(storeConfig.maintenanceMode || storeConfig.campusSuspended || !storeConfig.isOpenNow) && (
         <div role="alert" className="bg-[#DC2626] px-4 py-2 text-center text-xs font-extrabold text-white">
           {storeConfig.maintenanceMode
             ? 'MAINTENANCE MODE ENABLED BY ADMIN — CHECKOUT TEMPORARILY PAUSED'
-            : 'CAMPUS DELIVERY TEMPORARILY SUSPENDED BY OPERATIONS'}
+            : storeConfig.campusSuspended
+            ? 'CAMPUS DELIVERY TEMPORARILY SUSPENDED BY OPERATIONS'
+            : `STORE CURRENTLY CLOSED · ${storeConfig.statusLabel} (Hours: ${storeConfig.activeWindowLabel} IST)`}
         </div>
       )}
 

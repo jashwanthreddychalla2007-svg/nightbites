@@ -3,44 +3,135 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
+  Bell,
   Boxes,
   Building2,
   CheckCircle2,
   ChefHat,
   ClipboardList,
   ExternalLink,
+  Image as ImageIcon,
   IndianRupee,
+  Layers,
   LifeBuoy,
   Lock,
+  Moon,
   PackagePlus,
   PackageCheck,
   Pencil,
   Plus,
   RotateCcw,
   Search,
-  Server,
+  Settings,
   ShieldAlert,
+  Sun,
+  Tag,
   Trash2,
   Truck,
+  UserCheck,
 } from 'lucide-react';
 import { ProductPhotoEditor } from '../components/ProductPhotoEditor';
+import { StoreSettingsSection, type AdminThemePreference } from '../components/StoreSettingsSection';
+import {
+  AuditLogsPanel,
+  BannersPanel,
+  CategoriesPanel,
+  CouponsPanel,
+  ReportsPanel,
+  RidersPanel,
+} from '../components/AdminOpsModules';
 import {
   buildOrderCaptureLedgerEntries,
   calculatePartnerCommissionSplit,
   DEFAULT_PILOT_ASSUMPTIONS,
+  evaluateWeeklyStoreStatus,
 } from '@nightbite/business-rules';
 import { NightbiteApiClient } from '@nightbite/api-client';
 import { formatInrPaise } from '@nightbite/localization';
 import { NbButton } from '@nightbite/web-ui';
 import type {
+  AdminBannerView,
+  AdminCategoryView,
+  AdminCouponView,
+  AdminRiderView,
   CatalogProductView,
   CustomerOrderStatus,
   DietaryType,
   FulfillmentSource,
   HostelDeliveryPoint,
+  StoreAvailabilityMode,
+  WeeklyOperatingDay,
 } from '@nightbite/domain-types';
 
-type AdminTab = 'hostels' | 'orders' | 'products' | 'stock' | 'overview' | 'partners' | 'inventory' | 'support' | 'finance';
+type AdminTab =
+  | 'overview'
+  | 'orders'
+  | 'hostels'
+  | 'banners'
+  | 'products'
+  | 'categories'
+  | 'stock'
+  | 'partners'
+  | 'inventory'
+  | 'riders'
+  | 'coupons'
+  | 'support'
+  | 'reports'
+  | 'finance'
+  | 'settings'
+  | 'audit';
+
+const DEFAULT_WEEKLY_HOURS: WeeklyOperatingDay[] = [
+  { dayOfWeek: 1, dayName: 'Monday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
+  { dayOfWeek: 2, dayName: 'Tuesday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
+  { dayOfWeek: 3, dayName: 'Wednesday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
+  { dayOfWeek: 4, dayName: 'Thursday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
+  { dayOfWeek: 5, dayName: 'Friday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
+  { dayOfWeek: 6, dayName: 'Saturday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
+  { dayOfWeek: 0, dayName: 'Sunday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
+];
+
+const INITIAL_BANNERS: AdminBannerView[] = [
+  {
+    id: 'bn-1',
+    title: 'Midnight Pantry & Fresh Hostel Kitchen',
+    subtitle: 'Snacks from our hostel store and hot meals from campus canteen — one checkout, room delivery.',
+    ctaLabel: 'Explore Snacks',
+    ctaHref: '/snacks',
+    imageUrl: '/images/brand/banner-late-night.svg',
+    sortOrder: 1,
+    isActive: true,
+  },
+];
+
+const INITIAL_COUPONS: AdminCouponView[] = [
+  {
+    id: 'cp-1',
+    code: 'WELCOME20',
+    discountType: 'PERCENT_BPS',
+    discountValue: 2000,
+    maxDiscountPaise: 4000,
+    minOrderPaise: 9900,
+    firstOrderOnly: true,
+    maxRedemptionsTotal: 1000,
+    startsAt: new Date().toISOString(),
+    endsAt: new Date(Date.now() + 90 * 86400000).toISOString(),
+    isActive: true,
+  },
+  {
+    id: 'cp-2',
+    code: 'STUDY50',
+    discountType: 'FLAT_PAISE',
+    discountValue: 2500,
+    maxDiscountPaise: 2500,
+    minOrderPaise: 14900,
+    firstOrderOnly: false,
+    maxRedemptionsTotal: 1000,
+    startsAt: new Date().toISOString(),
+    endsAt: new Date(Date.now() + 90 * 86400000).toISOString(),
+    isActive: true,
+  },
+];
 
 interface AdminOrderRow {
   orderId: string;
@@ -276,7 +367,7 @@ export default function AdminPortalPage() {
   const [staffEmail, setStaffEmail] = useState('owner@nightbite.local');
   const [mfaCode, setMfaCode] = useState('123456');
   const [adminToken, setAdminToken] = useState('');
-  const [activeTab, setActiveTab] = useState<AdminTab>('hostels');
+  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [adminNotice, setAdminNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 
   const apiClient = useMemo(
@@ -304,6 +395,23 @@ export default function AdminPortalPage() {
   const [feeSavedMsg, setFeeSavedMsg] = useState<string | null>(null);
   const [canteenAccepting, setCanteenAccepting] = useState(true);
   const [canteenCapacity, setCanteenCapacity] = useState(15);
+  const [availabilityMode, setAvailabilityMode] = useState<StoreAvailabilityMode>('AUTO');
+  const [manualReason, setManualReason] = useState('');
+  const [weeklyHours, setWeeklyHours] = useState<WeeklyOperatingDay[]>(DEFAULT_WEEKLY_HOURS);
+
+  // Admin Ops Modules & Live Header State
+  const [banners, setBanners] = useState<AdminBannerView[]>(INITIAL_BANNERS);
+  const [categories, setCategories] = useState<AdminCategoryView[]>(
+    ADMIN_CATEGORIES.map((c, idx) => ({ id: c.slug, slug: c.slug, name: c.name, iconName: 'tag', sortOrder: idx + 1, isActive: true })),
+  );
+  const [coupons, setCoupons] = useState<AdminCouponView[]>(INITIAL_COUPONS);
+  const [riders, setRiders] = useState<AdminRiderView[]>([]);
+  const [adminTheme, setAdminTheme] = useState<AdminThemePreference>('light');
+  const [pollIntervalSec, setPollIntervalSec] = useState(30);
+  const [soundAlertsEnabled, setSoundAlertsEnabled] = useState(true);
+  const [ackUpdatesBaseline, setAckUpdatesBaseline] = useState(0);
+  const [updatesOpen, setUpdatesOpen] = useState(false);
+  const [clockTick, setClockTick] = useState(0);
 
   // Forms
   const [showAddHostelForm, setShowAddHostelForm] = useState(false);
@@ -401,6 +509,9 @@ export default function AdminPortalPage() {
     processingFeePaise: number;
     canteenAccepting: boolean;
     canteenCapacity: number;
+    availabilityMode: StoreAvailabilityMode;
+    manualReason: string;
+    weeklyHours: WeeklyOperatingDay[];
   }>) => {
     const nextCfg = {
       maintenanceMode: patch.maintenanceMode ?? maintenanceMode,
@@ -410,6 +521,9 @@ export default function AdminPortalPage() {
       processingFeePaise: patch.processingFeePaise ?? processingFeePaise,
       canteenAccepting: patch.canteenAccepting ?? canteenAccepting,
       canteenCapacity: patch.canteenCapacity ?? canteenCapacity,
+      availabilityMode: patch.availabilityMode ?? availabilityMode,
+      manualReason: patch.manualReason ?? manualReason,
+      weeklyHours: patch.weeklyHours ?? weeklyHours,
     };
     try {
       localStorage.setItem('nb_store_config_v1', JSON.stringify(nextCfg));
@@ -424,6 +538,28 @@ export default function AdminPortalPage() {
           campusSuspended: nextCfg.campusSuspended,
         })
         .catch((err) => handleApiError('Live API setting sync', err));
+    }
+  };
+
+  const refreshStoreStatusFromApi = async () => {
+    try {
+      const cfgRes = await apiClient.getStoreConfig();
+      setApiConnected(true);
+      setDeliveryFeePaise(cfgRes.deliveryFeePaise);
+      setProcessingFeePaise(cfgRes.processingFeePaise);
+      setCommissionBps(cfgRes.commissionBps);
+      setMaintenanceMode(cfgRes.maintenanceMode);
+      setCampusSuspended(cfgRes.campusSuspended);
+      setAvailabilityMode(cfgRes.availabilityMode);
+      setManualReason(cfgRes.manualReason ?? '');
+      if (Array.isArray(cfgRes.weeklyHours) && cfgRes.weeklyHours.length > 0) {
+        setWeeklyHours(cfgRes.weeklyHours);
+      }
+      setClockTick((t) => t + 1);
+      showNotice('success', `Store status refreshed: ${cfgRes.isOpenNow ? 'LIVE' : 'CLOSED'} (${cfgRes.availabilityMode}).`);
+    } catch (err) {
+      setClockTick((t) => t + 1);
+      if (apiConnected) handleApiError('Refresh store status', err);
     }
   };
 
@@ -500,6 +636,9 @@ export default function AdminPortalPage() {
           campusSuspended?: boolean;
           canteenAccepting?: boolean;
           canteenCapacity?: number;
+          availabilityMode?: StoreAvailabilityMode;
+          manualReason?: string;
+          weeklyHours?: WeeklyOperatingDay[];
         };
         if (typeof parsedCfg.deliveryFeePaise === 'number') setDeliveryFeePaise(parsedCfg.deliveryFeePaise);
         if (typeof parsedCfg.processingFeePaise === 'number') setProcessingFeePaise(parsedCfg.processingFeePaise);
@@ -508,6 +647,21 @@ export default function AdminPortalPage() {
         if (typeof parsedCfg.campusSuspended === 'boolean') setCampusSuspended(parsedCfg.campusSuspended);
         if (typeof parsedCfg.canteenAccepting === 'boolean') setCanteenAccepting(parsedCfg.canteenAccepting);
         if (typeof parsedCfg.canteenCapacity === 'number') setCanteenCapacity(parsedCfg.canteenCapacity);
+        if (parsedCfg.availabilityMode) setAvailabilityMode(parsedCfg.availabilityMode);
+        if (typeof parsedCfg.manualReason === 'string') setManualReason(parsedCfg.manualReason);
+        if (Array.isArray(parsedCfg.weeklyHours) && parsedCfg.weeklyHours.length > 0) setWeeklyHours(parsedCfg.weeklyHours);
+      }
+      const savedTheme = localStorage.getItem('nb_admin_theme_v1') as AdminThemePreference | null;
+      if (savedTheme === 'light' || savedTheme === 'dark' || savedTheme === 'system') setAdminTheme(savedTheme);
+      const savedBanners = localStorage.getItem('nb_banners_v1');
+      if (savedBanners) {
+        const pb = JSON.parse(savedBanners) as AdminBannerView[];
+        if (Array.isArray(pb) && pb.length > 0) setBanners(pb);
+      }
+      const savedCoupons = localStorage.getItem('nb_coupons_v1');
+      if (savedCoupons) {
+        const pc = JSON.parse(savedCoupons) as AdminCouponView[];
+        if (Array.isArray(pc) && pc.length > 0) setCoupons(pc);
       }
     } catch { /* ignore */ }
 
@@ -516,23 +670,36 @@ export default function AdminPortalPage() {
       .then(async () => {
         setApiConnected(true);
         try {
-          const [hRes, pRes, cfgRes, oRes, tRes] = await Promise.all([
+          const [hRes, pRes, cfgRes, oRes, tRes, bRes, cRes, cpRes, rRes] = await Promise.all([
             apiClient.getAdminHostels(),
             apiClient.getAdminProducts(),
             apiClient.getStoreConfig().catch(() => null),
             apiClient.getAdminOrders().catch(() => null),
             apiClient.getAdminSupportTickets().catch(() => null),
+            apiClient.getAdminBanners().catch(() => null),
+            apiClient.getAdminCategories().catch(() => null),
+            apiClient.getAdminCoupons().catch(() => null),
+            apiClient.getAdminRiders().catch(() => null),
           ]);
           if (hRes.hostels.length > 0) setHostels(hRes.hostels);
           if (pRes.products.length > 0) setProducts(pRes.products as unknown as CatalogProductView[]);
           if (oRes && Array.isArray(oRes.orders)) setOrders(oRes.orders as unknown as AdminOrderRow[]);
           if (tRes && Array.isArray(tRes.tickets)) setTickets(tRes.tickets as unknown as AdminTicketRow[]);
+          if (bRes && Array.isArray(bRes.banners) && bRes.banners.length > 0) setBanners(bRes.banners);
+          if (cRes && Array.isArray(cRes.categories) && cRes.categories.length > 0) setCategories(cRes.categories);
+          if (cpRes && Array.isArray(cpRes.coupons) && cpRes.coupons.length > 0) setCoupons(cpRes.coupons);
+          if (rRes && Array.isArray(rRes.riders)) setRiders(rRes.riders);
           if (cfgRes) {
             setDeliveryFeePaise(cfgRes.deliveryFeePaise);
             setProcessingFeePaise(cfgRes.processingFeePaise);
             setCommissionBps(cfgRes.commissionBps);
             setMaintenanceMode(cfgRes.maintenanceMode);
             setCampusSuspended(cfgRes.campusSuspended);
+            setAvailabilityMode(cfgRes.availabilityMode);
+            setManualReason(cfgRes.manualReason ?? '');
+            if (Array.isArray(cfgRes.weeklyHours) && cfgRes.weeklyHours.length > 0) {
+              setWeeklyHours(cfgRes.weeklyHours);
+            }
           }
         } catch {
           // Public campus health OK; admin routes await valid Staff JWT token
@@ -540,6 +707,19 @@ export default function AdminPortalPage() {
       })
       .catch(() => setApiConnected(false));
   }, [apiClient]);
+
+  useEffect(() => {
+    if (!authorized || !apiConnected || pollIntervalSec <= 0) return;
+    const timer = setInterval(() => {
+      apiClient
+        .getAdminOrders()
+        .then((res) => {
+          if (Array.isArray(res.orders)) setOrders(res.orders as unknown as AdminOrderRow[]);
+        })
+        .catch(() => { /* ignore background poll failures */ });
+    }, pollIntervalSec * 1000);
+    return () => clearInterval(timer);
+  }, [authorized, apiConnected, pollIntervalSec, apiClient]);
 
   const filteredProducts = useMemo(() => {
     const q = productSearch.trim().toLowerCase();
@@ -669,38 +849,118 @@ export default function AdminPortalPage() {
     );
   }
 
+  const liveStoreStatus = useMemo(() => {
+    void clockTick;
+    return evaluateWeeklyStoreStatus({
+      mode: availabilityMode,
+      weeklyHours,
+      maintenanceMode,
+      campusSuspended,
+      manualReason,
+    });
+  }, [availabilityMode, weeklyHours, maintenanceMode, campusSuspended, manualReason, clockTick]);
+
+  const activeUpdatesTotal = orders.filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED').length + tickets.filter((t) => t.status === 'OPEN').length;
+  const unreadUpdatesCount = Math.max(0, activeUpdatesTotal - ackUpdatesBaseline);
+
+  const isDarkUi =
+    adminTheme === 'dark' ||
+    (adminTheme === 'system' && typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+
   const tabs: Array<{ id: AdminTab; label: string; icon: React.ReactNode }> = [
+    { id: 'overview', label: 'Overview', icon: <BarChart3 className="h-4 w-4" /> },
+    { id: 'orders', label: `Orders (${orders.length})`, icon: <Truck className="h-4 w-4" /> },
     { id: 'hostels', label: `Hostels & Blocks (${hostels.length})`, icon: <Building2 className="h-4 w-4" /> },
-    { id: 'orders', label: `Orders by Hostel (${orders.length})`, icon: <Truck className="h-4 w-4" /> },
-    { id: 'products', label: `Add / Remove Products (${products.length})`, icon: <PackagePlus className="h-4 w-4" /> },
-    { id: 'stock', label: `Stock Management (${outOfStockCount > 0 ? `${outOfStockCount} Out` : 'All OK'})`, icon: <PackageCheck className="h-4 w-4" /> },
-    { id: 'overview', label: 'Analytics & Fees', icon: <BarChart3 className="h-4 w-4" /> },
+    { id: 'banners', label: `Homepage Banners (${banners.length})`, icon: <ImageIcon className="h-4 w-4" /> },
+    { id: 'products', label: `Products (${products.length})`, icon: <PackagePlus className="h-4 w-4" /> },
+    { id: 'categories', label: `Categories (${categories.length})`, icon: <Layers className="h-4 w-4" /> },
+    { id: 'stock', label: `Inventory Stock (${outOfStockCount > 0 ? `${outOfStockCount} Out` : 'OK'})`, icon: <PackageCheck className="h-4 w-4" /> },
+    { id: 'riders', label: `Delivery Staff (${riders.length})`, icon: <UserCheck className="h-4 w-4" /> },
+    { id: 'coupons', label: `Coupons (${coupons.length})`, icon: <Tag className="h-4 w-4" /> },
     { id: 'partners', label: 'Canteen Kitchens', icon: <ChefHat className="h-4 w-4" /> },
     { id: 'inventory', label: 'FEFO Batches', icon: <Boxes className="h-4 w-4" /> },
     { id: 'support', label: `Support Tickets (${tickets.length})`, icon: <LifeBuoy className="h-4 w-4" /> },
-    { id: 'finance', label: 'Finance & Audit', icon: <IndianRupee className="h-4 w-4" /> },
+    { id: 'reports', label: 'Reports', icon: <BarChart3 className="h-4 w-4" /> },
+    { id: 'finance', label: 'Finance & Settlements', icon: <IndianRupee className="h-4 w-4" /> },
+    { id: 'settings', label: 'Store Settings', icon: <Settings className="h-4 w-4" /> },
+    { id: 'audit', label: `Audit Logs (${auditLogs.length})`, icon: <ClipboardList className="h-4 w-4" /> },
   ];
 
   return (
+    <div className={`min-h-screen transition-colors ${isDarkUi ? 'nb-admin-dark' : ''}`}>
     <div className="mx-auto max-w-7xl px-4 py-6 space-y-6">
       {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded bg-[#111827] px-2 py-0.5 text-[10px] font-black text-white">ADMIN PORTAL</span>
-            <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-extrabold ${
+            <span className="rounded bg-[#111827] px-2 py-0.5 text-[10px] font-black text-white">SUPER_ADMIN</span>
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
               apiConnected ? 'bg-[#F0FDF4] text-[#15803D]' : 'bg-[#FFF7ED] border border-[#FDBA74] text-[#C2410C]'
             }`}>
-              <Server className="h-3 w-3" />
-              {apiConnected ? `Connected to Live API (${apiBaseUrl})` : 'Local Preview (Set NEXT_PUBLIC_API_BASE_URL for Live Cross-Site Sync)'}
+              <span className={`h-2 w-2 rounded-full ${apiConnected ? 'bg-[#16A34A]' : 'bg-[#EA580C]'}`} />
+              {apiConnected ? 'Live Orders Connected' : 'Local Preview (Offline Sync)'}
+            </span>
+            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black ${
+              liveStoreStatus.isOpenNow ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FEE2E2] text-[#DC2626]'
+            }`}>
+              Store {liveStoreStatus.isOpenNow ? 'LIVE' : 'CLOSED'}
             </span>
           </div>
-          <h1 className="font-display text-2xl font-black text-[#111827] mt-1">NIGHTBITE Command Center</h1>
+          <h1 className="font-display text-2xl font-black text-[#111827] mt-1">NIGHTBITE Admin Operations</h1>
           <p className="text-xs text-[#6B7280]">
             Operator: <strong>{staffEmail}</strong> · {hostels.length} Hostels · {totalBlocksCount} Blocks · {products.length} SKUs
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="relative flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setUpdatesOpen((v) => !v)}
+            className="inline-flex h-[36px] items-center gap-1.5 rounded-xl border border-[#FDBA74] bg-[#FFF7ED] px-3 text-xs font-extrabold text-[#C2410C] hover:bg-[#FFEDD5] cursor-pointer"
+          >
+            <Bell className="h-3.5 w-3.5" />
+            {unreadUpdatesCount} Unread Updates
+          </button>
+
+          {updatesOpen && (
+            <div className="absolute right-0 top-12 z-50 w-72 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 shadow-lg text-xs space-y-2">
+              <div className="flex items-center justify-between font-black text-[#111827]">
+                <span>Active Operational Alerts</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAckUpdatesBaseline(activeUpdatesTotal);
+                    setUpdatesOpen(false);
+                  }}
+                  className="text-[11px] text-[#C2410C] hover:underline cursor-pointer"
+                >
+                  Mark Read
+                </button>
+              </div>
+              <p className="text-[#6B7280]">
+                {orders.filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED').length} active orders ·{' '}
+                {tickets.filter((t) => t.status === 'OPEN').length} open support tickets · {outOfStockCount} out-of-stock SKUs.
+              </p>
+              <div className="flex gap-2 pt-1">
+                <NbButton size="sm" onClick={() => { setActiveTab('orders'); setUpdatesOpen(false); }}>View Orders</NbButton>
+                <NbButton size="sm" variant="secondary" onClick={() => { setActiveTab('settings'); setUpdatesOpen(false); }}>Store Settings</NbButton>
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const nextTheme: AdminThemePreference = isDarkUi ? 'light' : 'dark';
+              setAdminTheme(nextTheme);
+              try { localStorage.setItem('nb_admin_theme_v1', nextTheme); } catch { /* ignore */ }
+            }}
+            className="inline-flex h-[36px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-bold text-[#111827] hover:bg-[#F7F8FA] cursor-pointer"
+            aria-label="Toggle Light or Dark mode"
+          >
+            {isDarkUi ? <Sun className="h-3.5 w-3.5 text-[#F59E0B]" /> : <Moon className="h-3.5 w-3.5" />}
+            {isDarkUi ? 'Light' : 'Dark'}
+          </button>
+
           <a
             href={customerSiteUrl}
             target="_blank"
@@ -1952,8 +2212,324 @@ export default function AdminPortalPage() {
               </div>
             </div>
           )}
+
+          {activeTab === 'banners' && (
+            <BannersPanel
+              banners={banners}
+              onCreate={(input) => {
+                const temp: AdminBannerView = { id: `bn-${Date.now()}`, ...input };
+                const next = [...banners, temp];
+                setBanners(next);
+                try { localStorage.setItem('nb_banners_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                addAudit('BANNER_CREATED', input.title);
+                showNotice('success', `Homepage banner "${input.title}" created.`);
+                if (apiConnected) {
+                  apiClient
+                    .createAdminBanner(input)
+                    .then((res) => {
+                      const synced = next.map((b) => (b.id === temp.id ? res.banner : b));
+                      setBanners(synced);
+                      try { localStorage.setItem('nb_banners_v1', JSON.stringify(synced)); } catch { /* ignore */ }
+                    })
+                    .catch((err) => handleApiError('Create banner', err));
+                }
+              }}
+              onToggle={(id, isActive) => {
+                const next = banners.map((b) => (b.id === id ? { ...b, isActive } : b));
+                setBanners(next);
+                try { localStorage.setItem('nb_banners_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                addAudit('BANNER_TOGGLED', `${id} -> ${isActive ? 'ACTIVE' : 'HIDDEN'}`);
+                if (apiConnected) {
+                  apiClient.updateAdminBanner(id, { isActive }).catch((err) => handleApiError('Update banner', err));
+                }
+              }}
+              onDelete={(id) => {
+                const next = banners.filter((b) => b.id !== id);
+                setBanners(next);
+                try { localStorage.setItem('nb_banners_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                addAudit('BANNER_DELETED', id);
+                if (apiConnected) {
+                  apiClient.deleteAdminBanner(id).catch((err) => handleApiError('Delete banner', err));
+                }
+              }}
+            />
+          )}
+
+          {activeTab === 'categories' && (
+            <CategoriesPanel
+              categories={categories}
+              onCreate={(input) => {
+                const temp: AdminCategoryView = { id: input.slug, ...input, productCount: 0 };
+                const next = [...categories.filter((c) => c.slug !== input.slug), temp].sort((a, b) => a.sortOrder - b.sortOrder);
+                setCategories(next);
+                addAudit('CATEGORY_SAVED', `${input.name} (${input.slug})`);
+                showNotice('success', `Category "${input.name}" saved.`);
+                if (apiConnected) {
+                  apiClient
+                    .createAdminCategory(input)
+                    .then((res) => setCategories((prev) => prev.map((c) => (c.slug === input.slug ? { ...res.category, productCount: c.productCount ?? 0 } : c))))
+                    .catch((err) => handleApiError('Create category', err));
+                }
+              }}
+              onToggle={(id, isActive) => {
+                setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, isActive } : c)));
+                addAudit('CATEGORY_TOGGLED', `${id} -> ${isActive ? 'ACTIVE' : 'PAUSED'}`);
+                if (apiConnected) {
+                  apiClient.updateAdminCategory(id, { isActive }).catch((err) => handleApiError('Update category', err));
+                }
+              }}
+              onDelete={(id) => {
+                setCategories((prev) => prev.filter((c) => c.id !== id));
+                addAudit('CATEGORY_REMOVED', id);
+                if (apiConnected) {
+                  apiClient.deleteAdminCategory(id).catch((err) => handleApiError('Remove category', err));
+                }
+              }}
+            />
+          )}
+
+          {activeTab === 'riders' && (
+            <RidersPanel
+              riders={riders}
+              hostelCodes={hostels.map((h) => h.hostelCode)}
+              onCreate={(input) => {
+                const temp: AdminRiderView = {
+                  id: `rider-${Date.now()}`,
+                  displayName: input.displayName,
+                  phone: input.phone,
+                  vehicleType: input.vehicleType,
+                  assignedHostelCode: input.assignedHostelCode,
+                  isActive: true,
+                  isOnline: true,
+                  activeDeliveriesCount: 0,
+                };
+                setRiders((prev) => [temp, ...prev]);
+                addAudit('RIDER_CREATED', `${input.displayName} (${input.assignedHostelCode})`);
+                showNotice('success', `Runner ${input.displayName} onboarded.`);
+                if (apiConnected) {
+                  apiClient
+                    .createAdminRider({ ...input, isActive: true, isOnline: true })
+                    .then((res) => setRiders((prev) => prev.map((r) => (r.id === temp.id ? res.rider : r))))
+                    .catch((err) => handleApiError('Add rider', err));
+                }
+              }}
+              onUpdate={(id, patch) => {
+                setRiders((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+                addAudit('RIDER_UPDATED', `${id} ${JSON.stringify(patch)}`);
+                if (apiConnected) {
+                  apiClient.updateAdminRider(id, patch).catch((err) => handleApiError('Update rider', err));
+                }
+              }}
+            />
+          )}
+
+          {activeTab === 'coupons' && (
+            <CouponsPanel
+              coupons={coupons}
+              onCreate={(input) => {
+                const temp: AdminCouponView = {
+                  id: `cp-${Date.now()}`,
+                  code: input.code,
+                  discountType: input.discountType,
+                  discountValue: input.discountValue,
+                  maxDiscountPaise: input.maxDiscountPaise,
+                  minOrderPaise: input.minOrderPaise,
+                  firstOrderOnly: input.firstOrderOnly,
+                  maxRedemptionsTotal: 1000,
+                  startsAt: new Date().toISOString(),
+                  endsAt: new Date(Date.now() + input.daysValid * 86400000).toISOString(),
+                  isActive: true,
+                };
+                const next = [temp, ...coupons.filter((c) => c.code !== input.code)];
+                setCoupons(next);
+                try { localStorage.setItem('nb_coupons_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                addAudit('COUPON_SAVED', input.code);
+                showNotice('success', `Coupon ${input.code} saved.`);
+                if (apiConnected) {
+                  apiClient
+                    .createAdminCoupon({ ...input, isActive: true })
+                    .then((res) => {
+                      const synced = next.map((c) => (c.code === input.code ? res.coupon : c));
+                      setCoupons(synced);
+                      try { localStorage.setItem('nb_coupons_v1', JSON.stringify(synced)); } catch { /* ignore */ }
+                    })
+                    .catch((err) => handleApiError('Save coupon', err));
+                }
+              }}
+              onToggle={(id, isActive) => {
+                const next = coupons.map((c) => (c.id === id ? { ...c, isActive } : c));
+                setCoupons(next);
+                try { localStorage.setItem('nb_coupons_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                addAudit('COUPON_TOGGLED', `${id} -> ${isActive ? 'ACTIVE' : 'PAUSED'}`);
+                if (apiConnected) {
+                  apiClient.updateAdminCoupon(id, { isActive }).catch((err) => handleApiError('Update coupon', err));
+                }
+              }}
+              onDelete={(id) => {
+                const next = coupons.filter((c) => c.id !== id);
+                setCoupons(next);
+                try { localStorage.setItem('nb_coupons_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                addAudit('COUPON_DELETED', id);
+                if (apiConnected) {
+                  apiClient.deleteAdminCoupon(id).catch((err) => handleApiError('Delete coupon', err));
+                }
+              }}
+            />
+          )}
+
+          {activeTab === 'reports' && (
+            <ReportsPanel
+              orders={orders}
+              hostelBreakdown={hostels.map((h) => {
+                const ho = orders.filter((o) => o.hostelCode === h.hostelCode && o.status !== 'CANCELLED');
+                return {
+                  hostelCode: h.hostelCode,
+                  hostelName: h.hostelName,
+                  orderCount: ho.length,
+                  gmvPaise: ho.reduce((s, o) => s + o.totalPayablePaise, 0),
+                };
+              })}
+              onExportCsv={() => {
+                const rows = [
+                  ['OrderNumber', 'Hostel', 'Block', 'Room', 'Status', 'Payment', 'TotalINR', 'CreatedAt'],
+                  ...orders.map((o) => [
+                    o.orderNumber,
+                    o.hostelCode,
+                    o.blockCode,
+                    o.roomNumber,
+                    o.status,
+                    o.paymentMethod,
+                    (o.totalPayablePaise / 100).toFixed(2),
+                    o.createdAt,
+                  ]),
+                ];
+                const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `nightbite-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+                addAudit('REPORT_CSV_EXPORTED', `${orders.length} order(s)`);
+              }}
+            />
+          )}
+
+          {activeTab === 'settings' && (
+            <StoreSettingsSection
+              availabilityMode={availabilityMode}
+              manualReason={manualReason}
+              isOpenNow={liveStoreStatus.isOpenNow}
+              statusLabel={liveStoreStatus.statusLabel}
+              weeklyHours={weeklyHours}
+              deliveryFeePaise={deliveryFeePaise}
+              processingFeePaise={processingFeePaise}
+              commissionBps={commissionBps}
+              maintenanceMode={maintenanceMode}
+              campusSuspended={campusSuspended}
+              adminTheme={adminTheme}
+              pollIntervalSec={pollIntervalSec}
+              soundAlertsEnabled={soundAlertsEnabled}
+              onChangeManualReason={setManualReason}
+              onChangeAvailabilityMode={(mode) => {
+                setAvailabilityMode(mode);
+                persistAdminConfig({ availabilityMode: mode, manualReason });
+                addAudit('STORE_AVAILABILITY_UPDATED', `${mode}${manualReason ? ` · ${manualReason}` : ''}`);
+                showNotice('success', `Store availability mode updated to ${mode}.`);
+                if (apiConnected) {
+                  apiClient
+                    .updateAdminStoreAvailability({ mode, manualReason })
+                    .then((res) => {
+                      if (res.storeConfig) {
+                        setAvailabilityMode(res.storeConfig.availabilityMode);
+                        setWeeklyHours(res.storeConfig.weeklyHours);
+                      }
+                    })
+                    .catch((err) => handleApiError('Update availability mode', err));
+                }
+              }}
+              onRefreshStatus={() => void refreshStoreStatusFromApi()}
+              onChangeWeeklyHours={(nextHours) => {
+                setWeeklyHours(nextHours);
+              }}
+              onSaveWeeklyHours={(days) => {
+                setWeeklyHours(days);
+                persistAdminConfig({ weeklyHours: days });
+                addAudit('OPERATING_HOURS_UPDATED', `${days.filter((d) => d.isActive).length}/7 active days saved (IST)`);
+                showNotice('success', 'Weekly operating hours saved (IST).');
+                if (apiConnected) {
+                  apiClient
+                    .updateAdminWeeklyHours(
+                      days.map((d) => ({
+                        dayOfWeek: d.dayOfWeek,
+                        isActive: d.isActive,
+                        opensAt: d.opensAt,
+                        closesAt: d.closesAt,
+                      })),
+                    )
+                    .catch((err) => handleApiError('Save weekly operating hours', err));
+                }
+              }}
+              onChangeDeliveryFeePaise={setDeliveryFeePaise}
+              onChangeProcessingFeePaise={setProcessingFeePaise}
+              onChangeCommissionBps={setCommissionBps}
+              onSaveCharges={() => {
+                persistAdminConfig({ deliveryFeePaise, processingFeePaise, commissionBps });
+                addAudit('FEE_CONFIG_UPDATED', `Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} · Processing ₹${(processingFeePaise / 100).toFixed(0)}`);
+                showNotice('success', `Fee settings saved: Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} + Processing ₹${(processingFeePaise / 100).toFixed(0)}.`);
+              }}
+              onToggleMaintenance={() => {
+                const nextVal = !maintenanceMode;
+                setMaintenanceMode(nextVal);
+                persistAdminConfig({ maintenanceMode: nextVal });
+                addAudit('MAINTENANCE_MODE_TOGGLED', `Maintenance Mode: ${nextVal ? 'ACTIVE' : 'OFF'}`);
+                showNotice(nextVal ? 'error' : 'success', `Maintenance Mode ${nextVal ? 'ENABLED' : 'DISABLED'}.`);
+              }}
+              onToggleCampusSuspended={() => {
+                const nextVal = !campusSuspended;
+                setCampusSuspended(nextVal);
+                persistAdminConfig({ campusSuspended: nextVal });
+                addAudit('CAMPUS_SUSPENSION_TOGGLED', `Campus Suspended: ${nextVal ? 'YES' : 'NO'}`);
+                showNotice(nextVal ? 'error' : 'success', `Emergency Campus Suspension ${nextVal ? 'ACTIVE' : 'CLEARED'}.`);
+              }}
+              onChangeAdminTheme={(nextTheme) => {
+                setAdminTheme(nextTheme);
+                try { localStorage.setItem('nb_admin_theme_v1', nextTheme); } catch { /* ignore */ }
+              }}
+              onChangePollIntervalSec={setPollIntervalSec}
+              onToggleSoundAlerts={() => setSoundAlertsEnabled((v) => !v)}
+            />
+          )}
+
+          {activeTab === 'audit' && (
+            <AuditLogsPanel
+              logs={auditLogs}
+              onSync={() => {
+                if (!apiConnected) {
+                  showNotice('info', 'API offline (Local Preview): showing local session audit events.');
+                  return;
+                }
+                apiClient
+                  .getAdminAuditLogs()
+                  .then((r) => {
+                    setAuditLogs(
+                      r.auditLogs.map((l) => ({
+                        id: String(l.id ?? Date.now()),
+                        timestamp: String(l.createdAt ?? new Date().toISOString()),
+                        action: String(l.action ?? 'ACTION'),
+                        detail: `${String(l.resourceType ?? '')} ${String(l.resourceId ?? '')}`.trim(),
+                      })),
+                    );
+                    showNotice('success', `Synced ${r.auditLogs.length} audit log(s).`);
+                  })
+                  .catch((err) => handleApiError('Failed to fetch audit logs', err));
+              }}
+            />
+          )}
         </div>
       </div>
+    </div>
     </div>
   );
 }

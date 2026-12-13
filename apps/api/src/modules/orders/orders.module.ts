@@ -10,6 +10,7 @@ import {
 } from '@nightbite/business-rules';
 import type { CartItemInput, CustomerOrderStatus } from '@nightbite/domain-types';
 import { DatabaseService } from '../../common/db/database.module.js';
+import { loadStoreConfigSnapshot } from '../../common/db/store-config.helper.js';
 import { AuthGuard } from '../../common/guards/auth.guard.js';
 import { RateLimitGuard } from '../../common/guards/rate-limit.guard.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
@@ -181,6 +182,14 @@ export class OrdersController {
         throw new BadRequestException({ code: 'LOCATION_NOT_SERVICEABLE', message: 'Selected hostel delivery point is currently unavailable.' });
       }
       const loc = locRes.rows[0]!;
+
+      const storeCfg = await loadStoreConfigSnapshot(client, body.campusId);
+      if (!storeCfg.isOpenNow) {
+        throw new BadRequestException({
+          code: 'STORE_CLOSED',
+          message: `Orders are currently paused: ${storeCfg.statusLabel}`,
+        });
+      }
 
       const cartRes = await client.query<{ id: string; coupon_code: string | null }>(
         `SELECT id, coupon_code FROM carts WHERE user_id = $1 AND status = 'ACTIVE' LIMIT 1 FOR UPDATE`,

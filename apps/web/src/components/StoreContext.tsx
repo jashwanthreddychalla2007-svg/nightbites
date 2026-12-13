@@ -6,11 +6,14 @@ import {
   canCancelOrder,
   DEFAULT_PILOT_ASSUMPTIONS,
   evaluateCouponDiscount,
+  evaluateWeeklyStoreStatus,
   validateUnifiedCartSources,
   type CouponRuleInput,
 } from '@nightbite/business-rules';
 import { NightbiteApiClient } from '@nightbite/api-client';
 import type {
+  AdminBannerView,
+  AdminCouponView,
   CartItemInput,
   CatalogProductView,
   CustomerOrderStatus,
@@ -19,8 +22,10 @@ import type {
   FulfillmentSource,
   HostelDeliveryPoint,
   OrderPricingBreakdown,
+  StoreAvailabilityMode,
   SupportedLocale,
   ThemeMode,
+  WeeklyOperatingDay,
 } from '@nightbite/domain-types';
 import { CATEGORIES, PILOT_HOSTELS, SYNTHETIC_DEMO_CATALOG } from '@/data/catalog';
 
@@ -87,6 +92,12 @@ export interface StoreConfigState {
   processingFeePaise: number;
   canteenAccepting: boolean;
   canteenCapacity: number;
+  availabilityMode: StoreAvailabilityMode;
+  manualReason: string;
+  isOpenNow: boolean;
+  statusLabel: string;
+  activeWindowLabel: string;
+  weeklyHours: WeeklyOperatingDay[];
 }
 
 export interface AdminAuditEvent {
@@ -139,6 +150,16 @@ export interface NewHostelInput {
   roomDeliveryAuthorized: boolean;
 }
 
+const DEFAULT_WEEKLY_HOURS: WeeklyOperatingDay[] = [
+  { dayOfWeek: 1, dayName: 'Monday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
+  { dayOfWeek: 2, dayName: 'Tuesday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
+  { dayOfWeek: 3, dayName: 'Wednesday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
+  { dayOfWeek: 4, dayName: 'Thursday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
+  { dayOfWeek: 5, dayName: 'Friday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
+  { dayOfWeek: 6, dayName: 'Saturday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
+  { dayOfWeek: 0, dayName: 'Sunday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
+];
+
 const DEFAULT_STORE_CONFIG: StoreConfigState = {
   maintenanceMode: false,
   campusSuspended: false,
@@ -147,6 +168,12 @@ const DEFAULT_STORE_CONFIG: StoreConfigState = {
   processingFeePaise: DEFAULT_PILOT_ASSUMPTIONS.defaultProcessingFeePaise ?? 0,
   canteenAccepting: true,
   canteenCapacity: 15,
+  availabilityMode: 'AUTO',
+  manualReason: '',
+  isOpenNow: true,
+  statusLabel: 'Store Online',
+  activeWindowLabel: '6:30 PM – 10:30 PM',
+  weeklyHours: DEFAULT_WEEKLY_HOURS,
 };
 
 const DEFAULT_CUSTOMER_SESSION: CustomerSessionState = {
@@ -204,6 +231,7 @@ interface StoreContextValue {
   ) => void;
   signOutCustomer: () => void;
   storeConfig: StoreConfigState;
+  banners: AdminBannerView[];
   updateStoreConfig: (patch: Partial<StoreConfigState>, actor?: string) => void;
   adminAuditEvents: AdminAuditEvent[];
   cartItems: CartItemInput[];
@@ -266,6 +294,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   });
   const [customerSession, setCustomerSession] = useState<CustomerSessionState>(DEFAULT_CUSTOMER_SESSION);
   const [storeConfig, setStoreConfig] = useState<StoreConfigState>(DEFAULT_STORE_CONFIG);
+  const [banners, setBanners] = useState<AdminBannerView[]>([]);
+  const [dynamicCoupons, setDynamicCoupons] = useState<Record<string, CouponRuleInput>>(LIVE_COUPONS);
   const [adminAuditEvents, setAdminAuditEvents] = useState<AdminAuditEvent[]>([]);
   const [cartItems, setCartItems] = useState<CartItemInput[]>([]);
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
@@ -318,7 +348,46 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       } catch { /* ignore */ }
       try {
         const savedConfig = localStorage.getItem(CONFIG_STORAGE_KEY);
-        if (savedConfig) setStoreConfig({ ...DEFAULT_STORE_CONFIG, ...(JSON.parse(savedConfig) as Partial<StoreConfigState>) });
+        if (savedConfig) {
+          const parsedCfg = JSON.parse(savedConfig) as Partial<StoreConfigState>;
+          const merged = { ...DEFAULT_STORE_CONFIG, ...parsedCfg };
+          const evalRes = evaluateWeeklyStoreStatus({
+            mode: merged.availabilityMode,
+            weeklyHours: merged.weeklyHours,
+            maintenanceMode: merged.maintenanceMode,
+            campusSuspended: merged.campusSuspended,
+            manualReason: merged.manualReason,
+          });
+          setStoreConfig({ ...merged, ...evalRes });
+        }
+      } catch { /* ignore */ }
+      try {
+        const savedBanners = localStorage.getItem('nb_banners_v1');
+        if (savedBanners) {
+          const pb = JSON.parse(savedBanners) as AdminBannerView[];
+          if (Array.isArray(pb)) setBanners(pb.filter((b) => b.isActive));
+        }
+      } catch { /* ignore */ }
+      try {
+        const savedCoupons = localStorage.getItem('nb_coupons_v1');
+        if (savedCoupons) {
+          const pc = JSON.parse(savedCoupons) as AdminCouponView[];
+          if (Array.isArray(pc) && pc.length > 0) {
+            const map: Record<string, CouponRuleInput> = {};
+            for (const c of pc) {
+              map[c.code] = {
+                code: c.code,
+                discountType: c.discountType,
+                discountValue: c.discountValue,
+                maxDiscountPaise: c.maxDiscountPaise,
+                minOrderPaise: c.minOrderPaise,
+                firstOrderOnly: c.firstOrderOnly,
+                isActive: c.isActive,
+              };
+            }
+            setDynamicCoupons(map);
+          }
+        }
       } catch { /* ignore */ }
       try {
         const savedAudit = localStorage.getItem(AUDIT_STORAGE_KEY);
@@ -339,16 +408,36 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setApiConnected(true);
         const campusId = cmpRes.campuses[0]?.campusId;
         try {
-          const [hRes, pRes, cfgRes] = await Promise.all([
+          const [hRes, pRes, cfgRes, bRes, cpRes] = await Promise.all([
             apiClient.getHostels(campusId),
             apiClient.getProducts(campusId ? { campusId } : {}),
             apiClient.getStoreConfig().catch(() => null),
+            apiClient.getBanners().catch(() => null),
+            apiClient.getActiveCoupons().catch(() => null),
           ]);
           if (hRes.hostels.length > 0 && !localStorage.getItem(HOSTELS_STORAGE_KEY)) {
             setHostels(hRes.hostels);
           }
           if (pRes.products.length > 0 && !localStorage.getItem(CATALOG_STORAGE_KEY)) {
             setCatalog(pRes.products);
+          }
+          if (bRes && Array.isArray(bRes.banners) && bRes.banners.length > 0) {
+            setBanners(bRes.banners.filter((b) => b.isActive));
+          }
+          if (cpRes && Array.isArray(cpRes.coupons) && cpRes.coupons.length > 0) {
+            const map: Record<string, CouponRuleInput> = {};
+            for (const c of cpRes.coupons) {
+              map[c.code] = {
+                code: c.code,
+                discountType: c.discountType,
+                discountValue: c.discountValue,
+                maxDiscountPaise: c.maxDiscountPaise,
+                minOrderPaise: c.minOrderPaise,
+                firstOrderOnly: c.firstOrderOnly,
+                isActive: c.isActive,
+              };
+            }
+            setDynamicCoupons(map);
           }
           if (cfgRes) {
             setStoreConfig((prev) => ({
@@ -358,6 +447,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               commissionBps: cfgRes.commissionBps,
               maintenanceMode: cfgRes.maintenanceMode,
               campusSuspended: cfgRes.campusSuspended,
+              availabilityMode: cfgRes.availabilityMode,
+              manualReason: cfgRes.manualReason ?? '',
+              isOpenNow: cfgRes.isOpenNow,
+              statusLabel: cfgRes.statusLabel,
+              activeWindowLabel: cfgRes.activeWindowLabel,
+              weeklyHours: Array.isArray(cfgRes.weeklyHours) && cfgRes.weeklyHours.length > 0 ? cfgRes.weeklyHours : prev.weeklyHours,
             }));
           }
         } catch {
@@ -757,7 +852,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const discountPaise = useMemo(() => {
     if (!appliedCoupon || cartItems.length === 0) return 0;
-    const rule = LIVE_COUPONS[appliedCoupon];
+    const rule = dynamicCoupons[appliedCoupon];
     if (!rule) return 0;
     const subtotalPaise = cartItems.reduce((s, i) => s + i.unitPricePaise * i.quantity, 0);
     const res = evaluateCouponDiscount({
@@ -766,13 +861,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       userPriorOrderCount: orders.filter((o) => o.status !== 'CANCELLED').length,
     });
     return res.valid ? res.discountPaise : 0;
-  }, [appliedCoupon, cartItems, orders]);
+  }, [appliedCoupon, dynamicCoupons, cartItems, orders]);
 
   const applyCouponCode = (rawCode: string): { ok: boolean; message: string } => {
     const code = rawCode.trim().toUpperCase();
-    const rule = LIVE_COUPONS[code];
+    const rule = dynamicCoupons[code];
     if (!rule) {
-      return { ok: false, message: 'Invalid coupon. Try WELCOME20 or STUDY50.' };
+      const sampleCodes = Object.keys(dynamicCoupons).slice(0, 3).join(', ') || 'WELCOME20';
+      return { ok: false, message: `Invalid coupon. Try ${sampleCodes}.` };
     }
     const subtotalPaise = cartItems.reduce((s, i) => s + i.unitPricePaise * i.quantity, 0);
     const res = evaluateCouponDiscount({
@@ -819,6 +915,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const clearRecentSearches = () => setRecentSearches([]);
 
   const placeOrder: StoreContextValue['placeOrder'] = (opts = {}) => {
+    if (!storeConfig.isOpenNow) {
+      throw new Error(`Store is currently closed (${storeConfig.statusLabel}). Check operating hours.`);
+    }
     if (!customerSession.isSignedIn) {
       throw new Error('Please sign in with Google before placing an order.');
     }
@@ -965,6 +1064,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         signInCustomer,
         signOutCustomer,
         storeConfig,
+        banners,
         updateStoreConfig,
         adminAuditEvents,
         cartItems,

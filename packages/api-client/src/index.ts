@@ -1,4 +1,15 @@
-import type { CampusLocationSummary, CatalogProductView, HostelDeliveryPoint } from '@nightbite/domain-types';
+import type {
+  AdminBannerView,
+  AdminCategoryView,
+  AdminCouponView,
+  AdminRiderView,
+  CampusLocationSummary,
+  CatalogProductView,
+  HostelDeliveryPoint,
+  StoreAvailabilityMode,
+  StoreConfigResponse,
+  WeeklyOperatingDay,
+} from '@nightbite/domain-types';
 
 export interface NightbiteClientOptions {
   baseUrl: string;
@@ -185,13 +196,123 @@ export class NightbiteApiClient {
   }
 
   getStoreConfig() {
-    return this.request<{
-      deliveryFeePaise: number;
-      processingFeePaise: number;
-      commissionBps: number;
-      maintenanceMode: boolean;
-      campusSuspended: boolean;
-    }>('/store-config');
+    return this.request<StoreConfigResponse>('/store-config');
+  }
+
+  getBanners() {
+    return this.request<{ banners: AdminBannerView[] }>('/banners');
+  }
+
+  getCategories() {
+    return this.request<{ categories: AdminCategoryView[] }>('/categories');
+  }
+
+  getActiveCoupons() {
+    return this.request<{ coupons: AdminCouponView[] }>('/coupons/active');
+  }
+
+  updateAdminStoreAvailability(body: { mode: StoreAvailabilityMode; manualReason?: string }) {
+    return this.request<{ updated: boolean; storeConfig: StoreConfigResponse }>('/admin/store-settings/availability', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    });
+  }
+
+  updateAdminWeeklyHours(days: Array<Pick<WeeklyOperatingDay, 'dayOfWeek' | 'isActive' | 'opensAt' | 'closesAt'>>) {
+    return this.request<{ updated: boolean; storeConfig: StoreConfigResponse }>('/admin/store-settings/operating-hours', {
+      method: 'PUT',
+      body: JSON.stringify({ days }),
+    });
+  }
+
+  getAdminBanners() {
+    return this.request<{ banners: AdminBannerView[] }>('/admin/banners');
+  }
+
+  createAdminBanner(body: Record<string, unknown>) {
+    return this.request<{ created: boolean; banner: AdminBannerView }>('/admin/banners', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  updateAdminBanner(bannerId: string, body: Record<string, unknown>) {
+    return this.request<{ updated: boolean }>(`/admin/banners/${bannerId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+  }
+
+  deleteAdminBanner(bannerId: string) {
+    return this.request<{ removed: boolean }>(`/admin/banners/${bannerId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  getAdminCategories() {
+    return this.request<{ categories: AdminCategoryView[] }>('/admin/categories');
+  }
+
+  createAdminCategory(body: Record<string, unknown>) {
+    return this.request<{ created: boolean; category: AdminCategoryView }>('/admin/categories', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  updateAdminCategory(categoryId: string, body: Record<string, unknown>) {
+    return this.request<{ updated: boolean }>(`/admin/categories/${categoryId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+  }
+
+  deleteAdminCategory(categoryId: string) {
+    return this.request<{ removed: boolean }>(`/admin/categories/${categoryId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  getAdminCoupons() {
+    return this.request<{ coupons: AdminCouponView[] }>('/admin/coupons');
+  }
+
+  createAdminCoupon(body: Record<string, unknown>) {
+    return this.request<{ created: boolean; coupon: AdminCouponView }>('/admin/coupons', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  updateAdminCoupon(couponId: string, body: Record<string, unknown>) {
+    return this.request<{ updated: boolean }>(`/admin/coupons/${couponId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+  }
+
+  deleteAdminCoupon(couponId: string) {
+    return this.request<{ removed: boolean }>(`/admin/coupons/${couponId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  getAdminRiders() {
+    return this.request<{ riders: AdminRiderView[] }>('/admin/riders');
+  }
+
+  createAdminRider(body: Record<string, unknown>) {
+    return this.request<{ created: boolean; rider: AdminRiderView }>('/admin/riders', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  updateAdminRider(riderId: string, body: Record<string, unknown>) {
+    return this.request<{ updated: boolean }>(`/admin/riders/${riderId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
   }
 
   updateAdminSetting(key: string, value: Record<string, unknown>) {

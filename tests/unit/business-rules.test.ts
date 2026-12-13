@@ -7,6 +7,8 @@ import {
   canTransitionOrderStatus,
   computeCompliantDiscountBadge,
   evaluateCouponDiscount,
+  evaluateWeeklyStoreStatus,
+  formatOperatingWindowBadge,
   isWithinIstOperatingWindow,
   validateUnifiedCartSources,
   validateUploadMagicBytes,
@@ -140,5 +142,36 @@ describe('NIGHTBITE Business Rules & Validation', () => {
 
   it('rejects mass assignment fields on profile update', () => {
     expect(updateProfileSchema.safeParse({ fullName: 'Student', role: 'super_admin' }).success).toBe(false);
+  });
+
+  it('supports overnight (+1d) IST operating windows and Manual OPEN/CLOSE overrides', () => {
+    expect(formatOperatingWindowBadge('09:00', '02:00')).toBe('9:00 AM – 2:00 AM (+1d)');
+    expect(formatOperatingWindowBadge('18:30', '22:30')).toBe('6:30 PM – 10:30 PM');
+
+    const schedule = [
+      { dayOfWeek: 0, dayName: 'Sunday', isActive: true, opensAt: '09:00', closesAt: '02:00' },
+      { dayOfWeek: 1, dayName: 'Monday', isActive: true, opensAt: '09:00', closesAt: '02:00' },
+      { dayOfWeek: 2, dayName: 'Tuesday', isActive: true, opensAt: '09:00', closesAt: '02:00' },
+      { dayOfWeek: 3, dayName: 'Wednesday', isActive: true, opensAt: '09:00', closesAt: '02:00' },
+      { dayOfWeek: 4, dayName: 'Thursday', isActive: true, opensAt: '09:00', closesAt: '02:00' },
+      { dayOfWeek: 5, dayName: 'Friday', isActive: true, opensAt: '09:00', closesAt: '02:00' },
+      { dayOfWeek: 6, dayName: 'Saturday', isActive: true, opensAt: '09:00', closesAt: '02:00' },
+    ];
+
+    // 2026-12-13T19:30:00Z = 2026-12-14 01:00 AM IST (after midnight, inside previous day's 9AM-2AM (+1d))
+    expect(
+      evaluateWeeklyStoreStatus({ mode: 'AUTO', weeklyHours: schedule, now: new Date('2026-12-13T19:30:00Z') }).isOpenNow,
+    ).toBe(true);
+    // 2026-12-13T21:00:00Z = 2026-12-14 02:30 AM IST (outside 2:00 AM close)
+    expect(
+      evaluateWeeklyStoreStatus({ mode: 'AUTO', weeklyHours: schedule, now: new Date('2026-12-13T21:00:00Z') }).isOpenNow,
+    ).toBe(false);
+    // Manual override overrides schedule
+    expect(
+      evaluateWeeklyStoreStatus({ mode: 'MANUAL_OPEN', weeklyHours: schedule, now: new Date('2026-12-13T21:00:00Z') }).isOpenNow,
+    ).toBe(true);
+    expect(
+      evaluateWeeklyStoreStatus({ mode: 'MANUAL_CLOSED', weeklyHours: schedule, now: new Date('2026-12-13T19:30:00Z') }).isOpenNow,
+    ).toBe(false);
   });
 });

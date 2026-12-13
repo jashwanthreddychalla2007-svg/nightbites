@@ -1,24 +1,14 @@
 import { Controller, Get, Module, Param, Query } from '@nestjs/common';
 import { DatabaseService } from '../../common/db/database.module.js';
-import { isWithinIstOperatingWindow } from '@nightbite/business-rules';
+import { loadStoreConfigSnapshot } from '../../common/db/store-config.helper.js';
 
 @Controller()
 export class LocationsController {
   constructor(private readonly db: DatabaseService) {}
 
   @Get('store-config')
-  async getStoreConfig() {
-    const res = await this.db.query<{ value_json: Record<string, unknown> }>(
-      `SELECT value_json FROM application_settings WHERE key = 'pilot.assumptions' LIMIT 1`,
-    );
-    const val = res.rows[0]?.value_json ?? {};
-    return {
-      deliveryFeePaise: Number(val.defaultDeliveryFeePaise ?? 1500),
-      processingFeePaise: Number(val.defaultProcessingFeePaise ?? 0),
-      commissionBps: Number(val.defaultCommissionBps ?? 1200),
-      maintenanceMode: Boolean(val.maintenanceMode ?? false),
-      campusSuspended: Boolean(val.campusSuspended ?? false),
-    };
+  async getStoreConfig(@Query('campusId') campusId?: string) {
+    return loadStoreConfigSnapshot(this.db, campusId);
   }
 
   @Get('campuses')
@@ -86,15 +76,7 @@ export class LocationsController {
       return { serviceable: false, reason: 'EMERGENCY_SUSPENDED' };
     }
 
-    const hoursRes = await this.db.query<{ opens_at: string; closes_at: string }>(
-      `SELECT to_char(opens_at, 'HH24:MI') AS opens_at, to_char(closes_at, 'HH24:MI') AS closes_at
-       FROM operating_hours
-       WHERE campus_id = $1 AND is_active = TRUE
-       LIMIT 1`,
-      [campusId],
-    );
-    const hours = hoursRes.rows[0] ?? { opens_at: '18:30', closes_at: '22:30' };
-    const withinHours = isWithinIstOperatingWindow(new Date(), hours.opens_at, hours.closes_at);
+    const snapshot = await loadStoreConfigSnapshot(this.db, campusId);
 
     const hostelRes = await this.db.query(
       `SELECT id FROM hostels WHERE id = $1 AND campus_id = $2 AND is_serviceable = TRUE`,
@@ -102,9 +84,11 @@ export class LocationsController {
     );
 
     return {
-      serviceable: hostelRes.rowCount! > 0,
-      withinOperatingHours: withinHours,
-      operatingWindowIst: `${hours.opens_at}-${hours.closes_at}`,
+      serviceable: hostelRes.rowCount! > 0 && snapshot.isOpenNow,
+      withinOperatingHours: snapshot.isOpenNow,
+      availabilityMode: snapshot.availabilityMode,
+      statusLabel: snapshot.statusLabel,
+      operatingWindowIst: snapshot.activeWindowLabel,
       universityApprovalStatus: campus.written_permission_status,
     };
   }

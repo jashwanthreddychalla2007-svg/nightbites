@@ -16,12 +16,19 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import {
+  adminBannerSchema,
+  adminCategorySchema,
+  adminCouponSchema,
   adminCreateHostelSchema,
   adminCreateProductSchema,
   adminManageBlockSchema,
+  adminRiderSchema,
   adminUpdateProductSchema,
+  adminUpdateStoreAvailabilitySchema,
+  adminUpdateWeeklyHoursSchema,
 } from '@nightbite/validation';
 import { DatabaseService } from '../../common/db/database.module.js';
+import { loadStoreConfigSnapshot } from '../../common/db/store-config.helper.js';
 import { AuthGuard } from '../../common/guards/auth.guard.js';
 import { Roles, RolesGuard } from '../../common/guards/roles.guard.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
@@ -423,15 +430,44 @@ export class AdminController {
 
   @Get('analytics')
   async getAnalytics() {
-    const res = await this.db.query(
-      `SELECT
-         COUNT(*)::int AS "totalOrders",
-         COUNT(*) FILTER (WHERE order_status = 'DELIVERED')::int AS "completedOrders",
-         COUNT(*) FILTER (WHERE order_status = 'CANCELLED')::int AS "cancelledOrders",
-         COALESCE(AVG(total_payable_paise) FILTER (WHERE payment_status = 'CAPTURED'), 0)::bigint AS "avgOrderValuePaise"
-       FROM orders`,
-    );
-    return { analytics: res.rows[0], isTestEnvironment: process.env.PAYMENT_MODE !== 'live' };
+    const [summaryRes, byHostelRes, bySourceRes] = await Promise.all([
+      this.db.query(
+        `SELECT
+           COUNT(*)::int AS "totalOrders",
+           COUNT(*) FILTER (WHERE order_status = 'DELIVERED')::int AS "completedOrders",
+           COUNT(*) FILTER (WHERE order_status = 'CANCELLED')::int AS "cancelledOrders",
+           COUNT(*) FILTER (WHERE order_status NOT IN ('DELIVERED', 'CANCELLED', 'FAILED_REFUNDED'))::int AS "activeOrders",
+           COALESCE(SUM(total_payable_paise) FILTER (WHERE order_status <> 'CANCELLED'), 0)::bigint AS "gmvPaise",
+           COALESCE(SUM(delivery_fee_paise) FILTER (WHERE order_status <> 'CANCELLED'), 0)::bigint AS "deliveryFeeRevenuePaise",
+           COALESCE(AVG(total_payable_paise) FILTER (WHERE order_status <> 'CANCELLED'), 0)::bigint AS "avgOrderValuePaise"
+         FROM orders`,
+      ),
+      this.db.query(
+        `SELECT h.code AS "hostelCode", h.name AS "hostelName",
+                COUNT(o.id)::int AS "orderCount",
+                COALESCE(SUM(o.total_payable_paise) FILTER (WHERE o.order_status <> 'CANCELLED'), 0)::bigint AS "gmvPaise"
+         FROM hostels h
+         LEFT JOIN orders o ON o.hostel_id = h.id
+         GROUP BY h.id, h.code, h.name
+         ORDER BY "orderCount" DESC, h.code ASC`,
+      ),
+      this.db.query(
+        `SELECT ci.tax_classification AS "taxClassification",
+                COUNT(ci.id)::int AS "lineCount",
+                COALESCE(SUM(ci.line_total_paise), 0)::bigint AS "grossPaise"
+         FROM order_items ci
+         JOIN orders o ON o.id = ci.order_id AND o.order_status <> 'CANCELLED'
+         GROUP BY ci.tax_classification`,
+      ),
+    ]);
+    return {
+      analytics: {
+        ...summaryRes.rows[0],
+        byHostel: byHostelRes.rows,
+        bySource: bySourceRes.rows,
+      },
+      isTestEnvironment: process.env.PAYMENT_MODE !== 'live',
+    };
   }
 
   @Get('audit-logs')
@@ -439,10 +475,392 @@ export class AdminController {
   async getAuditLogs() {
     const res = await this.db.query(
       `SELECT id, actor_id AS "actorId", actor_role AS "actorRole", action, resource_type AS "resourceType",
-              resource_id AS "resourceId", correlation_id AS "correlationId", created_at AS "createdAt"
+              resource_id AS "resourceId", correlation_id AS "correlationId", diff_json AS "diffJson", created_at AS "createdAt"
        FROM audit_logs ORDER BY created_at DESC LIMIT 100`,
     );
     return { auditLogs: res.rows };
+  }
+
+  @Get('store-settings')
+  async getStoreSettings() {
+    return { storeConfig: await loadStoreConfigSnapshot(this.db) };
+  }
+
+  @Put('store-settings/availability')
+  @Roles('super_admin', 'campus_manager', 'operations_manager')
+  async updateStoreAvailability(
+    @Req() req: Request,
+    @Body(new ZodValidationPipe(adminUpdateStoreAvailabilitySchema))
+    body: ReturnType<typeof adminUpdateStoreAvailabilitySchema.parse>,
+  ) {
+    const payload = {
+      availabilityMode: body.mode,
+      manualReason: body.manualReason ?? '',
+      timezone: 'Asia/Kolkata',
+    };
+    await this.db.query(
+      `INSERT INTO application_settings (key, value_json, description, is_public, updated_by, updated_at)
+       VALUES ('store.operations', $1::jsonb, 'Live store availability override mode (AUTO, MANUAL_OPEN, MANUAL_CLOSED)', TRUE, $2, NOW())
+       ON CONFLICT (key) DO UPDATE
+       SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+      [JSON.stringify(payload), req.principal!.userId],
+    );
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'STORE_AVAILABILITY_UPDATED', 'store_operations', 'store.operations', $2, $3::jsonb)`,
+      [req.principal!.userId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(payload)],
+    );
+    return { updated: true, storeConfig: await loadStoreConfigSnapshot(this.db) };
+  }
+
+  @Put('store-settings/operating-hours')
+  @Roles('super_admin', 'campus_manager', 'operations_manager')
+  async updateWeeklyHours(
+    @Req() req: Request,
+    @Body(new ZodValidationPipe(adminUpdateWeeklyHoursSchema))
+    body: ReturnType<typeof adminUpdateWeeklyHoursSchema.parse>,
+  ) {
+    const storeConfig = await this.db.withTransaction(async (client) => {
+      const campusRes = await client.query<{ id: string }>(`SELECT id FROM campuses WHERE is_active = TRUE LIMIT 1`);
+      const campusId = campusRes.rows[0]?.id;
+      if (!campusId) {
+        throw new BadRequestException({ code: 'NO_CAMPUS', message: 'No active campus configured.' });
+      }
+      for (const day of body.days) {
+        if (day.opensAt === day.closesAt) {
+          throw new BadRequestException({
+            code: 'INVALID_OPERATING_HOURS',
+            message: 'Opening time and closing time cannot be identical.',
+          });
+        }
+        await client.query(
+          `INSERT INTO operating_hours (campus_id, day_of_week, opens_at, closes_at, is_active)
+           VALUES ($1, $2, $3::time, $4::time, $5)
+           ON CONFLICT (campus_id, day_of_week) DO UPDATE
+           SET opens_at = EXCLUDED.opens_at, closes_at = EXCLUDED.closes_at, is_active = EXCLUDED.is_active`,
+          [campusId, day.dayOfWeek, `${day.opensAt}:00`, `${day.closesAt}:00`, day.isActive],
+        );
+      }
+      await client.query(
+        `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+         VALUES ($1, 'OPERATING_HOURS_UPDATED', 'operating_hours', $2, $3, $4::jsonb)`,
+        [req.principal!.userId, campusId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body.days)],
+      );
+      return loadStoreConfigSnapshot(client, campusId);
+    });
+    return { updated: true, storeConfig };
+  }
+
+  @Get('banners')
+  async listAdminBanners() {
+    const res = await this.db.query(
+      `SELECT id, title, subtitle, cta_label AS "ctaLabel", cta_href AS "ctaHref",
+              image_url AS "imageUrl", sort_order AS "sortOrder", is_active AS "isActive"
+       FROM banners ORDER BY sort_order ASC, title ASC`,
+    );
+    return { banners: res.rows };
+  }
+
+  @Post('banners')
+  @Roles('super_admin', 'operations_manager', 'campus_manager')
+  async createBanner(
+    @Req() req: Request,
+    @Body(new ZodValidationPipe(adminBannerSchema)) body: ReturnType<typeof adminBannerSchema.parse>,
+  ) {
+    const campusRes = await this.db.query<{ id: string }>(`SELECT id FROM campuses WHERE is_active = TRUE LIMIT 1`);
+    const campusId = campusRes.rows[0]?.id ?? null;
+    const res = await this.db.query(
+      `INSERT INTO banners (campus_id, title, subtitle, cta_label, cta_href, image_url, theme_variant, sort_order, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, 'modern', $7, $8)
+       RETURNING id, title, subtitle, cta_label AS "ctaLabel", cta_href AS "ctaHref", image_url AS "imageUrl", sort_order AS "sortOrder", is_active AS "isActive"`,
+      [campusId, body.title, body.subtitle, body.ctaLabel, body.ctaHref, body.imageUrl, body.sortOrder, body.isActive],
+    );
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'BANNER_CREATED', 'banner', $2, $3, $4::jsonb)`,
+      [req.principal!.userId, res.rows[0]!.id, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+    );
+    return { created: true, banner: res.rows[0] };
+  }
+
+  @Patch('banners/:bannerId')
+  @Roles('super_admin', 'operations_manager', 'campus_manager')
+  async updateBanner(
+    @Req() req: Request,
+    @Param('bannerId') bannerId: string,
+    @Body() body: { isActive?: boolean; title?: string; subtitle?: string; sortOrder?: number },
+  ) {
+    await this.db.query(
+      `UPDATE banners
+       SET is_active = COALESCE($2, is_active),
+           title = COALESCE($3, title),
+           subtitle = COALESCE($4, subtitle),
+           sort_order = COALESCE($5, sort_order)
+       WHERE id = $1`,
+      [bannerId, body.isActive ?? null, body.title ?? null, body.subtitle ?? null, body.sortOrder ?? null],
+    );
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'BANNER_UPDATED', 'banner', $2, $3, $4::jsonb)`,
+      [req.principal!.userId, bannerId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+    );
+    return { updated: true };
+  }
+
+  @Delete('banners/:bannerId')
+  @Roles('super_admin', 'operations_manager', 'campus_manager')
+  async deleteBanner(@Req() req: Request, @Param('bannerId') bannerId: string) {
+    await this.db.query(`DELETE FROM banners WHERE id = $1`, [bannerId]);
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'BANNER_DELETED', 'banner', $2, $3, '{}'::jsonb)`,
+      [req.principal!.userId, bannerId, (req.headers['x-correlation-id'] as string) ?? 'none'],
+    );
+    return { removed: true };
+  }
+
+  @Get('categories')
+  async listAdminCategories() {
+    const res = await this.db.query(
+      `SELECT c.id, c.slug, c.name, c.icon_name AS "iconName", c.sort_order AS "sortOrder", c.is_active AS "isActive",
+              COUNT(ci.id) FILTER (WHERE ci.publication_status <> 'ARCHIVED')::int AS "productCount"
+       FROM categories c
+       LEFT JOIN catalog_items ci ON ci.category_id = c.id
+       GROUP BY c.id
+       ORDER BY c.sort_order ASC, c.name ASC`,
+    );
+    return { categories: res.rows };
+  }
+
+  @Post('categories')
+  @Roles('super_admin', 'operations_manager', 'inventory_operator')
+  async createCategory(
+    @Req() req: Request,
+    @Body(new ZodValidationPipe(adminCategorySchema)) body: ReturnType<typeof adminCategorySchema.parse>,
+  ) {
+    const res = await this.db.query(
+      `INSERT INTO categories (slug, name, icon_name, sort_order, is_active)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, icon_name = EXCLUDED.icon_name, sort_order = EXCLUDED.sort_order, is_active = EXCLUDED.is_active
+       RETURNING id, slug, name, icon_name AS "iconName", sort_order AS "sortOrder", is_active AS "isActive"`,
+      [body.slug, body.name, body.iconName ?? 'tag', body.sortOrder, body.isActive],
+    );
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'CATEGORY_SAVED', 'category', $2, $3, $4::jsonb)`,
+      [req.principal!.userId, res.rows[0]!.id, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+    );
+    return { created: true, category: res.rows[0] };
+  }
+
+  @Patch('categories/:categoryId')
+  @Roles('super_admin', 'operations_manager', 'inventory_operator')
+  async updateCategory(
+    @Req() req: Request,
+    @Param('categoryId') categoryId: string,
+    @Body() body: { isActive?: boolean; name?: string; sortOrder?: number },
+  ) {
+    await this.db.query(
+      `UPDATE categories SET is_active = COALESCE($2, is_active), name = COALESCE($3, name), sort_order = COALESCE($4, sort_order) WHERE id = $1`,
+      [categoryId, body.isActive ?? null, body.name ?? null, body.sortOrder ?? null],
+    );
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'CATEGORY_UPDATED', 'category', $2, $3, $4::jsonb)`,
+      [req.principal!.userId, categoryId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+    );
+    return { updated: true };
+  }
+
+  @Delete('categories/:categoryId')
+  @Roles('super_admin', 'operations_manager')
+  async deleteCategory(@Req() req: Request, @Param('categoryId') categoryId: string) {
+    const inUse = await this.db.query<{ cnt: string }>(`SELECT COUNT(*) AS cnt FROM catalog_items WHERE category_id = $1 AND publication_status <> 'ARCHIVED'`, [categoryId]);
+    if (Number(inUse.rows[0]?.cnt ?? 0) > 0) {
+      await this.db.query(`UPDATE categories SET is_active = FALSE WHERE id = $1`, [categoryId]);
+    } else {
+      await this.db.query(`DELETE FROM categories WHERE id = $1`, [categoryId]);
+    }
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'CATEGORY_REMOVED', 'category', $2, $3, '{}'::jsonb)`,
+      [req.principal!.userId, categoryId, (req.headers['x-correlation-id'] as string) ?? 'none'],
+    );
+    return { removed: true };
+  }
+
+  @Get('coupons')
+  async listAdminCoupons() {
+    const res = await this.db.query(
+      `SELECT id, code, discount_type AS "discountType", discount_value AS "discountValue",
+              max_discount_paise AS "maxDiscountPaise", min_order_paise AS "minOrderPaise",
+              first_order_only AS "firstOrderOnly", max_redemptions_total AS "maxRedemptionsTotal",
+              starts_at AS "startsAt", ends_at AS "endsAt", is_active AS "isActive"
+       FROM coupons ORDER BY is_active DESC, code ASC`,
+    );
+    return { coupons: res.rows };
+  }
+
+  @Post('coupons')
+  @Roles('super_admin', 'operations_manager')
+  async createCoupon(
+    @Req() req: Request,
+    @Body(new ZodValidationPipe(adminCouponSchema)) body: ReturnType<typeof adminCouponSchema.parse>,
+  ) {
+    const res = await this.db.query(
+      `INSERT INTO coupons (code, discount_type, discount_value, max_discount_paise, min_order_paise, first_order_only, max_redemptions_total, starts_at, ends_at, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW() + make_interval(days => $8), $9)
+       ON CONFLICT (code) DO UPDATE
+       SET discount_type = EXCLUDED.discount_type, discount_value = EXCLUDED.discount_value,
+           max_discount_paise = EXCLUDED.max_discount_paise, min_order_paise = EXCLUDED.min_order_paise,
+           first_order_only = EXCLUDED.first_order_only, max_redemptions_total = EXCLUDED.max_redemptions_total,
+           ends_at = EXCLUDED.ends_at, is_active = EXCLUDED.is_active
+       RETURNING id, code, discount_type AS "discountType", discount_value AS "discountValue",
+                 max_discount_paise AS "maxDiscountPaise", min_order_paise AS "minOrderPaise",
+                 first_order_only AS "firstOrderOnly", max_redemptions_total AS "maxRedemptionsTotal",
+                 starts_at AS "startsAt", ends_at AS "endsAt", is_active AS "isActive"`,
+      [
+        body.code,
+        body.discountType,
+        body.discountValue,
+        body.maxDiscountPaise ?? null,
+        body.minOrderPaise,
+        body.firstOrderOnly,
+        body.maxRedemptionsTotal ?? null,
+        body.daysValid,
+        body.isActive,
+      ],
+    );
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'COUPON_SAVED', 'coupon', $2, $3, $4::jsonb)`,
+      [req.principal!.userId, res.rows[0]!.id, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+    );
+    return { created: true, coupon: res.rows[0] };
+  }
+
+  @Patch('coupons/:couponId')
+  @Roles('super_admin', 'operations_manager')
+  async updateCoupon(
+    @Req() req: Request,
+    @Param('couponId') couponId: string,
+    @Body() body: { isActive: boolean },
+  ) {
+    await this.db.query(`UPDATE coupons SET is_active = $2 WHERE id = $1`, [couponId, Boolean(body.isActive)]);
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'COUPON_TOGGLED', 'coupon', $2, $3, $4::jsonb)`,
+      [req.principal!.userId, couponId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+    );
+    return { updated: true };
+  }
+
+  @Delete('coupons/:couponId')
+  @Roles('super_admin', 'operations_manager')
+  async deleteCoupon(@Req() req: Request, @Param('couponId') couponId: string) {
+    await this.db.query(`DELETE FROM coupons WHERE id = $1`, [couponId]);
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'COUPON_DELETED', 'coupon', $2, $3, '{}'::jsonb)`,
+      [req.principal!.userId, couponId, (req.headers['x-correlation-id'] as string) ?? 'none'],
+    );
+    return { removed: true };
+  }
+
+  @Get('riders')
+  async listRiders() {
+    const res = await this.db.query(
+      `SELECT r.id,
+              COALESCE(r.display_name, p.full_name, 'Campus Rider') AS "displayName",
+              COALESCE(r.phone, p.phone_e164, '') AS phone,
+              r.vehicle_type AS "vehicleType",
+              COALESCE(r.assigned_hostel_code, 'ALL') AS "assignedHostelCode",
+              r.is_active AS "isActive",
+              COALESCE(ra.is_online, FALSE) AS "isOnline",
+              COALESCE(ra.active_deliveries_count, 0)::int AS "activeDeliveriesCount"
+       FROM riders r
+       LEFT JOIN profiles p ON p.id = r.user_id
+       LEFT JOIN rider_availability ra ON ra.rider_id = r.id
+       ORDER BY r.is_active DESC, "displayName" ASC`,
+    );
+    return { riders: res.rows };
+  }
+
+  @Post('riders')
+  @Roles('super_admin', 'operations_manager', 'campus_manager')
+  async createRider(
+    @Req() req: Request,
+    @Body(new ZodValidationPipe(adminRiderSchema)) body: ReturnType<typeof adminRiderSchema.parse>,
+  ) {
+    return this.db.withTransaction(async (client) => {
+      const campusRes = await client.query<{ id: string }>(`SELECT id FROM campuses WHERE is_active = TRUE LIMIT 1`);
+      const campusId = campusRes.rows[0]?.id;
+      if (!campusId) {
+        throw new BadRequestException({ code: 'NO_CAMPUS', message: 'No active campus configured.' });
+      }
+      const rRes = await client.query<{ id: string }>(
+        `INSERT INTO riders (campus_id, vehicle_type, is_active, display_name, phone, assigned_hostel_code)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id`,
+        [campusId, body.vehicleType, body.isActive, body.displayName, body.phone, body.assignedHostelCode.toUpperCase()],
+      );
+      const riderId = rRes.rows[0]!.id;
+      await client.query(
+        `INSERT INTO rider_availability (rider_id, is_online, active_deliveries_count)
+         VALUES ($1, $2, 0)
+         ON CONFLICT (rider_id) DO UPDATE SET is_online = EXCLUDED.is_online`,
+        [riderId, body.isOnline],
+      );
+      await client.query(
+        `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+         VALUES ($1, 'RIDER_CREATED', 'rider', $2, $3, $4::jsonb)`,
+        [req.principal!.userId, riderId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+      );
+      return {
+        created: true,
+        rider: {
+          id: riderId,
+          displayName: body.displayName,
+          phone: body.phone,
+          vehicleType: body.vehicleType,
+          assignedHostelCode: body.assignedHostelCode.toUpperCase(),
+          isActive: body.isActive,
+          isOnline: body.isOnline,
+          activeDeliveriesCount: 0,
+        },
+      };
+    });
+  }
+
+  @Patch('riders/:riderId')
+  @Roles('super_admin', 'operations_manager', 'campus_manager')
+  async updateRider(
+    @Req() req: Request,
+    @Param('riderId') riderId: string,
+    @Body() body: { isActive?: boolean; isOnline?: boolean; assignedHostelCode?: string; vehicleType?: 'ON_FOOT' | 'BICYCLE' | 'SCOOTER' },
+  ) {
+    await this.db.query(
+      `UPDATE riders
+       SET is_active = COALESCE($2, is_active),
+           assigned_hostel_code = COALESCE($3, assigned_hostel_code),
+           vehicle_type = COALESCE($4, vehicle_type)
+       WHERE id = $1`,
+      [riderId, body.isActive ?? null, body.assignedHostelCode?.toUpperCase() ?? null, body.vehicleType ?? null],
+    );
+    if (body.isOnline !== undefined) {
+      await this.db.query(
+        `INSERT INTO rider_availability (rider_id, is_online, active_deliveries_count, updated_at)
+         VALUES ($1, $2, 0, NOW())
+         ON CONFLICT (rider_id) DO UPDATE SET is_online = EXCLUDED.is_online, updated_at = NOW()`,
+        [riderId, body.isOnline],
+      );
+    }
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'RIDER_UPDATED', 'rider', $2, $3, $4::jsonb)`,
+      [req.principal!.userId, riderId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+    );
+    return { updated: true };
   }
 
   @Post('emergency-suspension')

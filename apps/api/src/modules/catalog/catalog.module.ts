@@ -10,10 +10,36 @@ export class CatalogController {
   @Get('categories')
   async listCategories() {
     const res = await this.db.query(
-      `SELECT id, slug, name, sort_order AS "sortOrder", icon_name AS "iconName"
+      `SELECT id, slug, name, sort_order AS "sortOrder", icon_name AS "iconName", is_active AS "isActive"
        FROM categories WHERE is_active = TRUE ORDER BY sort_order ASC`,
     );
     return { categories: res.rows };
+  }
+
+  @Get('banners')
+  async listBanners() {
+    const res = await this.db.query(
+      `SELECT id, title, subtitle, cta_label AS "ctaLabel", cta_href AS "ctaHref",
+              image_url AS "imageUrl", sort_order AS "sortOrder", is_active AS "isActive"
+       FROM banners
+       WHERE is_active = TRUE
+       ORDER BY sort_order ASC, title ASC`,
+    );
+    return { banners: res.rows };
+  }
+
+  @Get('coupons/active')
+  async listActiveCoupons() {
+    const res = await this.db.query(
+      `SELECT id, code, discount_type AS "discountType", discount_value AS "discountValue",
+              max_discount_paise AS "maxDiscountPaise", min_order_paise AS "minOrderPaise",
+              first_order_only AS "firstOrderOnly", max_redemptions_total AS "maxRedemptionsTotal",
+              starts_at AS "startsAt", ends_at AS "endsAt", is_active AS "isActive"
+       FROM coupons
+       WHERE is_active = TRUE AND NOW() BETWEEN starts_at AND ends_at
+       ORDER BY min_order_paise ASC, code ASC`,
+    );
+    return { coupons: res.rows };
   }
 
   @Get('collections')

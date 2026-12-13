@@ -85,10 +85,18 @@ function CategoryCarouselRow({
 }
 
 export default function HomePage() {
-  const { catalog, roomAddress, customerSession, storeConfig } = useStore();
+  const { catalog, roomAddress, customerSession, storeConfig, banners } = useStore();
   const [slideIdx, setSlideIdx] = useState(0);
 
-  const activeBanner = HERO_BANNERS[slideIdx] ?? HERO_BANNERS[0];
+  const carouselSlides = banners.length > 0
+    ? banners.map((b) => ({
+        href: b.ctaHref || '/snacks',
+        imageUrl: b.imageUrl || '/images/brand/banner-late-night.svg',
+        alt: `${b.title} — ${b.subtitle}`,
+      }))
+    : HERO_BANNERS;
+  const safeSlideIdx = slideIdx % carouselSlides.length;
+  const activeBanner = carouselSlides[safeSlideIdx] ?? carouselSlides[0]!;
   const ourSnacks = catalog.filter((p) => p.fulfillmentSource === 'NIGHTBITE_STOCK');
   const canteenMeals = catalog.filter((p) => p.fulfillmentSource === 'CANTEEN_FRESH');
 
@@ -101,6 +109,13 @@ export default function HomePage() {
           <span className="font-bold text-[#111827]">
             Delivering to: {roomAddress.hostelCode} · Block {roomAddress.blockCode}
             {roomAddress.roomNumber ? ` · Room ${roomAddress.roomNumber}` : ' · Select Room'}
+          </span>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black ${
+              storeConfig.isOpenNow ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FEE2E2] text-[#DC2626]'
+            }`}
+          >
+            {storeConfig.isOpenNow ? `LIVE · ${storeConfig.activeWindowLabel} IST` : `CLOSED · ${storeConfig.activeWindowLabel} IST`}
           </span>
           {!customerSession.isSignedIn && (
             <Link href="/login" className="rounded-lg bg-[#FFF7ED] border border-[#FDBA74] px-2.5 py-0.5 font-extrabold text-[#C2410C] hover:bg-[#FFEDD5]">
@@ -178,7 +193,7 @@ export default function HomePage() {
         </Link>
         <button
           type="button"
-          onClick={() => setSlideIdx((i) => (i - 1 + HERO_BANNERS.length) % HERO_BANNERS.length)}
+          onClick={() => setSlideIdx((i) => (i - 1 + carouselSlides.length) % carouselSlides.length)}
           aria-label="Previous banner"
           className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full border border-[#E5E7EB] bg-white/95 p-1.5 text-[#111827] shadow-xs cursor-pointer"
         >
@@ -186,7 +201,7 @@ export default function HomePage() {
         </button>
         <button
           type="button"
-          onClick={() => setSlideIdx((i) => (i + 1) % HERO_BANNERS.length)}
+          onClick={() => setSlideIdx((i) => (i + 1) % carouselSlides.length)}
           aria-label="Next banner"
           className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full border border-[#E5E7EB] bg-white/95 p-1.5 text-[#111827] shadow-xs cursor-pointer"
         >

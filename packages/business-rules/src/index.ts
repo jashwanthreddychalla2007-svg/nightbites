@@ -4,6 +4,8 @@ import type {
   OrderPricingBreakdown,
   Paise,
   PilotAssumptionsConfig,
+  StoreAvailabilityMode,
+  WeeklyOperatingDay,
 } from '@nightbite/domain-types';
 
 export const DEFAULT_PILOT_ASSUMPTIONS: PilotAssumptionsConfig = {
@@ -273,15 +275,144 @@ export function computeCompliantDiscountBadge(sellingPricePaise: Paise, prior30d
   return { hasGenuineReduction: true, referencePriorPricePaise: prior30dLowestPaise, savingsPaise, percentOff };
 }
 
-export function isWithinIstOperatingWindow(now: Date, opensAtHHMM: string, closesAtHHMM: string): boolean {
-  const istFormatter = new Intl.DateTimeFormat('en-GB', {
+export function toMinutesFromHHMM(hhmm: string): number {
+  const [hStr, mStr] = hhmm.split(':');
+  return Number(hStr ?? 0) * 60 + Number(mStr ?? 0);
+}
+
+export function format12HourIst(hhmm: string): string {
+  const [hStr, mStr] = hhmm.split(':');
+  const h24 = Number(hStr ?? 0);
+  const m = String(Number(mStr ?? 0)).padStart(2, '0');
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${m} ${period}`;
+}
+
+export function formatOperatingWindowBadge(opensAtHHMM: string, closesAtHHMM: string): string {
+  const overnight = toMinutesFromHHMM(closesAtHHMM) < toMinutesFromHHMM(opensAtHHMM);
+  return `${format12HourIst(opensAtHHMM)} – ${format12HourIst(closesAtHHMM)}${overnight ? ' (+1d)' : ''}`;
+}
+
+const IST_DAY_INDEX: Record<string, number> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
+
+export function getIstDateParts(now: Date): { dayOfWeek: number; minutesOfDay: number; hhmm: string } {
+  const fmt = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Kolkata',
+    weekday: 'short',
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
   });
-  const currentHHMM = istFormatter.format(now);
-  return currentHHMM >= opensAtHHMM && currentHHMM <= closesAtHHMM;
+  const parts = fmt.formatToParts(now);
+  const weekday = parts.find((p) => p.type === 'weekday')?.value ?? 'Mon';
+  const rawHour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0') % 24;
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+  const dayOfWeek = IST_DAY_INDEX[weekday] ?? 1;
+  const hhmm = `${String(rawHour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  return { dayOfWeek, minutesOfDay: rawHour * 60 + minute, hhmm };
+}
+
+export function isWithinIstOperatingWindow(now: Date, opensAtHHMM: string, closesAtHHMM: string): boolean {
+  const { minutesOfDay } = getIstDateParts(now);
+  const opensMin = toMinutesFromHHMM(opensAtHHMM);
+  const closesMin = toMinutesFromHHMM(closesAtHHMM);
+  if (closesMin < opensMin) {
+    return minutesOfDay >= opensMin || minutesOfDay < closesMin;
+  }
+  return minutesOfDay >= opensMin && minutesOfDay <= closesMin;
+}
+
+export function evaluateWeeklyStoreStatus(params: {
+  mode: StoreAvailabilityMode;
+  weeklyHours: readonly WeeklyOperatingDay[];
+  now?: Date;
+  maintenanceMode?: boolean;
+  campusSuspended?: boolean;
+  manualReason?: string;
+}): {
+  isOpenNow: boolean;
+  statusLabel: string;
+  activeWindowLabel: string;
+} {
+  const now = params.now ?? new Date();
+  const { dayOfWeek, minutesOfDay } = getIstDateParts(now);
+  const todayRule = params.weeklyHours.find((d) => d.dayOfWeek === dayOfWeek);
+  const prevDow = (dayOfWeek + 6) % 7;
+  const prevRule = params.weeklyHours.find((d) => d.dayOfWeek === prevDow);
+
+  const defaultWindow = todayRule?.isActive
+    ? formatOperatingWindowBadge(todayRule.opensAt, todayRule.closesAt)
+    : 'Closed today by schedule';
+
+  if (params.maintenanceMode) {
+    return {
+      isOpenNow: false,
+      statusLabel: 'Maintenance Mode Enabled by Admin',
+      activeWindowLabel: defaultWindow,
+    };
+  }
+  if (params.campusSuspended) {
+    return {
+      isOpenNow: false,
+      statusLabel: 'Campus Delivery Temporarily Suspended',
+      activeWindowLabel: defaultWindow,
+    };
+  }
+  if (params.mode === 'MANUAL_OPEN') {
+    return {
+      isOpenNow: true,
+      statusLabel: params.manualReason?.trim() || 'Manual OPEN Override · Manually kept LIVE by Admin',
+      activeWindowLabel: defaultWindow,
+    };
+  }
+  if (params.mode === 'MANUAL_CLOSED') {
+    return {
+      isOpenNow: false,
+      statusLabel: params.manualReason?.trim() || 'Manual CLOSE Override · Manually paused by Admin',
+      activeWindowLabel: defaultWindow,
+    };
+  }
+
+  // Automatic 7-day IST schedule (supports overnight +1d rollover)
+  if (prevRule?.isActive) {
+    const prevOpen = toMinutesFromHHMM(prevRule.opensAt);
+    const prevClose = toMinutesFromHHMM(prevRule.closesAt);
+    if (prevClose < prevOpen && minutesOfDay < prevClose) {
+      return {
+        isOpenNow: true,
+        statusLabel: 'Automatic Schedule · Open (overnight window)',
+        activeWindowLabel: formatOperatingWindowBadge(prevRule.opensAt, prevRule.closesAt),
+      };
+    }
+  }
+
+  if (todayRule?.isActive) {
+    const openMin = toMinutesFromHHMM(todayRule.opensAt);
+    const closeMin = toMinutesFromHHMM(todayRule.closesAt);
+    const openToday = closeMin < openMin ? minutesOfDay >= openMin : minutesOfDay >= openMin && minutesOfDay < closeMin;
+    if (openToday) {
+      return {
+        isOpenNow: true,
+        statusLabel: 'Automatic Schedule · Open Now (IST)',
+        activeWindowLabel: formatOperatingWindowBadge(todayRule.opensAt, todayRule.closesAt),
+      };
+    }
+  }
+
+  return {
+    isOpenNow: false,
+    statusLabel: 'Automatic Schedule · Outside Operating Hours (IST)',
+    activeWindowLabel: defaultWindow,
+  };
 }
 
 /**
