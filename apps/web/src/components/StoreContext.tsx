@@ -96,6 +96,19 @@ export interface AdminAuditEvent {
   detail: string;
 }
 
+export interface SupportTicketRecord {
+  id: string;
+  ticketNumber: string;
+  category: string;
+  orderNumber?: string | undefined;
+  subject: string;
+  message: string;
+  customerName: string;
+  hostelLabel: string;
+  status: 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
+  createdAt: string;
+}
+
 export interface NewProductInput {
   sku: string;
   name: string;
@@ -216,6 +229,9 @@ interface StoreContextValue {
   placeTestOrder: (note?: string) => LocalOrderRecord;
   advanceTestOrderStatus: (orderId: string) => void;
   cancelTestOrder: (orderId: string, reason: string) => { ok: boolean; message: string };
+  supportTickets: SupportTicketRecord[];
+  submitSupportTicket: (input: { category: string; orderNumber?: string | undefined; subject: string; message: string }) => SupportTicketRecord;
+  updateSupportTicketStatus: (ticketId: string, status: SupportTicketRecord['status']) => void;
   toast: string | null;
   dismissToast: () => void;
 }
@@ -230,6 +246,7 @@ const ROOM_STORAGE_KEY = 'nb_room_address_v2';
 const SESSION_STORAGE_KEY = 'nb_customer_session_v1';
 const CONFIG_STORAGE_KEY = 'nb_store_config_v1';
 const AUDIT_STORAGE_KEY = 'nb_admin_audit_v1';
+const TICKETS_STORAGE_KEY = 'nb_support_tickets_v1';
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [theme] = useState<ThemeMode>('modern');
@@ -254,6 +271,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [favorites, setFavorites] = useState<string[]>([SYNTHETIC_DEMO_CATALOG[0]!.id]);
   const [recentSearches, setRecentSearches] = useState<string[]>(['cold brew', 'paneer wrap']);
   const [orders, setOrders] = useState<LocalOrderRecord[]>([]);
+  const [supportTickets, setSupportTickets] = useState<SupportTicketRecord[]>([]);
   const [toast, setToast] = useState<string | null>(null);
 
   const apiClient = useMemo(
@@ -304,6 +322,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const savedAudit = localStorage.getItem(AUDIT_STORAGE_KEY);
         if (savedAudit) setAdminAuditEvents(JSON.parse(savedAudit) as AdminAuditEvent[]);
       } catch { /* ignore */ }
+      try {
+        const savedTickets = localStorage.getItem(TICKETS_STORAGE_KEY);
+        if (savedTickets) setSupportTickets(JSON.parse(savedTickets) as SupportTicketRecord[]);
+      } catch { /* ignore */ }
     };
 
     loadFromStorage();
@@ -311,7 +333,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     apiClient
       .getCampuses()
-      .then(() => setApiConnected(true))
+      .then(async (cmpRes) => {
+        setApiConnected(true);
+        const campusId = cmpRes.campuses[0]?.campusId;
+        try {
+          const [hRes, pRes] = await Promise.all([
+            apiClient.getHostels(campusId),
+            apiClient.getProducts(campusId ? { campusId } : {}),
+          ]);
+          if (hRes.hostels.length > 0 && !localStorage.getItem(HOSTELS_STORAGE_KEY)) {
+            setHostels(hRes.hostels);
+          }
+          if (pRes.products.length > 0 && !localStorage.getItem(CATALOG_STORAGE_KEY)) {
+            setCatalog(pRes.products);
+          }
+        } catch {
+          // Keep resilient local state if optional catalog fetch isn't populated yet
+        }
+      })
       .catch(() => setApiConnected(false));
 
     return () => window.removeEventListener('storage', loadFromStorage);
@@ -848,6 +887,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true, message: 'Order cancelled and refund initiated if prepaid.' };
   };
 
+  const submitSupportTicket: StoreContextValue['submitSupportTicket'] = (input) => {
+    const ticket: SupportTicketRecord = {
+      id: crypto.randomUUID(),
+      ticketNumber: `NB-TKT-${Date.now().toString().slice(-6)}`,
+      category: input.category,
+      orderNumber: input.orderNumber,
+      subject: input.subject.trim(),
+      message: input.message.trim(),
+      customerName: customerSession.fullName || 'Campus Resident',
+      hostelLabel: `${roomAddress.hostelCode} · Block ${roomAddress.blockCode}${roomAddress.roomNumber ? ` · Room ${roomAddress.roomNumber}` : ''}`,
+      status: 'OPEN',
+      createdAt: new Date().toISOString(),
+    };
+    setSupportTickets((prev) => {
+      const next = [ticket, ...prev];
+      localStorage.setItem(TICKETS_STORAGE_KEY, JSON.stringify(next));
+      return next;
+    });
+    setToast(`Support ticket ${ticket.ticketNumber} created (48h SLA)`);
+    return ticket;
+  };
+
+  const updateSupportTicketStatus: StoreContextValue['updateSupportTicketStatus'] = (ticketId, status) => {
+    setSupportTickets((prev) => {
+      const next = prev.map((t) => (t.id === ticketId ? { ...t, status } : t));
+      localStorage.setItem(TICKETS_STORAGE_KEY, JSON.stringify(next));
+      return next;
+    });
+    pushAudit('SUPPORT_TICKET_UPDATED', `Updated ticket status to ${status}`);
+  };
+
   return (
     <StoreContext.Provider
       value={{
@@ -899,6 +969,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         placeTestOrder,
         advanceTestOrderStatus,
         cancelTestOrder,
+        supportTickets,
+        submitSupportTicket,
+        updateSupportTicketStatus,
         toast,
         dismissToast: () => setToast(null),
       }}

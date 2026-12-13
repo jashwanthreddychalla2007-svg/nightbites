@@ -1,7 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { NbButton } from '@nightbite/web-ui';
+import { useStore } from '@/components/StoreContext';
 
 const CATEGORIES = [
   'DELAYED_ORDER',
@@ -16,53 +18,89 @@ const CATEGORIES = [
   'PRIVACY_REQUEST',
 ] as const;
 
-export default function SupportTicketsPage() {
-  const [tickets, setTickets] = useState<Array<{ id: string; category: string; subject: string; status: string }>>([]);
+function SupportTicketsContent() {
+  const params = useSearchParams();
+  const initialOrder = params.get('order') ?? '';
+  const { supportTickets, submitSupportTicket } = useStore();
+
   const [category, setCategory] = useState<string>(CATEGORIES[0]);
+  const [orderNumber, setOrderNumber] = useState(initialOrder);
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setTickets((prev) => [
-      { id: `NB-TKT-${Date.now().toString().slice(-5)}`, category, subject, status: 'OPEN (48h Ack SLA)' },
-      ...prev,
-    ]);
+    submitSupportTicket({
+      category,
+      orderNumber: orderNumber.trim() || undefined,
+      subject,
+      message,
+    });
     setSubject('');
     setMessage('');
   };
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 space-y-6">
-      <h1 className="font-display text-2xl font-extrabold">Support Tickets</h1>
-      <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-[var(--nb-border)] bg-[var(--nb-surface)] p-6 text-sm">
-        <div>
-          <label htmlFor="tkt-cat" className="block text-xs font-bold mb-1">Issue Category</label>
-          <select id="tkt-cat" value={category} onChange={(e) => setCategory(e.target.value)} className="w-full rounded-xl border border-[var(--nb-border)] bg-[var(--nb-bg)] px-3 py-2">
-            {CATEGORIES.map((c) => <option key={c} value={c}>{c.replaceAll('_', ' ')}</option>)}
-          </select>
+      <div className="border-b border-[#E5E7EB] pb-4">
+        <h1 className="font-display text-2xl font-black text-[#111827]">Support Tickets &amp; Grievances</h1>
+        <p className="text-xs text-[#6B7280] mt-1">
+          Direct visibility to Operations &amp; Grievance Desk · Acknowledgement SLA: within 48 hours.
+        </p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-6 text-sm shadow-xs">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="tkt-cat" className="block text-xs font-bold mb-1">Issue Category</label>
+            <select id="tkt-cat" value={category} onChange={(e) => setCategory(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
+              {CATEGORIES.map((c) => <option key={c} value={c}>{c.replaceAll('_', ' ')}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="tkt-ord" className="block text-xs font-bold mb-1">Order Number (optional)</label>
+            <input id="tkt-ord" value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} placeholder="e.g. NB-123456" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+          </div>
         </div>
         <div>
-          <label htmlFor="tkt-subj" className="block text-xs font-bold mb-1">Subject</label>
-          <input id="tkt-subj" required minLength={5} value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full rounded-xl border border-[var(--nb-border)] bg-[var(--nb-bg)] px-3 py-2" />
+          <label htmlFor="tkt-subj" className="block text-xs font-bold mb-1">Subject *</label>
+          <input id="tkt-subj" required minLength={5} value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
         </div>
         <div>
-          <label htmlFor="tkt-msg" className="block text-xs font-bold mb-1">Description</label>
-          <textarea id="tkt-msg" required minLength={10} rows={4} value={message} onChange={(e) => setMessage(e.target.value)} className="w-full rounded-xl border border-[var(--nb-border)] bg-[var(--nb-bg)] px-3 py-2" />
+          <label htmlFor="tkt-msg" className="block text-xs font-bold mb-1">Description *</label>
+          <textarea id="tkt-msg" required minLength={10} rows={4} value={message} onChange={(e) => setMessage(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
         </div>
         <NbButton type="submit">Submit Support Ticket</NbButton>
       </form>
 
-      {tickets.length > 0 && (
-        <div className="space-y-2">
-          {tickets.map((t) => (
-            <div key={t.id} className="flex justify-between rounded-xl border border-[var(--nb-border)] bg-[var(--nb-surface)] p-4 text-sm">
-              <div><p className="font-bold">{t.id} · {t.subject}</p><p className="text-xs text-[var(--nb-text-muted)]">{t.category}</p></div>
-              <span className="text-xs font-bold text-[var(--nb-primary-link)]">{t.status}</span>
+      {supportTickets.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="font-display text-lg font-extrabold text-[#111827]">Your Recorded Tickets</h2>
+          {supportTickets.map((t) => (
+            <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 text-sm shadow-xs">
+              <div>
+                <p className="font-bold text-[#111827]">
+                  {t.ticketNumber} · {t.subject}
+                </p>
+                <p className="text-xs text-[#6B7280]">
+                  {t.category} {t.orderNumber ? `· Order ${t.orderNumber}` : ''} · {t.hostelLabel}
+                </p>
+              </div>
+              <span className="rounded-lg bg-[#FFF7ED] border border-[#FDBA74] px-2.5 py-1 text-xs font-extrabold text-[#C2410C]">
+                {t.status}
+              </span>
             </div>
           ))}
         </div>
       )}
     </div>
+  );
+}
+
+export default function SupportTicketsPage() {
+  return (
+    <Suspense fallback={<div className="mx-auto max-w-4xl px-4 py-8 text-sm">Loading support tickets...</div>}>
+      <SupportTicketsContent />
+    </Suspense>
   );
 }

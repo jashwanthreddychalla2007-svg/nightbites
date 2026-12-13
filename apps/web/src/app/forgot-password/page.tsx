@@ -1,21 +1,29 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
+import Link from 'next/link';
 import { NbButton } from '@nightbite/web-ui';
 
-export default function ForgotPasswordPage() {
-  const [sent, setSent] = useState(false);
+export default function GoogleAccountHelpPage() {
   return (
-    <div className="mx-auto max-w-md px-4 py-12 space-y-4">
-      <h1 className="font-display text-2xl font-extrabold">Password Recovery</h1>
-      <form onSubmit={(e) => { e.preventDefault(); setSent(true); }} className="space-y-4 rounded-2xl border border-[var(--nb-border)] bg-[var(--nb-surface)] p-6">
-        <div>
-          <label htmlFor="rec-email" className="block text-xs font-bold mb-1">Registered Email</label>
-          <input id="rec-email" type="email" required className="w-full rounded-xl border border-[var(--nb-border)] bg-[var(--nb-bg)] px-3 py-2 text-sm" />
+    <div className="mx-auto max-w-md px-4 py-12">
+      <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 space-y-4 shadow-xs text-center">
+        <h1 className="font-display text-2xl font-black text-[#111827]">Google Account Recovery</h1>
+        <p className="text-xs text-[#4B5563]">
+          NIGHTBITE uses Google Sign-In exclusively for customer accounts and does not store customer passwords. To recover access to your Google account, use Google&apos;s official account recovery.
+        </p>
+        <div className="flex flex-col gap-2">
+          <a
+            href="https://accounts.google.com/signin/recovery"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-[42px] items-center justify-center rounded-xl bg-[#111827] px-4 text-xs font-bold text-white hover:bg-[#1F2937]"
+          >
+            Open Google Account Recovery ↗
+          </a>
+          <Link href="/login"><NbButton variant="secondary" className="w-full">Back to Google Sign-In</NbButton></Link>
         </div>
-        <NbButton type="submit" className="w-full">Send Recovery Link</NbButton>
-        {sent && <p className="text-xs text-[var(--nb-text-secondary)]">If an account exists for that email, recovery instructions have been dispatched.</p>}
-      </form>
+      </div>
     </div>
   );
 }

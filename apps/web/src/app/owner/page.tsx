@@ -10,6 +10,7 @@ import {
   ChefHat,
   ClipboardList,
   IndianRupee,
+  LifeBuoy,
   Lock,
   PackagePlus,
   Pencil,
@@ -32,7 +33,7 @@ import type { DietaryType, FulfillmentSource } from '@nightbite/domain-types';
 import { useStore } from '@/components/StoreContext';
 import { CATEGORIES, PILOT_CAMPUS } from '@/data/catalog';
 
-type OwnerTab = 'products' | 'hostels' | 'orders' | 'overview' | 'partners' | 'inventory' | 'finance';
+type OwnerTab = 'products' | 'hostels' | 'orders' | 'overview' | 'partners' | 'inventory' | 'support' | 'finance';
 
 interface BatchRow {
   id: string;
@@ -77,6 +78,8 @@ export default function OwnerDashboardPage() {
     adminAuditEvents,
     orders,
     advanceTestOrderStatus,
+    supportTickets,
+    updateSupportTicketStatus,
   } = useStore();
 
   const [authorized, setAuthorized] = useState(false);
@@ -243,6 +246,9 @@ export default function OwnerDashboardPage() {
     { id: 'products', label: `Products & Stock (${catalog.length})`, icon: <PackagePlus className="h-4 w-4" /> },
     { id: 'overview', label: 'Analytics & Config', icon: <BarChart3 className="h-4 w-4" /> },
     { id: 'partners', label: 'Canteen Kitchens', icon: <ChefHat className="h-4 w-4" /> },
+    { id: 'inventory', label: 'FEFO Batches', icon: <Boxes className="h-4 w-4" /> },
+    { id: 'support', label: `Support Tickets (${supportTickets.length})`, icon: <LifeBuoy className="h-4 w-4" /> },
+    { id: 'finance', label: 'Finance & Audit', icon: <IndianRupee className="h-4 w-4" /> },
     { id: 'inventory', label: 'FEFO Batches', icon: <Boxes className="h-4 w-4" /> },
     { id: 'finance', label: 'Finance & Audit', icon: <IndianRupee className="h-4 w-4" /> },
   ];
@@ -929,6 +935,59 @@ export default function OwnerDashboardPage() {
                     </tbody>
                   </table>
                 </div>
+              </div>
+            )}
+
+            {/* TAB: SUPPORT TICKETS */}
+            {activeTab === 'support' && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
+                  <h2 className="font-display text-lg font-black text-[#111827]">Customer Support &amp; Grievance Tickets</h2>
+                  <p className="text-xs text-[#6B7280]">Acknowledge within 48h SLA and mark resolved once verified.</p>
+                </div>
+                {supportTickets.length === 0 ? (
+                  <div className="rounded-2xl border border-[#E5E7EB] bg-white p-8 text-center text-sm text-[#6B7280] shadow-xs">
+                    No customer support tickets recorded yet.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {supportTickets.map((t) => (
+                      <div key={t.id} className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex flex-wrap items-start justify-between gap-4 shadow-xs">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-extrabold text-[#111827]">{t.ticketNumber}</span>
+                            <span className="rounded bg-[#FFF7ED] border border-[#FDBA74] px-2 py-0.5 text-[10px] font-extrabold text-[#C2410C]">
+                              {t.category}
+                            </span>
+                            {t.orderNumber && (
+                              <span className="rounded bg-[#F7F8FA] px-2 py-0.5 text-[10px] font-bold text-[#111827]">
+                                Order {t.orderNumber}
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-bold text-sm text-[#111827]">{t.subject}</p>
+                          <p className="text-xs text-[#4B5563]">{t.message}</p>
+                          <p className="text-[11px] text-[#6B7280]">
+                            Resident: {t.customerName} · {t.hostelLabel}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-lg bg-[#F0FDF4] px-2.5 py-1 text-xs font-extrabold text-[#15803D]">{t.status}</span>
+                          {t.status === 'OPEN' && (
+                            <NbButton size="sm" variant="secondary" onClick={() => updateSupportTicketStatus(t.id, 'ACKNOWLEDGED')}>
+                              Acknowledge
+                            </NbButton>
+                          )}
+                          {t.status !== 'RESOLVED' && (
+                            <NbButton size="sm" onClick={() => updateSupportTicketStatus(t.id, 'RESOLVED')}>
+                              Mark Resolved
+                            </NbButton>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
