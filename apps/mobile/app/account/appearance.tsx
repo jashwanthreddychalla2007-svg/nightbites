@@ -6,8 +6,8 @@ import { useMobileApp } from '../../src/theme/MobileAppContext';
 export default function MobileAppearanceScreen() {
   const { palette, setThemeMode } = useMobileApp();
   return (
-    <ScreenShell title="Appearance" subtitle="NIGHTBITE Quick-Commerce Light Palette">
-      <MobilePrimaryButton label="Quick-Commerce Light (#FFFFFF / #0C831F)" theme={palette} onPress={() => setThemeMode('modern')} />
+    <ScreenShell title="Appearance" subtitle="NIGHTBITE Signature White Theme">
+      <MobilePrimaryButton label="Daylight White (#FFFFFF / #111827 / #C2410C)" theme={palette} onPress={() => setThemeMode('modern')} />
     </ScreenShell>
   );
 }

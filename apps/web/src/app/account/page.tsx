@@ -4,7 +4,7 @@ import Link from 'next/link';
 const LINKS = [
   { href: '/account/profile', title: 'Profile', desc: 'Name and verified contact details' },
   { href: '/account/locations', title: 'Saved Locations', desc: 'Manual campus and hostel handover point' },
-  { href: '/account/appearance', title: 'Appearance & Language', desc: 'Quick-Commerce Light theme & English/Hindi/Telugu/Punjabi' },
+  { href: '/account/appearance', title: 'Appearance & Language', desc: 'Signature White Theme & English/Hindi/Telugu/Punjabi' },
   { href: '/account/notifications', title: 'Notification Preferences', desc: 'Separate transactional and optional marketing alerts' },
   { href: '/account/privacy', title: 'Privacy Dashboard (DPDP)', desc: 'Consent controls, data export, and correction requests' },
   { href: '/account/security', title: 'Security Settings', desc: 'Password reset and logout from all devices' },

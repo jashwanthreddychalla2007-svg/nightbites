@@ -19,7 +19,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
   if (!product) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center space-y-4">
-        <h1 className="font-display text-2xl font-black text-[#181818]">Product Not Available</h1>
+        <h1 className="font-display text-2xl font-black text-[#111827]">Product Not Available</h1>
         <p className="text-sm text-[#4B5563]">This item may have been removed or paused by the store admin.</p>
         <Link href="/browse"><NbButton>Back to Campus Store</NbButton></Link>
       </div>
@@ -37,42 +37,39 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-7 space-y-10">
-      {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="text-xs text-[#6B7280] flex items-center gap-1.5">
-        <Link href="/" className="hover:text-[#0C831F] font-semibold">Home</Link>
+        <Link href="/" className="hover:text-[#C2410C] font-semibold">Home</Link>
         <span>/</span>
-        <Link href={`/categories/${product.categorySlug}`} className="hover:text-[#0C831F] font-semibold">{product.categoryName}</Link>
+        <Link href={`/categories/${product.categorySlug}`} className="hover:text-[#C2410C] font-semibold">{product.categoryName}</Link>
         <span>/</span>
-        <span className="font-bold text-[#181818] truncate">{product.name}</span>
+        <span className="font-bold text-[#111827] truncate">{product.name}</span>
       </nav>
 
       <div className="grid gap-8 md:grid-cols-12 items-start">
-        {/* Clean Quick-Commerce Gallery Frame */}
-        <div className="md:col-span-6 relative flex items-center justify-center rounded-3xl border border-[#E2E8F0] bg-[#F4F6FB] p-10 aspect-square max-h-[460px] w-full">
+        <div className="md:col-span-6 relative flex items-center justify-center rounded-3xl border border-[#E5E7EB] bg-[#F7F8FA] p-10 aspect-square max-h-[460px] w-full">
           {discount.hasGenuineReduction && (
-            <span className="absolute left-5 top-5 rounded-lg bg-[#2563EB] px-2.5 py-1 text-xs font-extrabold text-white">
+            <span className="absolute left-5 top-5 rounded-lg bg-[#111827] px-2.5 py-1 text-xs font-extrabold text-white">
               {discount.percentOff}% OFF
             </span>
           )}
           <img src={product.imageUrl} alt={product.name} className="h-full w-full max-h-72 object-contain" />
         </div>
 
-        {/* Buy Box */}
         <div className="md:col-span-6 space-y-5">
           <div className="flex items-center justify-between gap-2">
             <span
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-extrabold ${
-                isFresh ? 'bg-[#F5F3FF] text-[#4C1D95]' : 'bg-[#F0FDF4] text-[#0C831F]'
+                isFresh ? 'bg-[#FFF7ED] text-[#C2410C]' : 'bg-[#F0FDF4] text-[#15803D]'
               }`}
             >
               {isFresh ? <Utensils className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
-              {isFresh ? `Fresh Canteen · ~${product.prepTimeMinutes} mins` : '15-Min Ready Stock'}
+              {isFresh ? `Fresh Canteen · ~${product.prepTimeMinutes} mins` : 'Ready Stock · 15 mins'}
             </span>
             <button
               type="button"
               onClick={() => toggleFavorite(product.id)}
               aria-label={isFav ? 'Remove from favorites' : 'Save to favorites'}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-bold text-[#181818] hover:border-[#0C831F] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-bold text-[#111827] hover:border-[#111827] cursor-pointer"
             >
               <Heart className={`h-4 w-4 ${isFav ? 'fill-[#DC2626] text-[#DC2626]' : 'text-[#4B5563]'}`} />
               {isFav ? 'Saved' : 'Save'}
@@ -80,16 +77,16 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
           </div>
 
           <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-black text-[#181818] leading-tight">{product.name}</h1>
+            <h1 className="font-display text-2xl sm:text-3xl font-black text-[#111827] leading-tight">{product.name}</h1>
             <p className="mt-1 text-xs text-[#6B7280]">
               {product.disclosure.packQuantity} · SKU <span className="font-mono">{product.sku}</span> · Sold by{' '}
-              <strong className="text-[#181818]">{product.sellerDisplayName}</strong>
+              <strong className="text-[#111827]">{product.sellerDisplayName}</strong>
             </p>
           </div>
 
-          <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-1.5">
+          <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFC] p-4 space-y-1.5">
             <div className="flex items-baseline gap-3">
-              <span className="text-3xl font-black text-[#181818]">{formatInrPaise(product.disclosure.sellingPricePaise)}</span>
+              <span className="text-3xl font-black text-[#111827]">{formatInrPaise(product.disclosure.sellingPricePaise)}</span>
               <span className="text-xs text-[#6B7280] line-through">
                 MRP {formatInrPaise(product.disclosure.mrpPaise)}
               </span>
@@ -99,7 +96,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
               Unit Price: {product.disclosure.unitPriceDisplay}
               {discount.hasGenuineReduction && ` · Lowest 30d prior price: ${formatInrPaise(discount.referencePriorPricePaise)}`}
             </p>
-            <p className={`text-xs font-extrabold pt-1 ${product.inStock ? 'text-[#0C831F]' : 'text-[#DC2626]'}`}>
+            <p className={`text-xs font-extrabold pt-1 ${product.inStock ? 'text-[#15803D]' : 'text-[#DC2626]'}`}>
               {!product.inStock
                 ? 'Currently paused / out of stock'
                 : product.availableQty !== null
@@ -109,9 +106,9 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
           </div>
 
           {isFresh && (
-            <div className="space-y-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 text-xs">
+            <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 text-xs">
               <div>
-                <p className="font-extrabold text-[#181818] mb-2">Spice Level</p>
+                <p className="font-extrabold text-[#111827] mb-2">Spice Level</p>
                 <div className="flex gap-2">
                   {(['Mild', 'Medium', 'Spicy'] as const).map((lvl) => (
                     <button
@@ -119,7 +116,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                       type="button"
                       onClick={() => setSpiceLevel(lvl)}
                       className={`rounded-xl px-3.5 py-2 font-bold cursor-pointer transition-colors ${
-                        spiceLevel === lvl ? 'bg-[#4C1D95] text-white' : 'border border-[#E2E8F0] bg-[#F4F6FB] text-[#4B5563]'
+                        spiceLevel === lvl ? 'bg-[#C2410C] text-white' : 'border border-[#E5E7EB] bg-[#F7F8FA] text-[#4B5563]'
                       }`}
                     >
                       {lvl}
@@ -128,7 +125,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                 </div>
               </div>
               <div>
-                <p className="font-extrabold text-[#181818] mb-2">Cutlery Preference</p>
+                <p className="font-extrabold text-[#111827] mb-2">Cutlery Preference</p>
                 <div className="flex gap-2">
                   {(['No Cutlery (Eco)', 'Include Spoon/Napkin'] as const).map((opt) => (
                     <button
@@ -136,7 +133,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                       type="button"
                       onClick={() => setCutlery(opt)}
                       className={`rounded-xl px-3.5 py-2 font-bold cursor-pointer transition-colors ${
-                        cutlery === opt ? 'bg-[#0C831F] text-white' : 'border border-[#E2E8F0] bg-[#F4F6FB] text-[#4B5563]'
+                        cutlery === opt ? 'bg-[#111827] text-white' : 'border border-[#E5E7EB] bg-[#F7F8FA] text-[#4B5563]'
                       }`}
                     >
                       {opt}
@@ -147,7 +144,6 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
             </div>
           )}
 
-          {/* Quick-Commerce Sticky-Style Add + Stepper */}
           <div className="flex items-center gap-3 pt-1">
             {!product.inStock ? (
               <NbButton size="lg" variant="secondary" disabled className="flex-1">
@@ -162,11 +158,11 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                   if (res.ok) setCartOpen(true);
                 }}
               >
-                <ShoppingBag className="h-4 w-4" /> Add to Cart · {formatInrPaise(product.disclosure.sellingPricePaise)}
+                <ShoppingBag className="h-4 w-4 text-[#FB923C]" /> Add to Cart · {formatInrPaise(product.disclosure.sellingPricePaise)}
               </NbButton>
             ) : (
               <>
-                <div className="inline-flex h-[46px] items-center rounded-xl bg-[#0C831F] text-white px-2">
+                <div className="inline-flex h-[46px] items-center rounded-xl bg-[#111827] text-white px-2">
                   <button
                     type="button"
                     onClick={() => decrementFromCart(product.variantId)}
@@ -194,22 +190,21 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
         </div>
       </div>
 
-      {/* Mandatory Legal Metrology & Food Safety Disclosures */}
-      <section className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-6 space-y-4 text-sm">
-        <h2 className="font-display text-lg font-extrabold text-[#181818] flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-[#0C831F]" /> Product Details, Legal Metrology &amp; Food Safety
+      <section className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFC] p-6 space-y-4 text-sm">
+        <h2 className="font-display text-lg font-extrabold text-[#111827] flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-[#C2410C]" /> Product Details, Legal Metrology &amp; Food Safety
         </h2>
         <dl className="grid gap-4 sm:grid-cols-3 text-xs">
-          <div><dt className="font-bold text-[#6B7280]">Generic Name</dt><dd className="font-semibold text-[#181818]">{product.disclosure.genericName}</dd></div>
-          <div><dt className="font-bold text-[#6B7280]">Net Quantity</dt><dd className="font-semibold text-[#181818]">{product.disclosure.netWeightValue}{product.disclosure.netWeightUnit}</dd></div>
-          <div><dt className="font-bold text-[#6B7280]">Country of Origin</dt><dd className="font-semibold text-[#181818]">{product.disclosure.countryOfOrigin}</dd></div>
-          <div><dt className="font-bold text-[#6B7280]">FSSAI License</dt><dd className="font-semibold text-[#181818]">{product.disclosure.fssaiLicenseNumber}</dd></div>
-          <div><dt className="font-bold text-[#6B7280]">Manufacturer / Packer</dt><dd className="font-semibold text-[#181818]">{product.disclosure.manufacturerDetails}</dd></div>
-          <div><dt className="font-bold text-[#6B7280]">Storage</dt><dd className="font-semibold text-[#181818]">{product.disclosure.storageRequirements}</dd></div>
+          <div><dt className="font-bold text-[#6B7280]">Generic Name</dt><dd className="font-semibold text-[#111827]">{product.disclosure.genericName}</dd></div>
+          <div><dt className="font-bold text-[#6B7280]">Net Quantity</dt><dd className="font-semibold text-[#111827]">{product.disclosure.netWeightValue}{product.disclosure.netWeightUnit}</dd></div>
+          <div><dt className="font-bold text-[#6B7280]">Country of Origin</dt><dd className="font-semibold text-[#111827]">{product.disclosure.countryOfOrigin}</dd></div>
+          <div><dt className="font-bold text-[#6B7280]">FSSAI License</dt><dd className="font-semibold text-[#111827]">{product.disclosure.fssaiLicenseNumber}</dd></div>
+          <div><dt className="font-bold text-[#6B7280]">Manufacturer / Packer</dt><dd className="font-semibold text-[#111827]">{product.disclosure.manufacturerDetails}</dd></div>
+          <div><dt className="font-bold text-[#6B7280]">Storage</dt><dd className="font-semibold text-[#111827]">{product.disclosure.storageRequirements}</dd></div>
         </dl>
-        <div className="pt-3 border-t border-[#E2E8F0] text-xs">
+        <div className="pt-3 border-t border-[#E5E7EB] text-xs">
           <p className="font-bold text-[#6B7280]">Ingredients &amp; Consumer Care ({product.disclosure.consumerCareEmail})</p>
-          <p className="mt-1 text-[#181818]">{product.disclosure.ingredientsText}</p>
+          <p className="mt-1 text-[#111827]">{product.disclosure.ingredientsText}</p>
         </div>
         {product.disclosure.allergens.length > 0 && (
           <div className="flex items-center gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs font-semibold text-[#DC2626]">
@@ -219,9 +214,8 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
         )}
       </section>
 
-      {/* Similar Products */}
       <section className="space-y-4">
-        <h2 className="font-display text-lg font-extrabold text-[#181818]">You Might Also Like</h2>
+        <h2 className="font-display text-lg font-extrabold text-[#111827]">You Might Also Like</h2>
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
           {similarProducts.map((p) => (
             <NbProductCard

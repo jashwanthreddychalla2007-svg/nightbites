@@ -31,14 +31,14 @@ function CategoryCarouselRow({
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#181818]">{title}</h3>
+        <h3 className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#111827]">{title}</h3>
         <div className="flex items-center gap-2">
           <div className="hidden sm:flex items-center gap-1">
             <button
               type="button"
               onClick={() => scrollBy(-420)}
               aria-label={`Scroll ${title} left`}
-              className="rounded-full border border-[#E2E8F0] bg-white p-1.5 hover:border-[#0C831F] cursor-pointer"
+              className="rounded-full border border-[#E5E7EB] bg-white p-1.5 hover:border-[#111827] cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -46,13 +46,13 @@ function CategoryCarouselRow({
               type="button"
               onClick={() => scrollBy(420)}
               aria-label={`Scroll ${title} right`}
-              className="rounded-full border border-[#E2E8F0] bg-white p-1.5 hover:border-[#0C831F] cursor-pointer"
+              className="rounded-full border border-[#E5E7EB] bg-white p-1.5 hover:border-[#111827] cursor-pointer"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
-          <Link href={seeAllHref} className="text-xs font-extrabold text-[#0C831F] hover:underline">
-            see all
+          <Link href={seeAllHref} className="text-xs font-extrabold text-[#C2410C] hover:underline">
+            See all
           </Link>
         </div>
       </div>
@@ -107,10 +107,10 @@ export default function HomePage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-7 px-4 pt-5 pb-10">
-      {/* 1. Compact 5:1 Quick-Commerce Promotional Banner Carousel */}
+      {/* 1. Compact White Editorial Promotional Banner Carousel */}
       <section aria-label="Promotional highlights" className="space-y-3">
-        <div className="relative overflow-hidden rounded-2xl border border-[#E2E8F0] bg-[#F8CB46]">
-          <Link href={activeBanner.href} className="block aspect-[5/1] min-h-[110px] w-full">
+        <div className="relative overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-xs">
+          <Link href={activeBanner.href} className="block aspect-[5/1] min-h-[115px] w-full">
             <img
               src={activeBanner.imageUrl}
               alt={activeBanner.alt}
@@ -121,7 +121,7 @@ export default function HomePage() {
             type="button"
             onClick={() => setSlideIdx((i) => (i - 1 + HERO_BANNERS.length) % HERO_BANNERS.length)}
             aria-label="Previous banner"
-            className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-1.5 text-[#181818] shadow-sm hover:bg-white cursor-pointer"
+            className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full border border-[#E5E7EB] bg-white/95 p-1.5 text-[#111827] shadow-xs hover:bg-white cursor-pointer"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -129,7 +129,7 @@ export default function HomePage() {
             type="button"
             onClick={() => setSlideIdx((i) => (i + 1) % HERO_BANNERS.length)}
             aria-label="Next banner"
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-1.5 text-[#181818] shadow-sm hover:bg-white cursor-pointer"
+            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full border border-[#E5E7EB] bg-white/95 p-1.5 text-[#111827] shadow-xs hover:bg-white cursor-pointer"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -143,28 +143,28 @@ export default function HomePage() {
                 aria-label={`Slide ${idx + 1}`}
                 onClick={() => setSlideIdx(idx)}
                 className={`h-2 rounded-full transition-all cursor-pointer ${
-                  idx === slideIdx ? 'w-6 bg-[#0C831F]' : 'w-2 bg-white/80'
+                  idx === slideIdx ? 'w-6 bg-[#111827]' : 'w-2 bg-[#D1D5DB]'
                 }`}
               />
             ))}
           </div>
         </div>
 
-        {/* Zepto/Blinkit Intent Switcher + Quick Actions */}
+        {/* Action Buttons + Clean Pill Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <a
               href="#available-products"
-              className="inline-flex h-[42px] items-center gap-2 rounded-xl bg-[#0C831F] px-5 text-xs font-extrabold tracking-wide text-white hover:bg-[#0A6E1A]"
+              className="inline-flex h-[42px] items-center gap-2 rounded-xl bg-[#111827] px-5 text-xs font-extrabold tracking-wide text-white hover:bg-[#1F2937]"
             >
-              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+              <ShoppingBag className="h-4 w-4 text-[#FB923C]" aria-hidden="true" />
               SHOP NOW
             </a>
             <Link
               href="/orders"
-              className="inline-flex h-[42px] items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-5 text-xs font-extrabold tracking-wide text-[#181818] hover:bg-[#F4F6FB]"
+              className="inline-flex h-[42px] items-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-5 text-xs font-extrabold tracking-wide text-[#111827] hover:bg-[#F7F8FA]"
             >
-              <Truck className="h-4 w-4 text-[#0C831F]" aria-hidden="true" />
+              <Truck className="h-4 w-4 text-[#C2410C]" aria-hidden="true" />
               TRACK ORDER
             </Link>
           </div>
@@ -172,12 +172,11 @@ export default function HomePage() {
           <div role="tablist" aria-label="Storefront verticals" className="flex flex-wrap gap-1.5 text-xs font-bold">
             {[
               { id: 'all' as const, label: 'All Cravings', icon: <Sparkles className="h-3.5 w-3.5" /> },
-              { id: 'fast_stock' as const, label: '15-Min Store', icon: <Zap className="h-3.5 w-3.5" /> },
-              { id: 'fresh_kitchen' as const, label: 'Fresh Kitchen', icon: <Utensils className="h-3.5 w-3.5" /> },
+              { id: 'fast_stock' as const, label: 'Ready Stock', icon: <Zap className="h-3.5 w-3.5" /> },
+              { id: 'fresh_kitchen' as const, label: 'Fresh Canteen', icon: <Utensils className="h-3.5 w-3.5" /> },
               { id: 'budget' as const, label: 'Under ₹50', icon: null },
             ].map((pill) => {
               const active = intent === pill.id;
-              const isCafe = pill.id === 'fresh_kitchen';
               return (
                 <button
                   key={pill.id}
@@ -187,10 +186,10 @@ export default function HomePage() {
                   onClick={() => setIntent(pill.id)}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 transition-colors cursor-pointer ${
                     active
-                      ? isCafe
-                        ? 'bg-[#3C006B] text-white'
-                        : 'bg-[#181818] text-white'
-                      : 'border border-[#E2E8F0] bg-[#F4F6FB] text-[#4B5563] hover:text-[#181818]'
+                      ? pill.id === 'fresh_kitchen'
+                        ? 'bg-[#C2410C] text-white'
+                        : 'bg-[#111827] text-white'
+                      : 'border border-[#E5E7EB] bg-[#F7F8FA] text-[#4B5563] hover:text-[#111827]'
                   }`}
                 >
                   {pill.icon}
@@ -202,12 +201,12 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 2. Shop by Category (Blinkit Cool-Gray Tray Tiles) */}
+      {/* 2. Shop by Category (Clean White Tiles) */}
       <section aria-labelledby="cat-heading" className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 id="cat-heading" className="font-display text-lg sm:text-xl font-extrabold text-[#181818]">Shop by Category</h2>
-          <Link href="/browse" className="text-xs font-extrabold text-[#0C831F] hover:underline">
-            see all
+          <h2 id="cat-heading" className="font-display text-lg sm:text-xl font-extrabold text-[#111827]">Shop by Category</h2>
+          <Link href="/browse" className="text-xs font-extrabold text-[#C2410C] hover:underline">
+            See all
           </Link>
         </div>
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
@@ -215,12 +214,12 @@ export default function HomePage() {
             <Link
               key={cat.slug}
               href={`/categories/${cat.slug}`}
-              className="group flex flex-col items-center rounded-2xl border border-[#E2E8F0] bg-white p-3 text-center transition-all hover:border-[#0C831F]"
+              className="group flex flex-col items-center rounded-2xl border border-[#E5E7EB] bg-white p-3 text-center transition-all hover:border-[#111827]/40 hover:shadow-sm"
             >
-              <div className="aspect-square w-full overflow-hidden rounded-xl bg-[#F4F6FB] p-2.5 flex items-center justify-center">
+              <div className="aspect-square w-full overflow-hidden rounded-xl bg-[#F7F8FA] p-2.5 flex items-center justify-center">
                 <img src={cat.imageUrl} alt={cat.name} className="h-full w-full object-contain group-hover:scale-105 transition-transform" />
               </div>
-              <span className="mt-2 text-[11px] font-extrabold tracking-wide text-[#181818]">
+              <span className="mt-2 text-[11px] font-extrabold tracking-wide text-[#111827]">
                 {cat.name}
               </span>
             </Link>
@@ -228,12 +227,12 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 3. Available Products — Horizontal Quick-Commerce Shelves */}
+      {/* 3. Available Products — White Editorial Product Shelves */}
       <section id="available-products" aria-labelledby="avail-heading" className="space-y-7 pt-2">
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
-          <h2 id="avail-heading" className="font-display text-lg sm:text-xl font-extrabold text-[#181818]">Available Products</h2>
-          <Link href="/browse" className="text-xs font-extrabold text-[#0C831F] hover:underline">
-            view full catalog
+        <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-2">
+          <h2 id="avail-heading" className="font-display text-lg sm:text-xl font-extrabold text-[#111827]">Available Products</h2>
+          <Link href="/browse" className="text-xs font-extrabold text-[#C2410C] hover:underline">
+            View full catalog
           </Link>
         </div>
 

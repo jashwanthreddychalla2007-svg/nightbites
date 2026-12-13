@@ -6,17 +6,18 @@ import { computeCompliantDiscountBadge } from '@nightbite/business-rules';
 import { formatInrPaise } from '@nightbite/localization';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'accent';
   size?: 'sm' | 'md' | 'lg';
 }
 
 export function NbButton({ variant = 'primary', size = 'md', className = '', children, ...props }: ButtonProps) {
   const base =
-    'inline-flex items-center justify-center gap-2 rounded-xl font-bold transition-all active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nb-focus-ring)] disabled:opacity-50 disabled:pointer-events-none cursor-pointer';
+    'inline-flex items-center justify-center gap-2 rounded-xl font-bold transition-all active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] disabled:opacity-50 disabled:pointer-events-none cursor-pointer';
   const variants = {
-    primary: 'bg-[#0C831F] text-white hover:bg-[#0A6E1A] shadow-xs',
-    secondary: 'bg-white text-[#181818] border border-[#E2E8F0] hover:bg-[#F4F6FB]',
-    ghost: 'bg-transparent text-[#181818] hover:bg-[#F4F6FB]',
+    primary: 'bg-[#111827] text-white hover:bg-[#1F2937] shadow-xs',
+    accent: 'bg-[#C2410C] text-white hover:bg-[#9A3412] shadow-xs',
+    secondary: 'bg-white text-[#111827] border border-[#E5E7EB] hover:bg-[#F7F8FA]',
+    ghost: 'bg-transparent text-[#111827] hover:bg-[#F7F8FA]',
     danger: 'bg-[#DC2626] text-white hover:bg-[#B91C1C]',
   };
   const sizes = {
@@ -52,10 +53,10 @@ export function NbProductCard({
   const lowStock = product.availableQty !== null && product.availableQty > 0 && product.availableQty <= 5;
 
   return (
-    <article className="group flex flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all hover:border-[#0C831F]/60 hover:shadow-sm">
+    <article className="group flex flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-white p-3 shadow-[0_1px_2px_rgba(17,24,39,0.04)] transition-all hover:border-[#111827]/35 hover:shadow-md">
       <div>
-        <a href={href} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-[#0C831F]">
-          <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-[#F4F6FB] p-3 flex items-center justify-center">
+        <a href={href} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-[#C2410C]">
+          <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-[#F7F8FA] p-3 flex items-center justify-center">
             <img
               src={product.imageUrl}
               alt={product.name}
@@ -63,7 +64,7 @@ export function NbProductCard({
               loading="lazy"
             />
             {discount.hasGenuineReduction && (
-              <span className="absolute left-2 top-2 rounded-md bg-[#2563EB] px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+              <span className="absolute left-2 top-2 rounded-md bg-[#111827] px-1.5 py-0.5 text-[10px] font-extrabold text-white">
                 {discount.percentOff}% OFF
               </span>
             )}
@@ -73,20 +74,20 @@ export function NbProductCard({
               </span>
             )}
             {product.isSponsored && (
-              <span className="absolute bottom-2 right-2 rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-bold text-[#181818]">
+              <span className="absolute bottom-2 right-2 rounded-md bg-[#FFF7ED] px-1.5 py-0.5 text-[10px] font-bold text-[#C2410C]">
                 Ad
               </span>
             )}
           </div>
         </a>
 
-        <div className="mt-2.5 flex items-center justify-between gap-1 text-[10px] font-bold uppercase tracking-wide">
-          <span className="inline-flex items-center gap-1 rounded-md bg-[#F4F6FB] px-1.5 py-0.5 text-[#181818]">
-            {isFresh ? `${product.prepTimeMinutes + 10} MINS` : '15 MINS'}
+        <div className="mt-2.5 flex items-center justify-between gap-1 text-[10px] font-bold">
+          <span className="rounded bg-[#F7F8FA] px-1.5 py-0.5 text-[#4B5563]">
+            {isFresh ? `${product.prepTimeMinutes} MINS` : '15 MINS'}
           </span>
           <span
-            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 ${
-              isFresh ? 'bg-[#F5F3FF] text-[#4C1D95]' : 'bg-[#F0FDF4] text-[#0C831F]'
+            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${
+              isFresh ? 'bg-[#FFF7ED] text-[#C2410C]' : 'bg-[#F0FDF4] text-[#15803D]'
             }`}
           >
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
@@ -95,7 +96,7 @@ export function NbProductCard({
         </div>
 
         <a href={href} className="mt-1.5 block">
-          <h3 className="line-clamp-2 min-h-[2.25rem] text-xs sm:text-[13px] font-bold leading-snug text-[#181818] group-hover:text-[#0C831F]">
+          <h3 className="line-clamp-2 min-h-[2.25rem] text-xs sm:text-[13px] font-bold leading-snug text-[#111827] group-hover:text-[#C2410C]">
             {product.name}
           </h3>
         </a>
@@ -105,9 +106,9 @@ export function NbProductCard({
         </p>
       </div>
 
-      <div className="mt-3 flex items-center justify-between gap-2 pt-2 border-t border-[#F1F5F9]">
+      <div className="mt-3 flex items-center justify-between gap-2 pt-2 border-t border-[#F3F4F6]">
         <div className="leading-tight">
-          <span className="block text-sm font-black text-[#181818]">
+          <span className="block text-sm font-black text-[#111827]">
             {formatInrPaise(product.disclosure.sellingPricePaise)}
           </span>
           {discount.hasGenuineReduction && (
@@ -118,19 +119,19 @@ export function NbProductCard({
         </div>
 
         {!product.inStock ? (
-          <span className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-bold text-[#9CA3AF]">
+          <span className="rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-1.5 text-xs font-bold text-[#9CA3AF]">
             Out
           </span>
         ) : quantityInCart === 0 ? (
           <button
             type="button"
             onClick={() => onAdd(product)}
-            className="min-h-[34px] rounded-lg border border-[#0C831F] bg-[#F0FDF4] px-4 text-xs font-extrabold text-[#0C831F] hover:bg-[#0C831F] hover:text-white transition-colors cursor-pointer"
+            className="min-h-[34px] rounded-lg border border-[#C2410C]/40 bg-[#FFF7ED] px-4 text-xs font-extrabold text-[#C2410C] hover:bg-[#C2410C] hover:text-white transition-colors cursor-pointer"
           >
-            ADD
+            Add
           </button>
         ) : (
-          <div className="inline-flex items-center rounded-lg bg-[#0C831F] text-white shadow-xs">
+          <div className="inline-flex items-center rounded-lg bg-[#111827] text-white shadow-xs">
             <button
               type="button"
               aria-label={`Decrease quantity of ${product.name}`}
@@ -159,11 +160,11 @@ export function NbProductCard({
 
 export function NbSkeletonCard() {
   return (
-    <div className="animate-pulse rounded-2xl border border-[#E2E8F0] bg-white p-3" aria-hidden="true">
-      <div className="aspect-square w-full rounded-xl bg-[#F4F6FB]" />
-      <div className="mt-2.5 h-3 w-1/3 rounded bg-[#F4F6FB]" />
-      <div className="mt-2 h-4 w-3/4 rounded bg-[#F4F6FB]" />
-      <div className="mt-3 h-8 w-full rounded-lg bg-[#F4F6FB]" />
+    <div className="animate-pulse rounded-2xl border border-[#E5E7EB] bg-white p-3" aria-hidden="true">
+      <div className="aspect-square w-full rounded-xl bg-[#F7F8FA]" />
+      <div className="mt-2.5 h-3 w-1/3 rounded bg-[#F7F8FA]" />
+      <div className="mt-2 h-4 w-3/4 rounded bg-[#F7F8FA]" />
+      <div className="mt-3 h-8 w-full rounded-lg bg-[#F7F8FA]" />
     </div>
   );
 }

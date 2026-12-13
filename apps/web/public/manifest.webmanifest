@@ -1,17 +1,24 @@
 {
   "name": "NIGHTBITE — Every Craving. One Place.",
   "short_name": "NIGHTBITE",
-  "description": "15-minute campus snacks, beverages, and fresh canteen meals delivered to approved hostel handover points.",
+  "description": "NIGHTBITE Campus Cravings & Snacks Marketplace — Proposed Pilot at LPU Hostel BH13.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FFFFFF",
-  "theme_color": "#0C831F",
+  "theme_color": "#FFFFFF",
+  "orientation": "portrait-primary",
   "icons": [
     {
       "src": "/images/brand/nightbite-logo-compact.svg",
-      "sizes": "any",
+      "sizes": "96x96",
       "type": "image/svg+xml",
       "purpose": "any"
+    },
+    {
+      "src": "/images/brand/nightbite-logo-primary.svg",
+      "sizes": "240x240",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
   ]
 }

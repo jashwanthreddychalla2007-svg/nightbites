@@ -3,7 +3,6 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertTriangle,
   BarChart3,
   Boxes,
   CheckCircle2,
@@ -77,7 +76,6 @@ export default function OwnerDashboardPage() {
   const [mfaCode, setMfaCode] = useState('123456');
   const [activeTab, setActiveTab] = useState<OwnerTab>('products');
 
-  // Product Manager state
   const [showAddForm, setShowAddForm] = useState(false);
   const [productSearch, setProductSearch] = useState('');
   const [productFilter, setProductFilter] = useState<'ALL' | 'NIGHTBITE_STOCK' | 'CANTEEN_FRESH' | 'LOW_STOCK'>('ALL');
@@ -87,7 +85,6 @@ export default function OwnerDashboardPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // New Product form fields
   const [newSku, setNewSku] = useState('NB-SNK-109');
   const [newName, setNewName] = useState('');
   const [newCatSlug, setNewCatSlug] = useState<string>(CATEGORIES[0].slug);
@@ -103,7 +100,6 @@ export default function OwnerDashboardPage() {
   const [newImageUrl, setNewImageUrl] = useState('/images/products/chips.svg');
   const [newIngredients, setNewIngredients] = useState('Potatoes, Edible Vegetable Oil, Natural Spice Seasoning, Salt');
 
-  // Inventory FEFO state
   const [batches, setBatches] = useState<BatchRow[]>([
     { id: 'b1', sku: 'NB-SNK-001', name: 'Kettle Masala Crunch Chips', batchCode: 'DEMO-BATCH-001', expiryDate: '2027-06-30', qtyAvailable: 38, qtyReserved: 2, status: 'ACTIVE' },
     { id: 'b2', sku: 'NB-BEV-001', name: 'Chilled Cold Brew Coffee Can', batchCode: 'DEMO-BATCH-002', expiryDate: '2027-05-15', qtyAvailable: 36, qtyReserved: 4, status: 'ACTIVE' },
@@ -113,11 +109,8 @@ export default function OwnerDashboardPage() {
   const [grnBatch, setGrnBatch] = useState('');
   const [grnQty, setGrnQty] = useState(25);
 
-  // Finance settlement state
   const [settlementStatus, setSettlementStatus] = useState<'PENDING_APPROVAL' | 'APPROVED' | 'PAID'>('PENDING_APPROVAL');
   const [utr, setUtr] = useState('');
-
-  // Order filter
   const [orderStatusFilter, setOrderStatusFilter] = useState<string>('ALL');
 
   const filteredProducts = useMemo(() => {
@@ -164,12 +157,12 @@ export default function OwnerDashboardPage() {
   if (!authorized) {
     return (
       <div className="mx-auto max-w-md px-4 py-14">
-        <div className="rounded-3xl border border-[#E2E8F0] bg-white p-6 sm:p-8 space-y-5 shadow-sm">
+        <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8 space-y-5 shadow-sm">
           <div className="space-y-1.5 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F8CB46]">
-              <ShieldAlert className="h-6 w-6 text-[#181818]" />
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111827]">
+              <ShieldAlert className="h-6 w-6 text-[#FB923C]" />
             </div>
-            <h1 className="font-display text-2xl font-black text-[#181818] pt-1">NIGHTBITE Admin Console</h1>
+            <h1 className="font-display text-2xl font-black text-[#111827] pt-1">NIGHTBITE Admin Console</h1>
             <p className="text-xs text-[#6B7280]">
               Manage Products, Live Stock, Orders, Canteen Partners &amp; Settlements. (MFA `aal2` required in production; sandbox unlocked below.)
             </p>
@@ -182,15 +175,15 @@ export default function OwnerDashboardPage() {
             className="space-y-3.5 text-sm"
           >
             <div>
-              <label htmlFor="owner-email" className="block text-xs font-bold text-[#181818] mb-1">Admin / Operator Email</label>
-              <input id="owner-email" type="email" required value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5" />
+              <label htmlFor="owner-email" className="block text-xs font-bold text-[#111827] mb-1">Admin / Operator Email</label>
+              <input id="owner-email" type="email" required value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5" />
             </div>
             <div>
-              <label htmlFor="owner-mfa" className="block text-xs font-bold text-[#181818] mb-1">6-Digit MFA Passcode (Sandbox default: 123456)</label>
-              <input id="owner-mfa" required pattern="\d{6}" maxLength={6} placeholder="123456" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 tracking-widest text-center font-black" />
+              <label htmlFor="owner-mfa" className="block text-xs font-bold text-[#111827] mb-1">6-Digit MFA Passcode (Sandbox default: 123456)</label>
+              <input id="owner-mfa" required pattern="\d{6}" maxLength={6} placeholder="123456" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 tracking-widest text-center font-black" />
             </div>
             <NbButton type="submit" size="lg" className="w-full">
-              <Lock className="h-4 w-4" /> Enter Owner Backend Console
+              <Lock className="h-4 w-4 text-[#FB923C]" /> Enter Owner Backend Console
             </NbButton>
           </form>
         </div>
@@ -242,24 +235,24 @@ export default function OwnerDashboardPage() {
   };
 
   return (
-    <div className="bg-[#F8FAFC] min-h-[calc(100vh-140px)]">
+    <div className="bg-[#FAFAFC] min-h-[calc(100vh-140px)]">
       <div className="mx-auto max-w-7xl px-4 py-6 space-y-6">
         {/* Console Header */}
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-md bg-[#F8CB46] px-2 py-0.5 text-[10px] font-black text-[#181818]">
-                DARK-STORE &amp; CATALOG ADMIN
+              <span className="inline-flex items-center gap-1 rounded-md bg-[#111827] px-2 py-0.5 text-[10px] font-black text-white">
+                STORE &amp; CATALOG ADMIN
               </span>
-              <span className="inline-flex items-center gap-1 rounded-md bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-extrabold text-[#0C831F]">
+              <span className="inline-flex items-center gap-1 rounded-md bg-[#FFF7ED] border border-[#FDBA74] px-2 py-0.5 text-[10px] font-extrabold text-[#C2410C]">
                 LIVE SYNC WITH STOREFRONT
               </span>
             </div>
-            <h1 className="font-display text-xl sm:text-2xl font-black text-[#181818] mt-1">
+            <h1 className="font-display text-xl sm:text-2xl font-black text-[#111827] mt-1">
               NIGHTBITE Operations &amp; Catalogue Backend
             </h1>
             <p className="text-xs text-[#6B7280]">
-              Operator: <strong className="text-[#181818]">{staffEmail}</strong> · {PILOT_CAMPUS.campusName} · Changes here reflect live on the Storefront
+              Operator: <strong className="text-[#111827]">{staffEmail}</strong> · {PILOT_CAMPUS.campusName} · Changes reflect live on the Storefront
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -272,10 +265,9 @@ export default function OwnerDashboardPage() {
           </div>
         </header>
 
-        {/* Sidebar + Main Workspace Grid */}
         <div className="grid gap-6 lg:grid-cols-12 items-start">
-          {/* Left Navigation Rail */}
-          <aside className="lg:col-span-3 space-y-2 rounded-2xl border border-[#E2E8F0] bg-white p-3 shadow-xs lg:sticky lg:top-24">
+          {/* Navigation Rail */}
+          <aside className="lg:col-span-3 space-y-2 rounded-2xl border border-[#E5E7EB] bg-white p-3 shadow-xs lg:sticky lg:top-24">
             <p className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">
               Backend Modules
             </p>
@@ -289,8 +281,8 @@ export default function OwnerDashboardPage() {
                     onClick={() => setActiveTab(tab.id)}
                     className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-extrabold text-left transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#0C831F] text-white shadow-xs'
-                        : 'text-[#4B5563] hover:bg-[#F4F6FB] hover:text-[#181818]'
+                        ? 'bg-[#111827] text-white shadow-xs'
+                        : 'text-[#4B5563] hover:bg-[#F7F8FA] hover:text-[#111827]'
                     }`}
                   >
                     {tab.icon}
@@ -300,50 +292,47 @@ export default function OwnerDashboardPage() {
               })}
             </nav>
 
-            <div className="mt-3 pt-3 border-t border-[#F1F5F9] px-2 space-y-2 text-[11px]">
+            <div className="mt-3 pt-3 border-t border-[#F3F4F6] px-2 space-y-2 text-[11px]">
               <div className="flex justify-between">
                 <span className="text-[#6B7280]">Live SKUs</span>
-                <span className="font-black text-[#181818]">{catalog.length}</span>
+                <span className="font-black text-[#111827]">{catalog.length}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#6B7280]">Low Stock Alerts</span>
-                <span className={`font-black ${lowStockCount > 0 ? 'text-[#DC2626]' : 'text-[#0C831F]'}`}>
+                <span className={`font-black ${lowStockCount > 0 ? 'text-[#DC2626]' : 'text-[#15803D]'}`}>
                   {lowStockCount}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#6B7280]">Delivery Fee</span>
-                <span className="font-black text-[#181818]">{formatInrPaise(storeConfig.deliveryFeePaise)}</span>
+                <span className="font-black text-[#111827]">{formatInrPaise(storeConfig.deliveryFeePaise)}</span>
               </div>
             </div>
           </aside>
 
-          {/* Main Workspace Panel */}
           <div className="lg:col-span-9 space-y-5">
-            {/* TAB: PRODUCTS & CATALOGUE CRUD */}
             {activeTab === 'products' && (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
                   <div>
-                    <h2 className="font-display text-lg font-black text-[#181818]">Catalogue &amp; SKU Manager</h2>
+                    <h2 className="font-display text-lg font-black text-[#111827]">Catalogue &amp; SKU Manager</h2>
                     <p className="text-xs text-[#6B7280]">Add, price-edit, restock, pause, or delete products from the live storefront.</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <NbButton size="sm" variant="secondary" onClick={resetCatalogToDefault}>
                       <RotateCcw className="h-3.5 w-3.5" /> Restore Defaults
                     </NbButton>
-                    <NbButton size="sm" onClick={() => setShowAddForm((v) => !v)}>
+                    <NbButton size="sm" variant="accent" onClick={() => setShowAddForm((v) => !v)}>
                       <Plus className="h-4 w-4" /> {showAddForm ? 'Close Form' : 'Add New Product'}
                     </NbButton>
                   </div>
                 </div>
 
-                {/* Add New Product Panel */}
                 {showAddForm && (
-                  <form onSubmit={handleCreateProduct} className="rounded-2xl border border-[#0C831F]/40 bg-white p-5 space-y-4 shadow-sm text-xs">
-                    <div className="flex items-center justify-between border-b border-[#F1F5F9] pb-2">
-                      <h3 className="font-display text-base font-black text-[#181818]">Publish New Product to Live Storefront</h3>
-                      <span className="rounded bg-[#F0FDF4] px-2 py-0.5 font-bold text-[#0C831F]">Legal Metrology Verified</span>
+                  <form onSubmit={handleCreateProduct} className="rounded-2xl border border-[#FDBA74] bg-white p-5 space-y-4 shadow-sm text-xs">
+                    <div className="flex items-center justify-between border-b border-[#F3F4F6] pb-2">
+                      <h3 className="font-display text-base font-black text-[#111827]">Publish New Product to Live Storefront</h3>
+                      <span className="rounded bg-[#FFF7ED] px-2 py-0.5 font-bold text-[#C2410C]">Legal Metrology Verified</span>
                     </div>
 
                     {formError && (
@@ -355,15 +344,15 @@ export default function OwnerDashboardPage() {
                     <div className="grid gap-3 sm:grid-cols-3">
                       <div>
                         <label className="block font-bold mb-1" htmlFor="adm-sku">SKU Code *</label>
-                        <input id="adm-sku" required value={newSku} onChange={(e) => setNewSku(e.target.value)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-mono uppercase" />
+                        <input id="adm-sku" required value={newSku} onChange={(e) => setNewSku(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-mono uppercase" />
                       </div>
                       <div className="sm:col-span-2">
                         <label className="block font-bold mb-1" htmlFor="adm-name">Product Title *</label>
-                        <input id="adm-name" required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Classic Salted Potato Chips 75g" className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2" />
+                        <input id="adm-name" required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Classic Salted Potato Chips 75g" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
                       </div>
                       <div>
                         <label className="block font-bold mb-1" htmlFor="adm-cat">Category *</label>
-                        <select id="adm-cat" value={newCatSlug} onChange={(e) => setNewCatSlug(e.target.value)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <select id="adm-cat" value={newCatSlug} onChange={(e) => setNewCatSlug(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
                           {CATEGORIES.map((c) => (
                             <option key={c.slug} value={c.slug}>{c.name}</option>
                           ))}
@@ -371,14 +360,14 @@ export default function OwnerDashboardPage() {
                       </div>
                       <div>
                         <label className="block font-bold mb-1" htmlFor="adm-source">Fulfillment Source *</label>
-                        <select id="adm-source" value={newSource} onChange={(e) => setNewSource(e.target.value as FulfillmentSource)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <select id="adm-source" value={newSource} onChange={(e) => setNewSource(e.target.value as FulfillmentSource)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
                           <option value="NIGHTBITE_STOCK">NIGHTBITE Stock (15 mins)</option>
                           <option value="CANTEEN_FRESH">Fresh Canteen Kitchen</option>
                         </select>
                       </div>
                       <div>
                         <label className="block font-bold mb-1" htmlFor="adm-diet">Dietary Classification</label>
-                        <select id="adm-diet" value={newDiet} onChange={(e) => setNewDiet(e.target.value as DietaryType)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <select id="adm-diet" value={newDiet} onChange={(e) => setNewDiet(e.target.value as DietaryType)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
                           <option value="VEG">VEG</option>
                           <option value="VEGAN">VEGAN</option>
                           <option value="EGG">EGG</option>
@@ -387,32 +376,32 @@ export default function OwnerDashboardPage() {
                       </div>
                       <div>
                         <label className="block font-bold mb-1" htmlFor="adm-price">Selling Price (₹) *</label>
-                        <input id="adm-price" type="number" min="1" step="0.5" required value={newPriceRupees} onChange={(e) => setNewPriceRupees(e.target.value)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 font-bold" />
+                        <input id="adm-price" type="number" min="1" step="0.5" required value={newPriceRupees} onChange={(e) => setNewPriceRupees(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-bold" />
                       </div>
                       <div>
                         <label className="block font-bold mb-1" htmlFor="adm-mrp">MRP (₹) *</label>
-                        <input id="adm-mrp" type="number" min="1" step="0.5" required value={newMrpRupees} onChange={(e) => setNewMrpRupees(e.target.value)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2" />
+                        <input id="adm-mrp" type="number" min="1" step="0.5" required value={newMrpRupees} onChange={(e) => setNewMrpRupees(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
                       </div>
                       <div>
                         <label className="block font-bold mb-1" htmlFor="adm-stock">{newSource === 'CANTEEN_FRESH' ? 'Prep Time (mins)' : 'Opening Stock Qty'}</label>
                         {newSource === 'CANTEEN_FRESH' ? (
-                          <input id="adm-stock" type="number" min="5" max="60" value={newPrepMins} onChange={(e) => setNewPrepMins(e.target.value)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2" />
+                          <input id="adm-stock" type="number" min="5" max="60" value={newPrepMins} onChange={(e) => setNewPrepMins(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
                         ) : (
-                          <input id="adm-stock" type="number" min="0" max="5000" value={newStockQty} onChange={(e) => setNewStockQty(e.target.value)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2" />
+                          <input id="adm-stock" type="number" min="0" max="5000" value={newStockQty} onChange={(e) => setNewStockQty(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
                         )}
                       </div>
                       <div>
                         <label className="block font-bold mb-1" htmlFor="adm-pack">Pack Description</label>
-                        <input id="adm-pack" required value={newPackQty} onChange={(e) => setNewPackQty(e.target.value)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2" />
+                        <input id="adm-pack" required value={newPackQty} onChange={(e) => setNewPackQty(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
                       </div>
                       <div className="flex gap-2">
                         <div className="flex-1">
                           <label className="block font-bold mb-1" htmlFor="adm-wt">Net Wt</label>
-                          <input id="adm-wt" type="number" min="1" value={newWeightVal} onChange={(e) => setNewWeightVal(e.target.value)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2" />
+                          <input id="adm-wt" type="number" min="1" value={newWeightVal} onChange={(e) => setNewWeightVal(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
                         </div>
                         <div className="w-20">
                           <label className="block font-bold mb-1" htmlFor="adm-unit">Unit</label>
-                          <select id="adm-unit" value={newWeightUnit} onChange={(e) => setNewWeightUnit(e.target.value as typeof newWeightUnit)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-2">
+                          <select id="adm-unit" value={newWeightUnit} onChange={(e) => setNewWeightUnit(e.target.value as typeof newWeightUnit)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-2">
                             <option value="g">g</option>
                             <option value="ml">ml</option>
                             <option value="pcs">pcs</option>
@@ -423,7 +412,7 @@ export default function OwnerDashboardPage() {
                       </div>
                       <div>
                         <label className="block font-bold mb-1" htmlFor="adm-img">Product Artwork Preset</label>
-                        <select id="adm-img" value={newImageUrl} onChange={(e) => setNewImageUrl(e.target.value)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                        <select id="adm-img" value={newImageUrl} onChange={(e) => setNewImageUrl(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
                           {IMAGE_PRESETS.map((p) => (
                             <option key={p.url} value={p.url}>{p.label}</option>
                           ))}
@@ -431,7 +420,7 @@ export default function OwnerDashboardPage() {
                       </div>
                       <div className="sm:col-span-3">
                         <label className="block font-bold mb-1" htmlFor="adm-ing">Ingredients / Allergen Declaration *</label>
-                        <input id="adm-ing" required value={newIngredients} onChange={(e) => setNewIngredients(e.target.value)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2" />
+                        <input id="adm-ing" required value={newIngredients} onChange={(e) => setNewIngredients(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
                       </div>
                     </div>
                     <div className="flex justify-end gap-2 pt-2">
@@ -441,9 +430,8 @@ export default function OwnerDashboardPage() {
                   </form>
                 )}
 
-                {/* Search & Filter Strip */}
-                <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-3.5 text-xs shadow-xs">
-                  <div className="flex flex-1 min-w-[200px] items-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 text-xs shadow-xs">
+                  <div className="flex flex-1 min-w-[200px] items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
                     <Search className="h-4 w-4 text-[#6B7280]" />
                     <input
                       type="search"
@@ -457,7 +445,7 @@ export default function OwnerDashboardPage() {
                   <div className="flex flex-wrap gap-1.5 font-bold">
                     {([
                       { id: 'ALL', label: 'All SKUs' },
-                      { id: 'NIGHTBITE_STOCK', label: '15-Min Stock' },
+                      { id: 'NIGHTBITE_STOCK', label: 'Ready Stock' },
                       { id: 'CANTEEN_FRESH', label: 'Fresh Canteen' },
                       { id: 'LOW_STOCK', label: `Low Stock (${lowStockCount})` },
                     ] as const).map((f) => (
@@ -466,7 +454,7 @@ export default function OwnerDashboardPage() {
                         type="button"
                         onClick={() => setProductFilter(f.id)}
                         className={`rounded-lg px-3 py-1.5 cursor-pointer transition-colors ${
-                          productFilter === f.id ? 'bg-[#181818] text-white' : 'bg-[#F4F6FB] text-[#4B5563] hover:text-[#181818]'
+                          productFilter === f.id ? 'bg-[#111827] text-white' : 'bg-[#F7F8FA] text-[#4B5563] hover:text-[#111827]'
                         }`}
                       >
                         {f.label}
@@ -475,10 +463,9 @@ export default function OwnerDashboardPage() {
                   </div>
                 </div>
 
-                {/* Live Catalog Management Table */}
-                <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-xs">
+                <div className="overflow-x-auto rounded-2xl border border-[#E5E7EB] bg-white shadow-xs">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#6B7280]">
+                    <thead className="border-b border-[#E5E7EB] bg-[#FAFAFC] text-[#6B7280]">
                       <tr>
                         <th className="p-3.5">Product</th>
                         <th className="p-3.5">SKU / Category</th>
@@ -488,17 +475,17 @@ export default function OwnerDashboardPage() {
                         <th className="p-3.5 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#F1F5F9]">
+                    <tbody className="divide-y divide-[#F3F4F6]">
                       {filteredProducts.map((p) => {
                         const isEditing = editingId === p.id;
                         const isConfirmingDel = confirmDeleteId === p.id;
                         return (
-                          <tr key={p.id} className="hover:bg-[#F8FAFC]">
+                          <tr key={p.id} className="hover:bg-[#FAFAFC]">
                             <td className="p-3.5">
                               <div className="flex items-center gap-3">
-                                <img src={p.imageUrl} alt={p.name} className="h-10 w-10 rounded-lg bg-[#F4F6FB] p-1 object-contain shrink-0" />
+                                <img src={p.imageUrl} alt={p.name} className="h-10 w-10 rounded-lg bg-[#F7F8FA] p-1 object-contain shrink-0" />
                                 <div>
-                                  <Link href={`/products/${p.slug}`} className="font-extrabold text-[#181818] hover:text-[#0C831F]">
+                                  <Link href={`/products/${p.slug}`} className="font-extrabold text-[#111827] hover:text-[#C2410C]">
                                     {p.name}
                                   </Link>
                                   <p className="text-[11px] text-[#6B7280]">
@@ -508,7 +495,7 @@ export default function OwnerDashboardPage() {
                               </div>
                             </td>
                             <td className="p-3.5">
-                              <span className="font-mono font-bold text-[#181818]">{p.sku}</span>
+                              <span className="font-mono font-bold text-[#111827]">{p.sku}</span>
                               <p className="text-[11px] text-[#6B7280]">{p.categoryName}</p>
                             </td>
                             <td className="p-3.5">
@@ -519,11 +506,11 @@ export default function OwnerDashboardPage() {
                                   value={editPriceRupees}
                                   onChange={(e) => setEditPriceRupees(e.target.value)}
                                   aria-label={`Edit price in INR for ${p.name}`}
-                                  className="w-20 rounded-lg border border-[#0C831F] px-2 py-1 font-bold"
+                                  className="w-20 rounded-lg border border-[#C2410C] px-2 py-1 font-bold"
                                 />
                               ) : (
                                 <>
-                                  <span className="font-black text-[#181818]">{formatInrPaise(p.disclosure.sellingPricePaise)}</span>
+                                  <span className="font-black text-[#111827]">{formatInrPaise(p.disclosure.sellingPricePaise)}</span>
                                   <p className="text-[11px] text-[#6B7280] line-through">{formatInrPaise(p.disclosure.mrpPaise)}</p>
                                 </>
                               )}
@@ -536,19 +523,19 @@ export default function OwnerDashboardPage() {
                                   value={editStockQty}
                                   onChange={(e) => setEditStockQty(e.target.value)}
                                   aria-label={`Edit stock qty for ${p.name}`}
-                                  className="w-16 rounded-lg border border-[#0C831F] px-2 py-1 font-bold"
+                                  className="w-16 rounded-lg border border-[#C2410C] px-2 py-1 font-bold"
                                 />
                               ) : p.availableQty === null ? (
-                                <span className="font-bold text-[#4C1D95]">Made Fresh</span>
+                                <span className="font-bold text-[#C2410C]">Made Fresh</span>
                               ) : (
                                 <div className="flex items-center gap-1.5">
-                                  <span className={`font-black ${p.availableQty <= 5 ? 'text-[#DC2626]' : 'text-[#181818]'}`}>
+                                  <span className={`font-black ${p.availableQty <= 5 ? 'text-[#DC2626]' : 'text-[#111827]'}`}>
                                     {p.availableQty}
                                   </span>
                                   <button
                                     type="button"
                                     onClick={() => updateCatalogProduct(p.id, { availableQty: (p.availableQty ?? 0) + 10 })}
-                                    className="rounded border border-[#E2E8F0] bg-[#F4F6FB] px-1.5 py-0.5 text-[10px] font-bold hover:border-[#0C831F] cursor-pointer"
+                                    className="rounded border border-[#E5E7EB] bg-[#F7F8FA] px-1.5 py-0.5 text-[10px] font-bold hover:border-[#111827] cursor-pointer"
                                     title="Quick restock +10 units"
                                   >
                                     +10
@@ -561,7 +548,7 @@ export default function OwnerDashboardPage() {
                                 type="button"
                                 onClick={() => updateCatalogProduct(p.id, { inStock: !p.inStock })}
                                 className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold cursor-pointer ${
-                                  p.inStock ? 'bg-[#DCFCE7] text-[#0C831F]' : 'bg-[#FEF2F2] text-[#DC2626]'
+                                  p.inStock ? 'bg-[#F0FDF4] text-[#15803D]' : 'bg-[#FEF2F2] text-[#DC2626]'
                                 }`}
                               >
                                 {p.inStock ? 'LIVE' : 'PAUSED'}
@@ -595,7 +582,7 @@ export default function OwnerDashboardPage() {
                                       setEditPriceRupees(String(p.disclosure.sellingPricePaise / 100));
                                       setEditStockQty(String(p.availableQty ?? 0));
                                     }}
-                                    className="rounded-lg border border-[#E2E8F0] p-1.5 text-[#4B5563] hover:border-[#0C831F] hover:text-[#0C831F] cursor-pointer"
+                                    className="rounded-lg border border-[#E5E7EB] p-1.5 text-[#4B5563] hover:border-[#111827] hover:text-[#111827] cursor-pointer"
                                     aria-label={`Edit ${p.name}`}
                                   >
                                     <Pencil className="h-3.5 w-3.5" />
@@ -634,36 +621,35 @@ export default function OwnerDashboardPage() {
               </div>
             )}
 
-            {/* TAB: OVERVIEW & STORE RULES */}
             {activeTab === 'overview' && (
               <div className="space-y-5">
                 <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 text-xs">
-                  <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+                  <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
                     <p className="text-[#6B7280] font-semibold">Sandbox GMV</p>
-                    <p className="mt-1 text-xl font-black text-[#181818]">{formatInrPaise(totalGmvPaise)}</p>
+                    <p className="mt-1 text-xl font-black text-[#111827]">{formatInrPaise(totalGmvPaise)}</p>
                   </div>
-                  <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+                  <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
                     <p className="text-[#6B7280] font-semibold">Owned Stock Sales</p>
-                    <p className="mt-1 text-xl font-black text-[#181818]">{formatInrPaise(ownedGrossPaise)}</p>
+                    <p className="mt-1 text-xl font-black text-[#111827]">{formatInrPaise(ownedGrossPaise)}</p>
                   </div>
-                  <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+                  <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
                     <p className="text-[#6B7280] font-semibold">Commission ({(storeConfig.commissionBps / 100).toFixed(1)}%)</p>
-                    <p className="mt-1 text-xl font-black text-[#0C831F]">{formatInrPaise(partnerSplit.commissionPaise)}</p>
+                    <p className="mt-1 text-xl font-black text-[#15803D]">{formatInrPaise(partnerSplit.commissionPaise)}</p>
                   </div>
-                  <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+                  <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
                     <p className="text-[#6B7280] font-semibold">Partner Payable</p>
-                    <p className="mt-1 text-xl font-black text-[#181818]">{formatInrPaise(partnerSplit.partnerNetPayablePaise)}</p>
+                    <p className="mt-1 text-xl font-black text-[#111827]">{formatInrPaise(partnerSplit.partnerNetPayablePaise)}</p>
                   </div>
-                  <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+                  <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
                     <p className="text-[#6B7280] font-semibold">Delivery Revenue</p>
-                    <p className="mt-1 text-xl font-black text-[#181818]">{formatInrPaise(totalDeliveryPaise)}</p>
+                    <p className="mt-1 text-xl font-black text-[#111827]">{formatInrPaise(totalDeliveryPaise)}</p>
                   </div>
                 </section>
 
                 <section className="grid gap-4 sm:grid-cols-2">
-                  <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 flex items-center justify-between gap-3 shadow-xs">
+                  <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex items-center justify-between gap-3 shadow-xs">
                     <div>
-                      <h2 className="font-bold text-[#181818]">Store Maintenance Mode</h2>
+                      <h2 className="font-bold text-[#111827]">Store Maintenance Mode</h2>
                       <p className="text-xs text-[#6B7280]">Immediately pauses customer checkouts with a live header banner.</p>
                     </div>
                     <NbButton
@@ -674,9 +660,9 @@ export default function OwnerDashboardPage() {
                       {storeConfig.maintenanceMode ? 'ACTIVE (Clear)' : 'Enable'}
                     </NbButton>
                   </div>
-                  <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 flex items-center justify-between gap-3 shadow-xs">
+                  <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex items-center justify-between gap-3 shadow-xs">
                     <div>
-                      <h2 className="font-bold text-[#181818]">LPU BH-13 Emergency Suspension</h2>
+                      <h2 className="font-bold text-[#111827]">LPU BH-13 Emergency Suspension</h2>
                       <p className="text-xs text-[#6B7280]">Temporarily closes hostel delivery zone across storefront.</p>
                     </div>
                     <NbButton
@@ -689,8 +675,8 @@ export default function OwnerDashboardPage() {
                   </div>
                 </section>
 
-                <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4 shadow-xs">
-                  <h2 className="font-display text-lg font-black text-[#181818]">Live Commercial Configuration (Syncs to Checkout)</h2>
+                <section className="rounded-2xl border border-[#E5E7EB] bg-white p-6 space-y-4 shadow-xs">
+                  <h2 className="font-display text-lg font-black text-[#111827]">Live Commercial Configuration (Syncs to Checkout)</h2>
                   <div className="grid gap-4 sm:grid-cols-3 text-sm">
                     <div>
                       <label htmlFor="own-comm" className="block text-xs font-bold mb-1">Partner Commission (bps)</label>
@@ -701,7 +687,7 @@ export default function OwnerDashboardPage() {
                         max={5000}
                         value={storeConfig.commissionBps}
                         onChange={(e) => updateStoreConfig({ commissionBps: Number(e.target.value) }, staffEmail)}
-                        className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2"
+                        className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2"
                       />
                       <p className="mt-1 text-xs text-[#6B7280]">{(storeConfig.commissionBps / 100).toFixed(2)}% (Proposed 12%)</p>
                     </div>
@@ -714,12 +700,12 @@ export default function OwnerDashboardPage() {
                         step={100}
                         value={storeConfig.deliveryFeePaise}
                         onChange={(e) => updateStoreConfig({ deliveryFeePaise: Number(e.target.value) }, staffEmail)}
-                        className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2"
+                        className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2"
                       />
                       <p className="mt-1 text-xs text-[#6B7280]">{formatInrPaise(storeConfig.deliveryFeePaise)} live on Checkout</p>
                     </div>
-                    <div className="rounded-xl bg-[#F4F6FB] p-3.5 text-xs space-y-1">
-                      <p className="font-extrabold text-[#181818]">Operating Guardrails</p>
+                    <div className="rounded-xl bg-[#F7F8FA] p-3.5 text-xs space-y-1">
+                      <p className="font-extrabold text-[#111827]">Operating Guardrails</p>
                       <p className="text-[#4B5563]">Hours: {DEFAULT_PILOT_ASSUMPTIONS.operatingHours}</p>
                       <p className="text-[#4B5563]">Max Canteens/Order: {DEFAULT_PILOT_ASSUMPTIONS.maxPartnersPerOrder}</p>
                       <p className="text-[#4B5563]">Max Pickup Stops: {DEFAULT_PILOT_ASSUMPTIONS.maxPickupPoints}</p>
@@ -729,11 +715,10 @@ export default function OwnerDashboardPage() {
               </div>
             )}
 
-            {/* TAB: ORDERS & RIDERS */}
             {activeTab === 'orders' && (
               <section className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-                  <h2 className="font-display text-lg font-black text-[#181818]">Live Order Dispatch Queue</h2>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
+                  <h2 className="font-display text-lg font-black text-[#111827]">Live Order Dispatch Queue</h2>
                   <div className="flex flex-wrap gap-1.5 text-xs font-bold">
                     {['ALL', 'CONFIRMED', 'IN_PREPARATION', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'DELIVERED'].map((st) => (
                       <button
@@ -741,7 +726,7 @@ export default function OwnerDashboardPage() {
                         type="button"
                         onClick={() => setOrderStatusFilter(st)}
                         className={`rounded-lg px-2.5 py-1 cursor-pointer ${
-                          orderStatusFilter === st ? 'bg-[#0C831F] text-white' : 'bg-[#F4F6FB] text-[#4B5563]'
+                          orderStatusFilter === st ? 'bg-[#111827] text-white' : 'bg-[#F7F8FA] text-[#4B5563]'
                         }`}
                       >
                         {st}
@@ -751,25 +736,25 @@ export default function OwnerDashboardPage() {
                 </div>
 
                 {orders.filter((o) => orderStatusFilter === 'ALL' || o.status === orderStatusFilter).length === 0 ? (
-                  <div className="rounded-2xl border border-[#E2E8F0] bg-white p-8 text-center text-sm text-[#6B7280] shadow-xs">
+                  <div className="rounded-2xl border border-[#E5E7EB] bg-white p-8 text-center text-sm text-[#6B7280] shadow-xs">
                     No matching orders yet. Place a sandbox order from the Storefront to dispatch and verify OTP handover here.
                   </div>
                 ) : (
                   orders
                     .filter((o) => orderStatusFilter === 'ALL' || o.status === orderStatusFilter)
                     .map((o) => (
-                      <div key={o.orderId} className="rounded-2xl border border-[#E2E8F0] bg-white p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+                      <div key={o.orderId} className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
                         <div className="space-y-1">
-                          <p className="font-extrabold text-sm text-[#181818]">
+                          <p className="font-extrabold text-sm text-[#111827]">
                             {o.orderNumber} · {formatInrPaise(o.pricing.totalPayablePaise)}
                           </p>
                           <p className="text-xs text-[#6B7280]">
                             {o.hostelLabel} · {o.items.map((i) => `${i.quantity}× ${i.title}`).join(', ')}
                           </p>
-                          <p className="text-[11px] font-bold text-[#0C831F]">Handover OTP: {o.handoverOtpPreview ?? 'N/A'}</p>
+                          <p className="text-[11px] font-bold text-[#C2410C]">Handover OTP: {o.handoverOtpPreview ?? 'N/A'}</p>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="rounded-lg bg-[#DCFCE7] px-2.5 py-1 text-xs font-extrabold text-[#0C831F]">{o.status}</span>
+                          <span className="rounded-lg bg-[#F0FDF4] px-2.5 py-1 text-xs font-extrabold text-[#15803D]">{o.status}</span>
                           {o.status !== 'DELIVERED' && o.status !== 'CANCELLED' && (
                             <NbButton size="sm" onClick={() => advanceTestOrderStatus(o.orderId)}>Advance Stage →</NbButton>
                           )}
@@ -780,21 +765,20 @@ export default function OwnerDashboardPage() {
               </section>
             )}
 
-            {/* TAB: CANTEEN PARTNERS */}
             {activeTab === 'partners' && (
               <section className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-4 shadow-xs">
+                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-4 shadow-xs">
                   <div className="flex items-center justify-between">
-                    <h2 className="font-display font-black text-[#181818]">Hostel Courtyard Kitchen (Demo Partner)</h2>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-extrabold text-[#0C831F]">
+                    <h2 className="font-display font-black text-[#111827]">Hostel Courtyard Kitchen (Demo Partner)</h2>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#F0FDF4] px-2.5 py-0.5 text-[11px] font-extrabold text-[#15803D]">
                       <CheckCircle2 className="h-3.5 w-3.5" /> APPROVED
                     </span>
                   </div>
                   <p className="text-xs text-[#6B7280]">
                     FSSAI: 22126063000001 (Demo) · Proposed Commission: {(storeConfig.commissionBps / 100).toFixed(1)}%
                   </p>
-                  <div className="flex items-center justify-between pt-2 border-t border-[#F1F5F9]">
-                    <span className="text-xs font-extrabold text-[#181818]">
+                  <div className="flex items-center justify-between pt-2 border-t border-[#F3F4F6]">
+                    <span className="text-xs font-extrabold text-[#111827]">
                       Accepting Orders: {storeConfig.canteenAccepting ? 'OPEN' : 'PAUSED'}
                     </span>
                     <NbButton
@@ -806,7 +790,7 @@ export default function OwnerDashboardPage() {
                     </NbButton>
                   </div>
                   <div>
-                    <label htmlFor="cap-slider" className="block text-xs font-bold mb-1 text-[#181818]">
+                    <label htmlFor="cap-slider" className="block text-xs font-bold mb-1 text-[#111827]">
                       Max Concurrent Orders Throttle: {storeConfig.canteenCapacity}
                     </label>
                     <input
@@ -816,14 +800,13 @@ export default function OwnerDashboardPage() {
                       max={30}
                       value={storeConfig.canteenCapacity}
                       onChange={(e) => updateStoreConfig({ canteenCapacity: Number(e.target.value) }, staffEmail)}
-                      className="w-full accent-[#0C831F]"
+                      className="w-full accent-[#C2410C]"
                     />
                   </div>
                 </div>
               </section>
             )}
 
-            {/* TAB: INVENTORY & FEFO */}
             {activeTab === 'inventory' && (
               <div className="space-y-4">
                 <form
@@ -846,11 +829,11 @@ export default function OwnerDashboardPage() {
                     ]);
                     setGrnBatch('');
                   }}
-                  className="grid gap-3 sm:grid-cols-4 rounded-2xl border border-[#E2E8F0] bg-white p-4 text-xs items-end shadow-xs"
+                  className="grid gap-3 sm:grid-cols-4 rounded-2xl border border-[#E5E7EB] bg-white p-4 text-xs items-end shadow-xs"
                 >
                   <div>
                     <label htmlFor="own-grn-sku" className="block font-bold mb-1">SKU</label>
-                    <select id="own-grn-sku" value={grnSku} onChange={(e) => setGrnSku(e.target.value)} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2">
+                    <select id="own-grn-sku" value={grnSku} onChange={(e) => setGrnSku(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
                       {catalog.filter((p) => p.fulfillmentSource === 'NIGHTBITE_STOCK').map((p) => (
                         <option key={p.sku} value={p.sku}>{p.sku}</option>
                       ))}
@@ -858,29 +841,29 @@ export default function OwnerDashboardPage() {
                   </div>
                   <div>
                     <label htmlFor="own-grn-batch" className="block font-bold mb-1">New Batch Code</label>
-                    <input id="own-grn-batch" required value={grnBatch} onChange={(e) => setGrnBatch(e.target.value)} placeholder="BATCH-2026-12" className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2" />
+                    <input id="own-grn-batch" required value={grnBatch} onChange={(e) => setGrnBatch(e.target.value)} placeholder="BATCH-2026-12" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
                   </div>
                   <div>
                     <label htmlFor="own-grn-qty" className="block font-bold mb-1">Qty Received</label>
-                    <input id="own-grn-qty" type="number" min={1} max={1000} value={grnQty} onChange={(e) => setGrnQty(Number(e.target.value))} className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2" />
+                    <input id="own-grn-qty" type="number" min={1} max={1000} value={grnQty} onChange={(e) => setGrnQty(Number(e.target.value))} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
                   </div>
                   <NbButton type="submit" size="sm">Record GRN Batch</NbButton>
                 </form>
 
-                <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-xs">
+                <div className="overflow-x-auto rounded-2xl border border-[#E5E7EB] bg-white shadow-xs">
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#6B7280]">
+                    <thead className="border-b border-[#E5E7EB] bg-[#FAFAFC] text-[#6B7280]">
                       <tr><th className="p-3.5">SKU</th><th className="p-3.5">Product</th><th className="p-3.5">Batch</th><th className="p-3.5">Expiry</th><th className="p-3.5">Avail</th><th className="p-3.5">Status</th><th className="p-3.5">Action</th></tr>
                     </thead>
-                    <tbody className="divide-y divide-[#F1F5F9]">
+                    <tbody className="divide-y divide-[#F3F4F6]">
                       {batches.map((b) => (
                         <tr key={b.id}>
                           <td className="p-3.5 font-mono font-bold">{b.sku}</td>
-                          <td className="p-3.5 font-bold text-[#181818]">{b.name}</td>
+                          <td className="p-3.5 font-bold text-[#111827]">{b.name}</td>
                           <td className="p-3.5">{b.batchCode}</td>
                           <td className="p-3.5">{b.expiryDate}</td>
                           <td className="p-3.5 font-black">{b.qtyAvailable}</td>
-                          <td className="p-3.5 font-extrabold text-[#0C831F]">{b.status}</td>
+                          <td className="p-3.5 font-extrabold text-[#15803D]">{b.status}</td>
                           <td className="p-3.5">
                             <NbButton
                               size="sm"
@@ -902,12 +885,11 @@ export default function OwnerDashboardPage() {
               </div>
             )}
 
-            {/* TAB: FINANCE, LEDGER & AUDIT LOG */}
             {activeTab === 'finance' && (
               <div className="space-y-5">
-                <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
                   <div>
-                    <h2 className="font-bold text-[#181818]">Weekly Partner Settlement #STL-DEMO-W50</h2>
+                    <h2 className="font-bold text-[#111827]">Weekly Partner Settlement #STL-DEMO-W50</h2>
                     <p className="text-xs text-[#6B7280]">Status: {settlementStatus} {utr ? `· UTR: ${utr}` : ''}</p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -916,22 +898,22 @@ export default function OwnerDashboardPage() {
                     )}
                     {settlementStatus === 'APPROVED' && (
                       <>
-                        <input value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="Bank UTR Ref" className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs" />
+                        <input value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="Bank UTR Ref" className="rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1.5 text-xs" />
                         <NbButton size="sm" onClick={() => { if (utr.trim()) setSettlementStatus('PAID'); }}>Mark Paid</NbButton>
                       </>
                     )}
                   </div>
                 </div>
 
-                <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-xs">
-                  <div className="p-4 border-b border-[#E2E8F0]">
-                    <h3 className="font-bold text-sm text-[#181818]">Balanced Double-Entry Journal (Debits = Credits)</h3>
+                <div className="overflow-x-auto rounded-2xl border border-[#E5E7EB] bg-white shadow-xs">
+                  <div className="p-4 border-b border-[#E5E7EB]">
+                    <h3 className="font-bold text-sm text-[#111827]">Balanced Double-Entry Journal (Debits = Credits)</h3>
                   </div>
                   <table className="w-full text-left text-xs">
-                    <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#6B7280]">
+                    <thead className="border-b border-[#E5E7EB] bg-[#FAFAFC] text-[#6B7280]">
                       <tr><th className="p-3.5">Account Code</th><th className="p-3.5">Side</th><th className="p-3.5">Amount</th></tr>
                     </thead>
-                    <tbody className="divide-y divide-[#F1F5F9]">
+                    <tbody className="divide-y divide-[#F3F4F6]">
                       {sampleJournal.map((j, idx) => (
                         <tr key={idx}>
                           <td className="p-3.5 font-mono">{j.accountCode}</td>
@@ -943,19 +925,18 @@ export default function OwnerDashboardPage() {
                   </table>
                 </div>
 
-                {/* Live Admin Audit Trail */}
-                <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5 space-y-3 shadow-xs">
-                  <h3 className="font-bold text-sm text-[#181818] flex items-center gap-2">
-                    <ClipboardList className="h-4 w-4 text-[#0C831F]" /> Live Admin Audit Trail ({adminAuditEvents.length})
+                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-3 shadow-xs">
+                  <h3 className="font-bold text-sm text-[#111827] flex items-center gap-2">
+                    <ClipboardList className="h-4 w-4 text-[#C2410C]" /> Live Admin Audit Trail ({adminAuditEvents.length})
                   </h3>
                   {adminAuditEvents.length === 0 ? (
                     <p className="text-xs text-[#6B7280]">Add, update, or remove a product or toggle a config switch to see immutable audit logs appear here.</p>
                   ) : (
-                    <ul className="divide-y divide-[#F1F5F9] text-xs">
+                    <ul className="divide-y divide-[#F3F4F6] text-xs">
                       {adminAuditEvents.slice(0, 12).map((ev) => (
                         <li key={ev.id} className="py-2 flex flex-wrap justify-between gap-2">
                           <span>
-                            <strong className="rounded bg-[#F4F6FB] px-1.5 py-0.5 font-mono text-[10px] mr-2">{ev.action}</strong>
+                            <strong className="rounded bg-[#F7F8FA] px-1.5 py-0.5 font-mono text-[10px] mr-2">{ev.action}</strong>
                             {ev.detail}
                           </span>
                           <span className="text-[11px] text-[#6B7280]">{new Date(ev.timestamp).toLocaleTimeString()}</span>

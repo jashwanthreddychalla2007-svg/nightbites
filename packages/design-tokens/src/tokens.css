@@ -1,27 +1,24 @@
-/* NIGHTBITE Quick-Commerce Theme (Single Unified Blinkit + Zepto Inspired Palette) */
+/* NIGHTBITE Signature Daylight White Theme (Original Clean Commerce System) */
 :root {
   --nb-bg: #ffffff;
-  --nb-bg-elevated: #f8fafc;
-  --nb-surface: #f4f6fb;
-  --nb-surface-hover: #e9eef6;
-  --nb-border: #e2e8f0;
-  --nb-primary: #0c831f;
+  --nb-bg-elevated: #fafafc;
+  --nb-surface: #f7f8fa;
+  --nb-surface-hover: #eff1f5;
+  --nb-border: #e5e7eb;
+  --nb-primary: #111827;
   --nb-on-primary: #ffffff;
-  --nb-primary-link: #0c831f;
-  --nb-brand-yellow: #f8cb46;
-  --nb-on-brand-yellow: #181818;
-  --nb-cafe-plum: #4c1d95;
-  --nb-cafe-tint: #f5f3ff;
-  --nb-accent: #fef3c7;
-  --nb-on-accent: #181818;
-  --nb-text: #181818;
+  --nb-primary-link: #c2410c;
+  --nb-brand-ember: #c2410c;
+  --nb-accent: #fff7ed;
+  --nb-on-accent: #c2410c;
+  --nb-text: #111827;
   --nb-text-secondary: #4b5563;
   --nb-text-muted: #6b7280;
-  --nb-success: #0c831f;
+  --nb-success: #15803d;
   --nb-warning: #b45309;
   --nb-danger: #dc2626;
-  --nb-veg: #0c831f;
-  --nb-focus-ring: #0c831f;
+  --nb-veg: #15803d;
+  --nb-focus-ring: #c2410c;
   color-scheme: light;
 }
 

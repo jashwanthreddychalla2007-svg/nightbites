@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" role="img" aria-label="NIGHTBITE Primary Emblem">
-  <rect width="256" height="256" rx="56" fill="#F8CB46"/>
-  <path d="M72 176V80H100L156 144V80H184V176H156L100 112V176H72Z" fill="#181818"/>
-  <circle cx="192" cy="64" r="24" fill="#0C831F"/>
-  <path d="M182 64L190 72L204 56" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none" role="img" aria-label="NIGHTBITE Primary Brand Logo">
+  <rect x="16" y="16" width="208" height="208" rx="56" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="4"/>
+  <rect x="34" y="34" width="172" height="172" rx="44" fill="#111827"/>
+  <circle cx="114" cy="120" r="46" fill="#FFFFFF"/>
+  <circle cx="136" cy="100" r="27" fill="#111827"/>
+  <circle cx="154" cy="82" r="11" fill="#EA580C"/>
 </svg>

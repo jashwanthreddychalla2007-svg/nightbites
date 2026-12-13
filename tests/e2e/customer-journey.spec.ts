@@ -7,7 +7,7 @@ import { test, expect } from '@playwright/test';
 
 test('end-to-end campus shopping and sandbox checkout', async ({ page }) => {
   await page.goto('http://localhost:3000/');
-  await expect(page.getByText('15-Min Campus Store')).toBeVisible();
+  await expect(page.getByText('Campus Pantry')).toBeVisible();
 
   // Add packaged snack or fresh canteen meal to unified cart
   await page.getByRole('button', { name: 'Add' }).first().click();

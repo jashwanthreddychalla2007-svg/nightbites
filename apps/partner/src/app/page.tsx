@@ -41,7 +41,7 @@ export default function PartnerPortalPage() {
           <h1 className="text-2xl font-extrabold">Hostel Courtyard Kitchen (Demo)</h1>
           <p className="text-xs text-[var(--nb-text-muted)]">FSSAI: 22126063000001 (Demo) · Default Proposed Commission: 12% (Configurable)</p>
         </div>
-        <span className="inline-flex items-center rounded-lg bg-[#DCFCE7] px-2.5 py-1 text-[11px] font-bold text-[#0C831F]">
+        <span className="inline-flex items-center rounded-lg bg-[#FFF7ED] border border-[#FDBA74] px-2.5 py-1 text-[11px] font-bold text-[#C2410C]">
           Partner Live Portal
         </span>
       </header>

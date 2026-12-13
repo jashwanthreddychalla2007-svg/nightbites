@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 432" fill="none" role="img" aria-label="NIGHTBITE Android Adaptive Icon Foreground">
-  <!-- Safe-zone centered within 66% inner diameter (#F8CB46 adaptive background) -->
-  <rect x="116" y="116" width="200" height="200" rx="52" fill="#F8CB46"/>
-  <path d="M164 282V150H192L244 232V150H270V282H242L190 200V282H164Z" fill="#181818"/>
-  <circle cx="282" cy="148" r="24" fill="#0C831F"/>
+  <rect x="116" y="116" width="200" height="200" rx="56" fill="#111827"/>
+  <circle cx="208" cy="216" r="56" fill="#FFFFFF"/>
+  <circle cx="234" cy="192" r="33" fill="#111827"/>
+  <circle cx="256" cy="170" r="14" fill="#EA580C"/>
 </svg>
