@@ -4,24 +4,24 @@ import React, { Suspense, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { CatalogGridView } from '@/components/CatalogGridView';
 import { useStore } from '@/components/StoreContext';
-import { SYNTHETIC_DEMO_CATALOG } from '@/data/catalog';
 
 function SearchContent() {
   const searchParams = useSearchParams();
   const initialQ = searchParams.get('q') ?? '';
-  const { recentSearches, recordSearch, clearRecentSearches } = useStore();
+  const { catalog, recentSearches, recordSearch, clearRecentSearches } = useStore();
   const [query, setQuery] = useState(initialQ);
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return SYNTHETIC_DEMO_CATALOG;
-    return SYNTHETIC_DEMO_CATALOG.filter(
+    if (!q) return catalog;
+    return catalog.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.categoryName.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
         p.disclosure.ingredientsText.toLowerCase().includes(q),
     );
-  }, [query]);
+  }, [catalog, query]);
 
   return (
     <div>

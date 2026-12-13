@@ -2,22 +2,29 @@
 
 import React, { use, useState } from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
-import { Heart, ShieldAlert } from 'lucide-react';
+import { Clock, Heart, ShieldAlert, ShoppingBag, Sparkles, Utensils } from 'lucide-react';
 import { NbButton, NbProductCard } from '@nightbite/web-ui';
 import { computeCompliantDiscountBadge } from '@nightbite/business-rules';
 import { formatInrPaise } from '@nightbite/localization';
-import { SYNTHETIC_DEMO_CATALOG } from '@/data/catalog';
 import { useStore } from '@/components/StoreContext';
 
 export default function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
-  const product = SYNTHETIC_DEMO_CATALOG.find((p) => p.slug === slug);
-  if (!product) notFound();
-
-  const { cartItems, addToCart, decrementFromCart, favorites, toggleFavorite, setCartOpen } = useStore();
+  const { catalog, cartItems, addToCart, decrementFromCart, favorites, toggleFavorite, setCartOpen } = useStore();
   const [spiceLevel, setSpiceLevel] = useState<'Mild' | 'Medium' | 'Spicy'>('Medium');
   const [cutlery, setCutlery] = useState<'No Cutlery (Eco)' | 'Include Spoon/Napkin'>('No Cutlery (Eco)');
+
+  const product = catalog.find((p) => p.slug === slug);
+
+  if (!product) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center space-y-4">
+        <h1 className="font-display text-2xl font-black text-[#181818]">Product Not Available</h1>
+        <p className="text-sm text-[#4B5563]">This item may have been removed or paused by the store admin.</p>
+        <Link href="/browse"><NbButton>Back to Campus Store</NbButton></Link>
+      </div>
+    );
+  }
 
   const isFav = favorites.includes(product.id);
   const discount = computeCompliantDiscountBadge(
@@ -25,70 +32,94 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
     product.disclosure.prior30dLowestPaise,
   );
   const isFresh = product.fulfillmentSource === 'CANTEEN_FRESH';
-  const similarProducts = SYNTHETIC_DEMO_CATALOG.filter((p) => p.id !== product.id).slice(0, 4);
+  const qtyInCart = cartItems.find((i) => i.variantId === product.variantId)?.quantity ?? 0;
+  const similarProducts = catalog.filter((p) => p.id !== product.id).slice(0, 5);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 space-y-10">
+    <div className="mx-auto max-w-6xl px-4 py-7 space-y-10">
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="text-xs text-[var(--nb-text-muted)] flex items-center gap-1.5">
-        <Link href="/" className="hover:underline">Home</Link>
+      <nav aria-label="Breadcrumb" className="text-xs text-[#6B7280] flex items-center gap-1.5">
+        <Link href="/" className="hover:text-[#0C831F] font-semibold">Home</Link>
         <span>/</span>
-        <Link href={`/categories/${product.categorySlug}`} className="hover:underline">{product.categoryName}</Link>
+        <Link href={`/categories/${product.categorySlug}`} className="hover:text-[#0C831F] font-semibold">{product.categoryName}</Link>
         <span>/</span>
-        <span className="font-semibold text-[var(--nb-text)]">{product.name}</span>
+        <span className="font-bold text-[#181818] truncate">{product.name}</span>
       </nav>
 
-      <div className="grid gap-8 md:grid-cols-2">
-        <div className="flex items-center justify-center rounded-3xl border border-[var(--nb-border)] bg-[var(--nb-surface)] p-8 aspect-square max-h-[480px] w-full">
+      <div className="grid gap-8 md:grid-cols-12 items-start">
+        {/* Clean Quick-Commerce Gallery Frame */}
+        <div className="md:col-span-6 relative flex items-center justify-center rounded-3xl border border-[#E2E8F0] bg-[#F4F6FB] p-10 aspect-square max-h-[460px] w-full">
+          {discount.hasGenuineReduction && (
+            <span className="absolute left-5 top-5 rounded-lg bg-[#2563EB] px-2.5 py-1 text-xs font-extrabold text-white">
+              {discount.percentOff}% OFF
+            </span>
+          )}
           <img src={product.imageUrl} alt={product.name} className="h-full w-full max-h-72 object-contain" />
         </div>
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="rounded-lg bg-[var(--nb-accent)] px-2.5 py-1 text-xs font-bold text-[var(--nb-on-accent)]">
-              {isFresh ? `Freshly Prepared · ~${product.prepTimeMinutes} min` : 'Ready from Stock · 15 mins'}
+
+        {/* Buy Box */}
+        <div className="md:col-span-6 space-y-5">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-extrabold ${
+                isFresh ? 'bg-[#F5F3FF] text-[#4C1D95]' : 'bg-[#F0FDF4] text-[#0C831F]'
+              }`}
+            >
+              {isFresh ? <Utensils className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
+              {isFresh ? `Fresh Canteen · ~${product.prepTimeMinutes} mins` : '15-Min Ready Stock'}
             </span>
             <button
               type="button"
               onClick={() => toggleFavorite(product.id)}
               aria-label={isFav ? 'Remove from favorites' : 'Save to favorites'}
-              className="rounded-xl border border-[var(--nb-border)] p-2 hover:border-[var(--nb-primary)] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-bold text-[#181818] hover:border-[#0C831F] cursor-pointer"
             >
-              <Heart className={`h-5 w-5 ${isFav ? 'fill-[var(--nb-primary)] text-[var(--nb-primary)]' : ''}`} />
+              <Heart className={`h-4 w-4 ${isFav ? 'fill-[#DC2626] text-[#DC2626]' : 'text-[#4B5563]'}`} />
+              {isFav ? 'Saved' : 'Save'}
             </button>
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold">{product.name}</h1>
-          <p className="text-xs text-[var(--nb-text-muted)]">
-            SKU: {product.sku} · Sold by <strong className="text-[var(--nb-text)]">{product.sellerDisplayName}</strong> · FSSAI: {product.disclosure.fssaiLicenseNumber}
-          </p>
 
-          <div className="rounded-2xl border border-[var(--nb-border)] bg-[var(--nb-surface)] p-4 space-y-1">
-            <div className="flex items-baseline gap-3">
-              <span className="text-3xl font-black">{formatInrPaise(product.disclosure.sellingPricePaise)}</span>
-              <span className="text-xs text-[var(--nb-text-muted)]">
-                MRP {formatInrPaise(product.disclosure.mrpPaise)} (Incl. of all taxes)
-              </span>
-            </div>
-            <p className="text-xs text-[var(--nb-text-muted)]">
-              {product.disclosure.packQuantity} · Unit Price: {product.disclosure.unitPriceDisplay}
-              {discount.hasGenuineReduction && ` · Lowest 30-day prior price: ${formatInrPaise(discount.referencePriorPricePaise)}`}
+          <div>
+            <h1 className="font-display text-2xl sm:text-3xl font-black text-[#181818] leading-tight">{product.name}</h1>
+            <p className="mt-1 text-xs text-[#6B7280]">
+              {product.disclosure.packQuantity} · SKU <span className="font-mono">{product.sku}</span> · Sold by{' '}
+              <strong className="text-[#181818]">{product.sellerDisplayName}</strong>
             </p>
-            <p className="text-xs font-bold text-[var(--nb-success)] pt-1">
-              {product.availableQty !== null ? `In stock (${product.availableQty} available)` : 'Prepared fresh to order'}
+          </div>
+
+          <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-1.5">
+            <div className="flex items-baseline gap-3">
+              <span className="text-3xl font-black text-[#181818]">{formatInrPaise(product.disclosure.sellingPricePaise)}</span>
+              <span className="text-xs text-[#6B7280] line-through">
+                MRP {formatInrPaise(product.disclosure.mrpPaise)}
+              </span>
+              <span className="text-[11px] font-semibold text-[#4B5563]">(Incl. of all taxes)</span>
+            </div>
+            <p className="text-xs text-[#4B5563]">
+              Unit Price: {product.disclosure.unitPriceDisplay}
+              {discount.hasGenuineReduction && ` · Lowest 30d prior price: ${formatInrPaise(discount.referencePriorPricePaise)}`}
+            </p>
+            <p className={`text-xs font-extrabold pt-1 ${product.inStock ? 'text-[#0C831F]' : 'text-[#DC2626]'}`}>
+              {!product.inStock
+                ? 'Currently paused / out of stock'
+                : product.availableQty !== null
+                ? `In stock at campus store (${product.availableQty} units ready)`
+                : 'Prepared fresh to order'}
             </p>
           </div>
 
           {isFresh && (
-            <div className="space-y-3 rounded-2xl border border-[var(--nb-border)] bg-[var(--nb-surface)] p-4 text-xs">
+            <div className="space-y-3 rounded-2xl border border-[#E2E8F0] bg-white p-4 text-xs">
               <div>
-                <p className="font-bold mb-1.5">Spice Level</p>
+                <p className="font-extrabold text-[#181818] mb-2">Spice Level</p>
                 <div className="flex gap-2">
                   {(['Mild', 'Medium', 'Spicy'] as const).map((lvl) => (
                     <button
                       key={lvl}
                       type="button"
                       onClick={() => setSpiceLevel(lvl)}
-                      className={`rounded-lg px-3 py-1.5 font-semibold cursor-pointer ${
-                        spiceLevel === lvl ? 'bg-[var(--nb-primary)] text-[var(--nb-on-primary)]' : 'bg-[var(--nb-bg)] text-[var(--nb-text-secondary)]'
+                      className={`rounded-xl px-3.5 py-2 font-bold cursor-pointer transition-colors ${
+                        spiceLevel === lvl ? 'bg-[#4C1D95] text-white' : 'border border-[#E2E8F0] bg-[#F4F6FB] text-[#4B5563]'
                       }`}
                     >
                       {lvl}
@@ -97,15 +128,15 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                 </div>
               </div>
               <div>
-                <p className="font-bold mb-1.5">Cutlery Preference</p>
+                <p className="font-extrabold text-[#181818] mb-2">Cutlery Preference</p>
                 <div className="flex gap-2">
                   {(['No Cutlery (Eco)', 'Include Spoon/Napkin'] as const).map((opt) => (
                     <button
                       key={opt}
                       type="button"
                       onClick={() => setCutlery(opt)}
-                      className={`rounded-lg px-3 py-1.5 font-semibold cursor-pointer ${
-                        cutlery === opt ? 'bg-[var(--nb-primary)] text-[var(--nb-on-primary)]' : 'bg-[var(--nb-bg)] text-[var(--nb-text-secondary)]'
+                      className={`rounded-xl px-3.5 py-2 font-bold cursor-pointer transition-colors ${
+                        cutlery === opt ? 'bg-[#0C831F] text-white' : 'border border-[#E2E8F0] bg-[#F4F6FB] text-[#4B5563]'
                       }`}
                     >
                       {opt}
@@ -116,36 +147,72 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
             </div>
           )}
 
-          <NbButton
-            size="lg"
-            className="w-full"
-            onClick={() => {
-              const res = addToCart(product, isFresh ? { spiceLevel, cutlery } : {});
-              if (res.ok) setCartOpen(true);
-            }}
-          >
-            Add to Unified Cart
-          </NbButton>
+          {/* Quick-Commerce Sticky-Style Add + Stepper */}
+          <div className="flex items-center gap-3 pt-1">
+            {!product.inStock ? (
+              <NbButton size="lg" variant="secondary" disabled className="flex-1">
+                Currently Unavailable
+              </NbButton>
+            ) : qtyInCart === 0 ? (
+              <NbButton
+                size="lg"
+                className="flex-1"
+                onClick={() => {
+                  const res = addToCart(product, isFresh ? { spiceLevel, cutlery } : {});
+                  if (res.ok) setCartOpen(true);
+                }}
+              >
+                <ShoppingBag className="h-4 w-4" /> Add to Cart · {formatInrPaise(product.disclosure.sellingPricePaise)}
+              </NbButton>
+            ) : (
+              <>
+                <div className="inline-flex h-[46px] items-center rounded-xl bg-[#0C831F] text-white px-2">
+                  <button
+                    type="button"
+                    onClick={() => decrementFromCart(product.variantId)}
+                    aria-label="Decrease quantity"
+                    className="h-9 w-9 font-black text-base cursor-pointer"
+                  >
+                    −
+                  </button>
+                  <span className="px-4 text-sm font-black">{qtyInCart}</span>
+                  <button
+                    type="button"
+                    onClick={() => addToCart(product, isFresh ? { spiceLevel, cutlery } : {})}
+                    aria-label="Increase quantity"
+                    className="h-9 w-9 font-black text-base cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+                <NbButton size="lg" variant="secondary" className="flex-1" onClick={() => setCartOpen(true)}>
+                  View Cart &amp; Checkout →
+                </NbButton>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
       {/* Mandatory Legal Metrology & Food Safety Disclosures */}
-      <section className="rounded-2xl border border-[var(--nb-border)] bg-[var(--nb-surface)] p-6 space-y-3 text-sm">
-        <h2 className="font-display text-lg font-bold">Product, Legal Metrology &amp; Food Safety Information</h2>
-        <dl className="grid gap-3 sm:grid-cols-2 text-xs">
-          <div><dt className="font-bold text-[var(--nb-text-muted)]">Generic Name</dt><dd>{product.disclosure.genericName}</dd></div>
-          <div><dt className="font-bold text-[var(--nb-text-muted)]">Net Quantity</dt><dd>{product.disclosure.netWeightValue}{product.disclosure.netWeightUnit}</dd></div>
-          <div><dt className="font-bold text-[var(--nb-text-muted)]">Country of Origin</dt><dd>{product.disclosure.countryOfOrigin}</dd></div>
-          <div><dt className="font-bold text-[var(--nb-text-muted)]">Manufacturer / Packer</dt><dd>{product.disclosure.manufacturerDetails}</dd></div>
-          <div><dt className="font-bold text-[var(--nb-text-muted)]">Consumer Care</dt><dd>{product.disclosure.consumerCareEmail} · {product.disclosure.consumerCarePhone}</dd></div>
-          <div><dt className="font-bold text-[var(--nb-text-muted)]">Storage Requirements</dt><dd>{product.disclosure.storageRequirements}</dd></div>
+      <section className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-6 space-y-4 text-sm">
+        <h2 className="font-display text-lg font-extrabold text-[#181818] flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-[#0C831F]" /> Product Details, Legal Metrology &amp; Food Safety
+        </h2>
+        <dl className="grid gap-4 sm:grid-cols-3 text-xs">
+          <div><dt className="font-bold text-[#6B7280]">Generic Name</dt><dd className="font-semibold text-[#181818]">{product.disclosure.genericName}</dd></div>
+          <div><dt className="font-bold text-[#6B7280]">Net Quantity</dt><dd className="font-semibold text-[#181818]">{product.disclosure.netWeightValue}{product.disclosure.netWeightUnit}</dd></div>
+          <div><dt className="font-bold text-[#6B7280]">Country of Origin</dt><dd className="font-semibold text-[#181818]">{product.disclosure.countryOfOrigin}</dd></div>
+          <div><dt className="font-bold text-[#6B7280]">FSSAI License</dt><dd className="font-semibold text-[#181818]">{product.disclosure.fssaiLicenseNumber}</dd></div>
+          <div><dt className="font-bold text-[#6B7280]">Manufacturer / Packer</dt><dd className="font-semibold text-[#181818]">{product.disclosure.manufacturerDetails}</dd></div>
+          <div><dt className="font-bold text-[#6B7280]">Storage</dt><dd className="font-semibold text-[#181818]">{product.disclosure.storageRequirements}</dd></div>
         </dl>
-        <div className="pt-2 border-t border-[var(--nb-border)] text-xs">
-          <p className="font-bold text-[var(--nb-text-muted)]">Ingredients</p>
-          <p className="mt-0.5">{product.disclosure.ingredientsText}</p>
+        <div className="pt-3 border-t border-[#E2E8F0] text-xs">
+          <p className="font-bold text-[#6B7280]">Ingredients &amp; Consumer Care ({product.disclosure.consumerCareEmail})</p>
+          <p className="mt-1 text-[#181818]">{product.disclosure.ingredientsText}</p>
         </div>
         {product.disclosure.allergens.length > 0 && (
-          <div className="flex items-center gap-2 rounded-xl bg-[var(--nb-bg)] p-3 text-xs text-[var(--nb-warning)]">
+          <div className="flex items-center gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs font-semibold text-[#DC2626]">
             <ShieldAlert className="h-4 w-4 shrink-0" />
             <span>Allergen Information: Contains {product.disclosure.allergens.join(', ')}</span>
           </div>
@@ -154,8 +221,8 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
 
       {/* Similar Products */}
       <section className="space-y-4">
-        <h2 className="font-display text-lg font-extrabold">Similar Products</h2>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <h2 className="font-display text-lg font-extrabold text-[#181818]">You Might Also Like</h2>
+        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
           {similarProducts.map((p) => (
             <NbProductCard
               key={p.variantId}

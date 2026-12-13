@@ -4,7 +4,7 @@ import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, ShoppingBag, Truck, Zap, Utensils, Sparkles } from 'lucide-react';
 import { NbProductCard } from '@nightbite/web-ui';
-import { CATEGORIES, HERO_BANNERS, SYNTHETIC_DEMO_CATALOG } from '@/data/catalog';
+import { CATEGORIES, HERO_BANNERS } from '@/data/catalog';
 import { useStore } from '@/components/StoreContext';
 import type { CatalogProductView } from '@nightbite/domain-types';
 
@@ -78,12 +78,13 @@ function CategoryCarouselRow({
 }
 
 export default function HomePage() {
+  const { catalog } = useStore();
   const [slideIdx, setSlideIdx] = useState(0);
   const [intent, setIntent] = useState<VerticalIntent>('all');
 
   const activeBanner = HERO_BANNERS[slideIdx] ?? HERO_BANNERS[0];
 
-  const intentFiltered = SYNTHETIC_DEMO_CATALOG.filter((p) => {
+  const intentFiltered = catalog.filter((p) => {
     if (intent === 'fast_stock') return p.fulfillmentSource === 'NIGHTBITE_STOCK';
     if (intent === 'fresh_kitchen') return p.fulfillmentSource === 'CANTEEN_FRESH';
     if (intent === 'budget') return p.disclosure.sellingPricePaise <= 5000;
@@ -94,6 +95,15 @@ export default function HomePage() {
   const drinksAndNoodles = intentFiltered.filter((p) => p.categorySlug === 'cold-beverages' || p.categorySlug === 'instant-meals');
   const chocolates = intentFiltered.filter((p) => p.categorySlug === 'chocolates-sweets');
   const freshMeals = intentFiltered.filter((p) => p.fulfillmentSource === 'CANTEEN_FRESH');
+  const customAdded = intentFiltered.filter(
+    (p) =>
+      p.categorySlug !== 'chips-crisps' &&
+      p.categorySlug !== 'study-combos' &&
+      p.categorySlug !== 'cold-beverages' &&
+      p.categorySlug !== 'instant-meals' &&
+      p.categorySlug !== 'chocolates-sweets' &&
+      p.fulfillmentSource !== 'CANTEEN_FRESH',
+  );
 
   return (
     <div className="mx-auto max-w-7xl space-y-7 px-4 pt-5 pb-10">
@@ -231,6 +241,9 @@ export default function HomePage() {
         <CategoryCarouselRow title="COLD DRINKS & INSTANT CUP NOODLES" seeAllHref="/categories/cold-beverages" products={drinksAndNoodles} />
         <CategoryCarouselRow title="FRESHLY PREPARED CANTEEN MEALS" seeAllHref="/fresh-meals" products={freshMeals} />
         <CategoryCarouselRow title="CHOCOLATES & COOKIES" seeAllHref="/categories/chocolates-sweets" products={chocolates} />
+        {customAdded.length > 0 && (
+          <CategoryCarouselRow title="NEWLY ADDED IN CAMPUS STORE" seeAllHref="/browse" products={customAdded} />
+        )}
       </section>
     </div>
   );

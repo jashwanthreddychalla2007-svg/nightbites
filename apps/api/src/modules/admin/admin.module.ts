@@ -1,18 +1,281 @@
-import { Body, Controller, Get, Module, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Module,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
+import { adminCreateProductSchema, adminUpdateProductSchema } from '@nightbite/validation';
 import { DatabaseService } from '../../common/db/database.module.js';
 import { AuthGuard } from '../../common/guards/auth.guard.js';
 import { Roles, RolesGuard } from '../../common/guards/roles.guard.js';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 
 @Controller('admin')
 @UseGuards(AuthGuard, RolesGuard)
-@Roles('super_admin', 'operations_manager', 'security_admin', 'campus_manager')
+@Roles('super_admin', 'operations_manager', 'security_admin', 'campus_manager', 'inventory_operator')
 export class AdminController {
   constructor(private readonly db: DatabaseService) {}
 
+  @Get('products')
+  async listAdminProducts() {
+    const res = await this.db.query(
+      `SELECT ci.id, pv.id AS "variantId", ci.sku, ci.slug, ci.name,
+              cat.slug AS "categorySlug", cat.name AS "categoryName",
+              ci.fulfillment_source AS "fulfillmentSource", ci.dietary_type AS "dietaryType",
+              ci.prep_time_minutes AS "prepTimeMinutes", ci.publication_status AS "publicationStatus",
+              pv.mrp_paise AS "mrpPaise", pv.selling_price_paise AS "sellingPricePaise",
+              pv.prior_30d_lowest_paise AS "prior30dLowestPaise", pv.pack_quantity AS "packQuantity",
+              COALESCE(ib.quantity_sellable, 0) AS "availableQty",
+              COALESCE(pi.image_url, '/images/products/chips.svg') AS "imageUrl"
+       FROM catalog_items ci
+       JOIN categories cat ON cat.id = ci.category_id
+       JOIN product_variants pv ON pv.catalog_item_id = ci.id AND pv.is_active = TRUE
+       LEFT JOIN inventory_balances ib ON ib.variant_id = pv.id
+       LEFT JOIN LATERAL (
+         SELECT image_url FROM product_images WHERE catalog_item_id = ci.id ORDER BY is_primary DESC, sort_order ASC LIMIT 1
+       ) pi ON TRUE
+       WHERE ci.publication_status <> 'ARCHIVED'
+       ORDER BY ci.created_at DESC`,
+    );
+    return { products: res.rows };
+  }
+
+  @Post('products')
+  @Roles('super_admin', 'operations_manager', 'inventory_operator')
+  async createProduct(
+    @Req() req: Request,
+    @Body(new ZodValidationPipe(adminCreateProductSchema)) body: Record<string, unknown>,
+  ) {
+    const b = body as {
+      sku: string;
+      name: string;
+      genericName: string;
+      categorySlug: string;
+      fulfillmentSource: 'NIGHTBITE_STOCK' | 'CANTEEN_FRESH';
+      dietaryType: string;
+      packQuantity: string;
+      netWeightValue: number;
+      netWeightUnit: string;
+      mrpPaise: number;
+      sellingPricePaise: number;
+      prior30dLowestPaise?: number;
+      prepTimeMinutes: number;
+      initialStockQty: number;
+      imageUrl: string;
+      ingredientsText: string;
+      countryOfOrigin: string;
+      storageRequirements: string;
+      publicationStatus: 'DRAFT' | 'PUBLISHED';
+    };
+
+    const slug = `${b.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${Date.now().toString().slice(-4)}`;
+    const unitPriceDisplay = `₹${(b.sellingPricePaise / 100).toFixed(2)} / ${b.packQuantity}`;
+    const sellerId =
+      b.fulfillmentSource === 'CANTEEN_FRESH'
+        ? '11111111-1111-4111-8111-111111111102'
+        : '11111111-1111-4111-8111-111111111101';
+    const taxClassification =
+      b.fulfillmentSource === 'CANTEEN_FRESH' ? 'ECO_SEC_9_5_RESTAURANT' : 'PACKAGED_GOODS_GST';
+    const gstRateBps = b.fulfillmentSource === 'CANTEEN_FRESH' ? 500 : 1200;
+
+    return this.db.withTransaction(async (client) => {
+      const catRes = await client.query<{ id: string }>(`SELECT id FROM categories WHERE slug = $1 LIMIT 1`, [
+        b.categorySlug,
+      ]);
+      const categoryId = catRes.rows[0]?.id;
+      if (!categoryId) {
+        throw new BadRequestException({ code: 'INVALID_CATEGORY', message: 'Category slug not found.' });
+      }
+
+      const itemRes = await client.query<{ id: string }>(
+        `INSERT INTO catalog_items
+           (sku, slug, name, generic_name, category_id, seller_id, fulfillment_source, description, dietary_type,
+            ingredients_text, storage_requirements, country_of_origin, tax_classification, gst_rate_bps,
+            prep_time_minutes, publication_status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+         RETURNING id`,
+        [
+          b.sku.toUpperCase(),
+          slug,
+          b.name,
+          b.genericName,
+          categoryId,
+          sellerId,
+          b.fulfillmentSource,
+          `${b.name} (${b.packQuantity})`,
+          b.dietaryType,
+          b.ingredientsText,
+          b.storageRequirements,
+          b.countryOfOrigin,
+          taxClassification,
+          gstRateBps,
+          b.prepTimeMinutes,
+          b.publicationStatus,
+        ],
+      );
+      const itemId = itemRes.rows[0]!.id;
+
+      const variantRes = await client.query<{ id: string }>(
+        `INSERT INTO product_variants
+           (catalog_item_id, variant_sku, label, pack_quantity, net_weight_value, net_weight_unit,
+            mrp_paise, selling_price_paise, prior_30d_lowest_paise, unit_price_display)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         RETURNING id`,
+        [
+          itemId,
+          `${b.sku.toUpperCase()}-STD`,
+          b.packQuantity,
+          b.packQuantity,
+          b.netWeightValue,
+          b.netWeightUnit,
+          b.mrpPaise,
+          b.sellingPricePaise,
+          b.prior30dLowestPaise ?? b.mrpPaise,
+          unitPriceDisplay,
+        ],
+      );
+      const variantId = variantRes.rows[0]!.id;
+
+      await client.query(
+        `INSERT INTO product_images (catalog_item_id, image_url, alt_text, is_primary) VALUES ($1,$2,$3,TRUE)`,
+        [itemId, b.imageUrl, b.name],
+      );
+
+      if (b.fulfillmentSource === 'NIGHTBITE_STOCK') {
+        await client.query(
+          `INSERT INTO inventory_balances (warehouse_id, variant_id, quantity_on_hand, quantity_reserved, reorder_threshold)
+           SELECT id, $1, $2, 0, 5 FROM warehouses LIMIT 1
+           ON CONFLICT DO NOTHING`,
+          [variantId, b.initialStockQty],
+        );
+      }
+
+      await client.query(
+        `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+         VALUES ($1, 'PRODUCT_CREATED', 'catalog_item', $2, $3, $4::jsonb)`,
+        [
+          req.principal!.userId,
+          itemId,
+          (req.headers['x-correlation-id'] as string) ?? 'none',
+          JSON.stringify({ sku: b.sku, name: b.name, sellingPricePaise: b.sellingPricePaise }),
+        ],
+      );
+
+      return { created: true, productId: itemId, variantId, slug };
+    });
+  }
+
+  @Patch('products/:productId')
+  @Roles('super_admin', 'operations_manager', 'inventory_operator')
+  async updateProduct(
+    @Req() req: Request,
+    @Param('productId') productId: string,
+    @Body(new ZodValidationPipe(adminUpdateProductSchema))
+    body: {
+      name?: string;
+      sellingPricePaise?: number;
+      mrpPaise?: number;
+      availableQty?: number | null;
+      inStock?: boolean;
+      publicationStatus?: string;
+    },
+  ) {
+    return this.db.withTransaction(async (client) => {
+      const existing = await client.query<{ id: string; mrp_paise: number; selling_price_paise: number; variant_id: string }>(
+        `SELECT ci.id, pv.id AS variant_id, pv.mrp_paise, pv.selling_price_paise
+         FROM catalog_items ci
+         JOIN product_variants pv ON pv.catalog_item_id = ci.id AND pv.is_active = TRUE
+         WHERE ci.id = $1 LIMIT 1`,
+        [productId],
+      );
+      if (existing.rowCount === 0) {
+        throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' });
+      }
+      const row = existing.rows[0]!;
+      const nextMrp = body.mrpPaise ?? Number(row.mrp_paise);
+      const nextPrice = body.sellingPricePaise ?? Number(row.selling_price_paise);
+      if (nextPrice > nextMrp) {
+        throw new BadRequestException({ code: 'INVALID_PRICE', message: 'Selling price cannot exceed MRP.' });
+      }
+
+      if (body.name || body.publicationStatus) {
+        await client.query(
+          `UPDATE catalog_items
+           SET name = COALESCE($2, name),
+               publication_status = COALESCE($3, publication_status),
+               updated_at = NOW()
+           WHERE id = $1`,
+          [productId, body.name ?? null, body.publicationStatus ?? null],
+        );
+      }
+
+      if (body.sellingPricePaise !== undefined || body.mrpPaise !== undefined) {
+        await client.query(
+          `UPDATE product_variants SET mrp_paise = $2, selling_price_paise = $3, updated_at = NOW() WHERE id = $1`,
+          [row.variant_id, nextMrp, nextPrice],
+        );
+      }
+
+      if (typeof body.availableQty === 'number') {
+        await client.query(
+          `UPDATE inventory_balances SET quantity_on_hand = $2 WHERE variant_id = $1`,
+          [row.variant_id, body.availableQty],
+        );
+      }
+
+      await client.query(
+        `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+         VALUES ($1, 'PRODUCT_UPDATED', 'catalog_item', $2, $3, $4::jsonb)`,
+        [
+          req.principal!.userId,
+          productId,
+          (req.headers['x-correlation-id'] as string) ?? 'none',
+          JSON.stringify(body),
+        ],
+      );
+
+      return { updated: true, productId };
+    });
+  }
+
+  @Delete('products/:productId')
+  @Roles('super_admin', 'operations_manager')
+  async removeProduct(@Req() req: Request, @Param('productId') productId: string) {
+    const res = await this.db.query(
+      `UPDATE catalog_items SET publication_status = 'ARCHIVED', updated_at = NOW() WHERE id = $1 RETURNING id, sku`,
+      [productId],
+    );
+    if (res.rowCount === 0) {
+      throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' });
+    }
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'PRODUCT_ARCHIVED', 'catalog_item', $2, $3, $4::jsonb)`,
+      [
+        req.principal!.userId,
+        productId,
+        (req.headers['x-correlation-id'] as string) ?? 'none',
+        JSON.stringify({ sku: res.rows[0]!.sku }),
+      ],
+    );
+    return { removed: true, productId };
+  }
+
   @Get('settings')
   async getSettings() {
-    const res = await this.db.query(`SELECT key, value_json AS "value", description, is_public AS "isPublic" FROM application_settings ORDER BY key ASC`);
+    const res = await this.db.query(
+      `SELECT key, value_json AS "value", description, is_public AS "isPublic" FROM application_settings ORDER BY key ASC`,
+    );
     return { settings: res.rows };
   }
 

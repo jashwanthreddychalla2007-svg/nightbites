@@ -1,13 +1,16 @@
+'use client';
+
 import React from 'react';
 import { CatalogGridView } from '@/components/CatalogGridView';
-import { SYNTHETIC_DEMO_CATALOG } from '@/data/catalog';
+import { useStore } from '@/components/StoreContext';
 
 export default function CombosPage() {
+  const { catalog } = useStore();
   return (
     <CatalogGridView
       title="Study-Session Combos"
       subtitle="Pair ready-stock snacks and beverages with a fresh canteen meal in one cart."
-      products={SYNTHETIC_DEMO_CATALOG}
+      products={catalog}
     />
   );
 }

@@ -136,3 +136,42 @@ export const ALLOWED_SUPPORT_MIME_TYPES = new Set([
   'application/pdf',
 ]);
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+export const adminCreateProductSchema = z
+  .object({
+    sku: z.string().trim().min(3).max(40),
+    name: z.string().trim().min(2).max(140),
+    genericName: z.string().trim().min(2).max(100),
+    categorySlug: z.string().trim().min(2).max(60),
+    fulfillmentSource: z.enum(['NIGHTBITE_STOCK', 'CANTEEN_FRESH']),
+    dietaryType: z.enum(['VEG', 'VEGAN', 'NON_VEG', 'EGG', 'NA']).default('VEG'),
+    packQuantity: z.string().trim().min(1).max(40),
+    netWeightValue: z.number().positive().max(10000),
+    netWeightUnit: z.enum(['g', 'kg', 'ml', 'l', 'pcs']),
+    mrpPaise: z.number().int().positive().max(1000000),
+    sellingPricePaise: z.number().int().positive().max(1000000),
+    prior30dLowestPaise: z.number().int().positive().max(1000000).optional(),
+    prepTimeMinutes: z.number().int().min(0).max(120).default(0),
+    initialStockQty: z.number().int().min(0).max(10000).default(20),
+    imageUrl: z.string().trim().min(1).max(300).default('/images/products/chips.svg'),
+    ingredientsText: z.string().trim().min(3).max(600),
+    countryOfOrigin: z.string().trim().min(2).max(60).default('India'),
+    storageRequirements: z.string().trim().min(3).max(200).default('Store in a cool, dry hygienic place.'),
+    publicationStatus: z.enum(['DRAFT', 'PUBLISHED']).default('PUBLISHED'),
+  })
+  .strict()
+  .refine((data) => data.sellingPricePaise <= data.mrpPaise, {
+    message: 'Selling price cannot exceed MRP (Legal Metrology rule).',
+    path: ['sellingPricePaise'],
+  });
+
+export const adminUpdateProductSchema = z
+  .object({
+    name: z.string().trim().min(2).max(140).optional(),
+    sellingPricePaise: z.number().int().positive().max(1000000).optional(),
+    mrpPaise: z.number().int().positive().max(1000000).optional(),
+    availableQty: z.number().int().min(0).max(10000).nullable().optional(),
+    inStock: z.boolean().optional(),
+    publicationStatus: z.enum(['DRAFT', 'PUBLISHED', 'RECALLED', 'ARCHIVED']).optional(),
+  })
+  .strict();

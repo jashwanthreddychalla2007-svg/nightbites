@@ -8,12 +8,14 @@ import { MapPin, Search, ShoppingBag, User, Home, Grid, Package, X, Trash2, Cloc
 import { NbButton } from '@nightbite/web-ui';
 import { formatInrPaise, t } from '@nightbite/localization';
 import { useStore } from './StoreContext';
-import { CATEGORIES, PILOT_CAMPUS, PILOT_HOSTELS, SYNTHETIC_DEMO_CATALOG } from '@/data/catalog';
+import { CATEGORIES, PILOT_CAMPUS, PILOT_HOSTELS } from '@/data/catalog';
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const {
     locale,
+    catalog,
+    storeConfig,
     selectedHostel,
     setSelectedHostel,
     cartItems,
@@ -34,16 +36,19 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const suggestions =
     query.trim().length > 0
-      ? SYNTHETIC_DEMO_CATALOG.filter(
-          (p) =>
-            p.name.toLowerCase().includes(query.toLowerCase()) ||
-            p.categoryName.toLowerCase().includes(query.toLowerCase()),
-        ).slice(0, 5)
+      ? catalog
+          .filter(
+            (p) =>
+              p.name.toLowerCase().includes(query.toLowerCase()) ||
+              p.categoryName.toLowerCase().includes(query.toLowerCase()) ||
+              p.sku.toLowerCase().includes(query.toLowerCase()),
+          )
+          .slice(0, 5)
       : [];
 
-  const impulseItems = SYNTHETIC_DEMO_CATALOG.filter(
-    (p) => p.fulfillmentSource === 'NIGHTBITE_STOCK' && p.disclosure.sellingPricePaise <= 5000,
-  ).slice(0, 3);
+  const impulseItems = catalog
+    .filter((p) => p.inStock && p.fulfillmentSource === 'NIGHTBITE_STOCK' && p.disclosure.sellingPricePaise <= 6000)
+    .slice(0, 3);
 
   const minOrderGap = pricing ? Math.max(0, selectedHostel.minOrderPaise - pricing.subtotalPaise) : selectedHostel.minOrderPaise;
   const minOrderProgress = pricing
@@ -58,6 +63,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#181818]">
+      {(storeConfig.maintenanceMode || storeConfig.campusSuspended) && (
+        <div role="alert" className="bg-[#DC2626] px-4 py-2 text-center text-xs font-extrabold text-white">
+          {storeConfig.maintenanceMode
+            ? 'MAINTENANCE MODE ENABLED BY ADMIN — CHECKOUT TEMPORARILY PAUSED'
+            : `LPU ${selectedHostel.hostelCode} ZONE TEMPORARILY SUSPENDED BY OPERATIONS`}
+        </div>
+      )}
       {/* Blinkit/Zepto Crisp Sticky Header */}
       <header className="sticky top-0 z-40 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -145,13 +157,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
             )}
           </form>
 
-          {/* Actions: Status, Dashboard, Login, Iconic Green My Cart */}
+          {/* Actions: Dashboard, Owner Console, Login, Iconic Green My Cart */}
           <div className="flex items-center gap-2">
             <Link
               href="/dashboard"
               className="hidden lg:inline-flex h-[40px] items-center rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-bold text-[#181818] hover:bg-[#F4F6FB]"
             >
               Dashboard
+            </Link>
+
+            <Link
+              href="/owner"
+              className="hidden xl:inline-flex h-[40px] items-center rounded-xl border border-[#F8CB46] bg-[#FEF9C3]/60 px-3 text-xs font-extrabold text-[#181818] hover:bg-[#F8CB46]"
+            >
+              Admin
             </Link>
 
             <Link
@@ -267,7 +286,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                         <button
                           type="button"
                           onClick={() => {
-                            const found = SYNTHETIC_DEMO_CATALOG.find((p) => p.variantId === item.variantId);
+                            const found = catalog.find((p) => p.variantId === item.variantId);
                             if (found) addToCart(found);
                           }}
                           aria-label={`Add one ${item.title}`}

@@ -110,4 +110,28 @@ export class NightbiteApiClient {
       body: JSON.stringify(body),
     });
   }
+
+  getAdminProducts() {
+    return this.request<{ products: Array<Record<string, unknown>> }>('/admin/products');
+  }
+
+  createAdminProduct(body: Record<string, unknown>) {
+    return this.request<{ created: boolean; productId: string; variantId: string; slug: string }>('/admin/products', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  updateAdminProduct(productId: string, body: Record<string, unknown>) {
+    return this.request<{ updated: boolean; productId: string }>(`/admin/products/${productId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+  }
+
+  deleteAdminProduct(productId: string) {
+    return this.request<{ removed: boolean; productId: string }>(`/admin/products/${productId}`, {
+      method: 'DELETE',
+    });
+  }
 }
