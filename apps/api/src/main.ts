@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
-import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter.js';
 import { CorrelationIdInterceptor } from './common/interceptors/correlation-id.interceptor.js';
@@ -14,17 +13,15 @@ async function bootstrap(): Promise<void> {
 
   app.setGlobalPrefix('api/v1');
 
-  app.use(
-    helmet({
-      contentSecurityPolicy: {
-        directives: {
-          defaultSrc: ["'none'"],
-          frameAncestors: ["'none'"],
-        },
+  app.useSecurityHeaders({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'none'"],
+        frameAncestors: ["'none'"],
       },
-      hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
-    }),
-  );
+    },
+    strictTransportSecurity: { maxAge: 31536000, includeSubDomains: true, preload: true },
+  });
 
   const webOrigin = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
   const adminOrigin = process.env.ADMIN_BASE_URL ?? 'http://localhost:3005';
