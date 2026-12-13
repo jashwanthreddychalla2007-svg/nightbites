@@ -1,8 +1,18 @@
 import { Body, Controller, ForbiddenException, Get, Module, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { createHmac } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { loginSchema, registerSchema, updateProfileSchema } from '@nightbite/validation';
 import type { RoleCode } from '@nightbite/domain-types';
+
+const ADMIN_PRIVILEGED_ROLES: RoleCode[] = [
+  'super_admin',
+  'operations_manager',
+  'campus_manager',
+  'security_admin',
+  'finance_manager',
+  'support_agent',
+  'inventory_operator',
+];
 import { DatabaseService } from '../../common/db/database.module.js';
 import { AuthGuard } from '../../common/guards/auth.guard.js';
 import { RateLimitGuard } from '../../common/guards/rate-limit.guard.js';
@@ -130,6 +140,179 @@ export class AuthController {
       accessToken,
       user: { id: userId, email, fullName },
     };
+  }
+
+  @Post('admin-google-verify')
+  @UseGuards(RateLimitGuard)
+  async verifyAdminGoogleIdToken(
+    @Body() body: { idToken?: string },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const idToken = typeof body.idToken === 'string' ? body.idToken.trim() : '';
+    if (!idToken) {
+      throw new ForbiddenException({ code: 'MISSING_GOOGLE_TOKEN', message: 'Google id_token is required.' });
+    }
+
+    const verifyRes = (await globalThis.fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+    )) as unknown as { ok: boolean; json: () => Promise<unknown> };
+    if (!verifyRes.ok) {
+      throw new ForbiddenException({ code: 'INVALID_GOOGLE_TOKEN', message: 'Google token verification failed.' });
+    }
+    const claims = (await verifyRes.json()) as {
+      aud?: string;
+      email?: string;
+      email_verified?: string | boolean;
+      name?: string;
+    };
+
+    const expectedAud = process.env.GOOGLE_CLIENT_ID ?? process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    if (expectedAud && !expectedAud.includes('REPLACE_WITH') && claims.aud !== expectedAud) {
+      throw new ForbiddenException({ code: 'GOOGLE_AUDIENCE_MISMATCH', message: 'Google token client ID mismatch.' });
+    }
+    const emailVerified = claims.email_verified === true || claims.email_verified === 'true';
+    const email = String(claims.email ?? '').trim().toLowerCase();
+    if (!email || !emailVerified) {
+      throw new ForbiddenException({ code: 'GOOGLE_EMAIL_UNVERIFIED', message: 'Verified Google email required.' });
+    }
+
+    const fullName = String(claims.name ?? email.split('@')[0] ?? 'Admin').trim();
+    const { userId, roles } = await this.authorizeAndIssueStaffAccount(email, fullName, 'ADMIN_GOOGLE_LOGIN');
+    const accessToken = this.signDevJwt({
+      sub: userId,
+      roles,
+      aal: 'aal2',
+      exp: Math.floor(Date.now() / 1000) + 3600 * 8,
+    });
+
+    res.cookie('nb_access_token', accessToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 8 * 3600 * 1000,
+    });
+
+    return {
+      verified: true,
+      accessToken,
+      user: { id: userId, email, fullName, roles },
+    };
+  }
+
+  @Post('admin-login')
+  @UseGuards(RateLimitGuard)
+  async adminPasscodeLogin(
+    @Body() body: { email?: string; passcode?: string },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const expectedPasscode = (process.env.ADMIN_ACCESS_PASSCODE ?? '').trim();
+    if (!expectedPasscode) {
+      throw new ForbiddenException({
+        code: 'ADMIN_PASSCODE_DISABLED',
+        message: 'Staff passcode sign-in is disabled; sign in with an authorized Google Admin account.',
+      });
+    }
+
+    const email = String(body.email ?? '').trim().toLowerCase();
+    const supplied = String(body.passcode ?? '').trim();
+    if (!email || !supplied) {
+      throw new ForbiddenException({ code: 'MISSING_CREDENTIALS', message: 'Operator email and passcode are required.' });
+    }
+
+    const suppliedBuf = Buffer.from(supplied, 'utf8');
+    const expectedBuf = Buffer.from(expectedPasscode, 'utf8');
+    if (suppliedBuf.length !== expectedBuf.length || !timingSafeEqual(suppliedBuf, expectedBuf)) {
+      throw new ForbiddenException({ code: 'INVALID_CREDENTIALS', message: 'Invalid admin credentials.' });
+    }
+
+    const fullName = email.split('@')[0] || 'Admin Operator';
+    const { userId, roles } = await this.authorizeAndIssueStaffAccount(email, fullName, 'ADMIN_PASSCODE_LOGIN');
+    const accessToken = this.signDevJwt({
+      sub: userId,
+      roles,
+      aal: 'aal2',
+      exp: Math.floor(Date.now() / 1000) + 3600 * 8,
+    });
+
+    res.cookie('nb_access_token', accessToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 8 * 3600 * 1000,
+    });
+
+    return {
+      verified: true,
+      accessToken,
+      user: { id: userId, email, fullName, roles },
+    };
+  }
+
+  private async authorizeAndIssueStaffAccount(
+    email: string,
+    fullName: string,
+    auditAction: string,
+  ): Promise<{ userId: string; roles: RoleCode[] }> {
+    const allowlist = (process.env.ADMIN_ALLOWED_EMAILS ?? '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const isAllowlisted = allowlist.includes(email);
+
+    const existing = await this.db.query<{ id: string }>('SELECT id FROM profiles WHERE LOWER(email) = $1 LIMIT 1', [email]);
+    let dbRoles: RoleCode[] = [];
+    let userId = existing.rows[0]?.id;
+
+    if (userId) {
+      const rolesRes = await this.db.query<{ code: RoleCode }>(
+        `SELECT r.code
+         FROM user_roles ur
+         JOIN roles r ON r.id = ur.role_id
+         WHERE ur.user_id = $1 AND ur.revoked_at IS NULL`,
+        [userId],
+      );
+      dbRoles = rolesRes.rows.map((r) => r.code).filter((r) => ADMIN_PRIVILEGED_ROLES.includes(r));
+    }
+
+    if (!isAllowlisted && dbRoles.length === 0) {
+      throw new ForbiddenException({
+        code: 'ADMIN_NOT_AUTHORIZED',
+        message: 'This account is not authorized for Nightbite Admin Operations.',
+      });
+    }
+
+    if (!userId) {
+      const created = await this.db.query<{ id: string }>(
+        `INSERT INTO profiles (email, full_name) VALUES ($1, $2) RETURNING id`,
+        [email, fullName],
+      );
+      userId = created.rows[0]!.id;
+      await this.db.query('INSERT INTO user_preferences (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [userId]);
+    } else {
+      await this.db.query('UPDATE profiles SET full_name = COALESCE(NULLIF($2, \'\'), full_name) WHERE id = $1', [
+        userId,
+        fullName,
+      ]);
+    }
+
+    if (isAllowlisted && !dbRoles.includes('super_admin')) {
+      await this.db.query(
+        `INSERT INTO user_roles (user_id, role_id)
+         SELECT $1, id FROM roles WHERE code = 'super_admin'
+         ON CONFLICT DO NOTHING`,
+        [userId],
+      );
+      dbRoles = ['super_admin', ...dbRoles];
+    }
+
+    const assignedRoles = dbRoles.length > 0 ? dbRoles : (['super_admin'] as RoleCode[]);
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, actor_role, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, $2, $3, 'admin_session', $1::text, 'auth', $4::jsonb)`,
+      [userId, assignedRoles[0] ?? 'super_admin', auditAction, JSON.stringify({ email })],
+    );
+
+    return { userId, roles: assignedRoles };
   }
 
   /**

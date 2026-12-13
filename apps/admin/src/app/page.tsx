@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -377,15 +377,56 @@ const INITIAL_PRODUCTS: CatalogProductView[] = [
   },
 ];
 
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (opts: {
+            client_id: string;
+            callback: (response: { credential?: string }) => void;
+            auto_select?: boolean;
+          }) => void;
+          renderButton: (
+            el: HTMLElement,
+            opts: { theme?: string; size?: string; width?: number | string; text?: string; shape?: string },
+          ) => void;
+        };
+      };
+    };
+  }
+}
+
+function isJwtUnexpired(token: string): boolean {
+  try {
+    const parts = token.trim().split('.');
+    if (parts.length !== 3 || !parts[1]) return false;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded)) as { exp?: number };
+    if (typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now()) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export default function AdminPortalPage() {
   const customerSiteUrl = process.env.NEXT_PUBLIC_WEB_URL ?? 'https://nightbite-ashen.vercel.app';
   const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1';
+  const isRemoteApi = Boolean(apiBaseUrl && !apiBaseUrl.includes('localhost:4000'));
+  const rawGoogleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? '';
+  const hasGoogleClientId = Boolean(rawGoogleClientId && !rawGoogleClientId.includes('REPLACE_WITH'));
 
   const [authorized, setAuthorized] = useState(false);
   const [apiConnected, setApiConnected] = useState(false);
-  const [staffEmail, setStaffEmail] = useState('owner@nightbite.local');
-  const [mfaCode, setMfaCode] = useState('123456');
+  const [staffEmail, setStaffEmail] = useState('');
+  const [adminPasscode, setAdminPasscode] = useState('');
   const [adminToken, setAdminToken] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [gsiReady, setGsiReady] = useState(false);
+  const gsiContainerRef = useRef<HTMLDivElement | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [adminNotice, setAdminNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 
@@ -494,7 +535,60 @@ export default function AdminPortalPage() {
 
   const handleApiError = (context: string, err: unknown) => {
     const msg = err instanceof Error ? err.message : 'Request failed';
+    if (/Authentication is required|Session has expired|Invalid token|token signature/i.test(msg)) {
+      setAdminToken('');
+      setAuthorized(false);
+      setAuthError('Your admin backend session is missing or expired. Sign in again with an authorized Google Admin account or Staff Access Key to save changes.');
+      try {
+        sessionStorage.removeItem('nb_admin_session_v1');
+      } catch { /* ignore */ }
+      return;
+    }
     showNotice('error', `${context}: ${msg}`);
+  };
+
+  const completeAdminGoogleSignIn = useCallback(
+    async (idToken: string) => {
+      setAuthError(null);
+      setAuthBusy(true);
+      try {
+        const res = await apiClient.verifyAdminGoogleLogin(idToken);
+        setAdminToken(res.accessToken);
+        setStaffEmail(res.user.email);
+        setAuthorized(true);
+        showNotice('success', `Authenticated as ${res.user.email} (${res.user.roles.join(', ')}).`);
+        try {
+          sessionStorage.setItem(
+            'nb_admin_session_v1',
+            JSON.stringify({ authorized: true, staffEmail: res.user.email, adminToken: res.accessToken }),
+          );
+        } catch { /* ignore */ }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Google admin verification failed.';
+        setAuthError(msg);
+      } finally {
+        setAuthBusy(false);
+      }
+    },
+    [apiClient],
+  );
+
+  const launchGoogleAdminRedirect = () => {
+    setAuthError(null);
+    if (!hasGoogleClientId || typeof window === 'undefined') {
+      setAuthError('Google Sign-In is not configured on this admin deployment.');
+      return;
+    }
+    const nonce = crypto.randomUUID();
+    const params = new URLSearchParams({
+      client_id: rawGoogleClientId,
+      redirect_uri: window.location.origin,
+      response_type: 'id_token',
+      scope: 'openid email profile',
+      nonce,
+      prompt: 'select_account',
+    });
+    window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
   };
 
   const addAudit = (action: string, detail: string) => {
@@ -609,11 +703,32 @@ export default function AdminPortalPage() {
       const savedAuth = sessionStorage.getItem('nb_admin_session_v1');
       if (savedAuth) {
         const parsedAuth = JSON.parse(savedAuth) as { authorized?: boolean; staffEmail?: string; adminToken?: string };
-        if (parsedAuth.authorized) setAuthorized(true);
+        const hasValidToken = Boolean(parsedAuth.adminToken && isJwtUnexpired(parsedAuth.adminToken));
         if (parsedAuth.staffEmail) setStaffEmail(parsedAuth.staffEmail);
-        if (parsedAuth.adminToken) setAdminToken(parsedAuth.adminToken);
+        if (hasValidToken && parsedAuth.adminToken) {
+          setAdminToken(parsedAuth.adminToken);
+          setAuthorized(true);
+        } else if (parsedAuth.authorized && !isRemoteApi) {
+          setAuthorized(true);
+        } else if (parsedAuth.authorized) {
+          sessionStorage.removeItem('nb_admin_session_v1');
+          setAuthError('Please sign in with your authorized Google Admin account or Staff Access Key to save changes to the live database.');
+        }
       }
     } catch { /* ignore */ }
+
+    if (typeof window !== 'undefined' && window.location.hash) {
+      const hashParams = new URLSearchParams(window.location.hash.slice(1));
+      const hashErr = hashParams.get('error_description') || hashParams.get('error');
+      const idToken = hashParams.get('id_token');
+      if (hashErr) {
+        setAuthError(`Google Sign-In failed: ${decodeURIComponent(hashErr)}`);
+        window.history.replaceState(null, '', window.location.pathname);
+      } else if (idToken) {
+        window.history.replaceState(null, '', window.location.pathname);
+        void completeAdminGoogleSignIn(idToken);
+      }
+    }
 
     try {
       const savedHostels = localStorage.getItem('nb_hostels_v2');
@@ -840,7 +955,116 @@ export default function AdminPortalPage() {
     });
   }, [availabilityMode, weeklyHours, maintenanceMode, campusSuspended, manualReason, clockTick]);
 
+  useEffect(() => {
+    if (authorized || !hasGoogleClientId || typeof window === 'undefined') return;
+    const initGsi = () => {
+      const idApi = window.google?.accounts?.id;
+      if (!idApi || !gsiContainerRef.current) return;
+      idApi.initialize({
+        client_id: rawGoogleClientId,
+        callback: (res) => {
+          if (res.credential) {
+            void completeAdminGoogleSignIn(res.credential);
+          } else {
+            setAuthError('Google credential response was empty. Please try again.');
+          }
+        },
+      });
+      gsiContainerRef.current.innerHTML = '';
+      idApi.renderButton(gsiContainerRef.current, {
+        theme: 'filled_black',
+        size: 'large',
+        width: 340,
+        text: 'continue_with',
+        shape: 'pill',
+      });
+      setGsiReady(true);
+    };
+
+    if (window.google?.accounts?.id) {
+      initGsi();
+      return;
+    }
+
+    const existing = document.getElementById('google-admin-gsi-sdk');
+    if (existing) {
+      existing.addEventListener('load', initGsi);
+      return () => existing.removeEventListener('load', initGsi);
+    }
+
+    const script = document.createElement('script');
+    script.id = 'google-admin-gsi-sdk';
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = initGsi;
+    document.head.appendChild(script);
+    return undefined;
+  }, [authorized, completeAdminGoogleSignIn, hasGoogleClientId, rawGoogleClientId]);
+
   if (!authorized) {
+    const handleCredentialSubmit = async (e: React.FormEvent) => {
+      e.preventDefault();
+      setAuthError(null);
+
+      const pastedToken = adminToken.trim();
+      if (pastedToken) {
+        if (!isJwtUnexpired(pastedToken)) {
+          setAuthError('The pasted JWT token is malformed or expired.');
+          return;
+        }
+        const resolvedEmail = staffEmail.trim() || 'staff@nightbite.in';
+        setStaffEmail(resolvedEmail);
+        setAuthorized(true);
+        try {
+          sessionStorage.setItem(
+            'nb_admin_session_v1',
+            JSON.stringify({ authorized: true, staffEmail: resolvedEmail, adminToken: pastedToken }),
+          );
+        } catch { /* ignore */ }
+        return;
+      }
+
+      if (isRemoteApi || apiConnected) {
+        if (!staffEmail.trim() || !adminPasscode.trim()) {
+          setAuthError('Sign in with Google above, or enter both your authorized email and Staff Access Key.');
+          return;
+        }
+        setAuthBusy(true);
+        try {
+          const res = await apiClient.adminPasswordLogin({
+            email: staffEmail.trim(),
+            passcode: adminPasscode.trim(),
+          });
+          setAdminToken(res.accessToken);
+          setStaffEmail(res.user.email);
+          setAuthorized(true);
+          showNotice('success', `Authenticated as ${res.user.email}.`);
+          try {
+            sessionStorage.setItem(
+              'nb_admin_session_v1',
+              JSON.stringify({ authorized: true, staffEmail: res.user.email, adminToken: res.accessToken }),
+            );
+          } catch { /* ignore */ }
+        } catch (err) {
+          setAuthError(err instanceof Error ? err.message : 'Admin authentication failed.');
+        } finally {
+          setAuthBusy(false);
+        }
+        return;
+      }
+
+      const localEmail = staffEmail.trim() || 'owner@nightbite.local';
+      setStaffEmail(localEmail);
+      setAuthorized(true);
+      try {
+        sessionStorage.setItem(
+          'nb_admin_session_v1',
+          JSON.stringify({ authorized: true, staffEmail: localEmail, adminToken: '' }),
+        );
+      } catch { /* ignore */ }
+    };
+
     return (
       <div className="mx-auto max-w-md px-4 py-16">
         <div className="rounded-3xl border border-[#E2E5F0] bg-white p-7 space-y-5 shadow-sm">
@@ -851,43 +1075,69 @@ export default function AdminPortalPage() {
             </span>
             <h1 className="font-display text-2xl font-black text-[#141D38]">Operations Control Center</h1>
             <p className="text-xs text-[#646E88]">
-              Dedicated portal for Hostels, Blocks, Catalogue CRUD, Hostel Order Dispatch, Support &amp; Settlements.
+              Sign in with an authorized Admin account to manage Hostels, Products, Site Photos &amp; Live Store Settings.
             </p>
           </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setAuthorized(true);
-              try {
-                sessionStorage.setItem(
-                  'nb_admin_session_v1',
-                  JSON.stringify({ authorized: true, staffEmail, adminToken }),
-                );
-              } catch { /* ignore */ }
-            }}
-            className="space-y-3.5 text-sm"
-          >
+
+          {authError && (
+            <div role="alert" className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-bold text-[#DC2626]">
+              {authError}
+            </div>
+          )}
+
+          {hasGoogleClientId && (
+            <div className="space-y-2.5">
+              <div ref={gsiContainerRef} className="flex justify-center min-h-[44px]" />
+              {!gsiReady && (
+                <NbButton type="button" size="lg" variant="secondary" className="w-full" disabled={authBusy} onClick={launchGoogleAdminRedirect}>
+                  Continue with Authorized Google Account
+                </NbButton>
+              )}
+              <div className="relative py-1">
+                <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-[#E2E5F0]" /></div>
+                <div className="relative flex justify-center text-[10px] uppercase font-extrabold text-[#646E88]">
+                  <span className="bg-white px-2">or Staff Credentials</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleCredentialSubmit} className="space-y-3.5 text-sm">
             <div>
-              <label htmlFor="ad-email" className="block text-xs font-bold mb-1">Operator Email</label>
-              <input id="ad-email" type="email" required value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2.5" />
+              <label htmlFor="ad-email" className="block text-xs font-bold mb-1">Authorized Operator Email</label>
+              <input
+                id="ad-email"
+                type="email"
+                value={staffEmail}
+                onChange={(e) => setStaffEmail(e.target.value)}
+                placeholder="owner@gmail.com"
+                className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2.5"
+              />
             </div>
             <div>
-              <label htmlFor="ad-mfa" className="block text-xs font-bold mb-1">6-Digit MFA Code</label>
-              <input id="ad-mfa" required pattern="\d{6}" maxLength={6} value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2.5 tracking-widest text-center font-black" />
+              <label htmlFor="ad-passcode" className="block text-xs font-bold mb-1">Staff Access Key</label>
+              <input
+                id="ad-passcode"
+                type="password"
+                value={adminPasscode}
+                onChange={(e) => setAdminPasscode(e.target.value)}
+                placeholder="Enter server ADMIN_ACCESS_PASSCODE"
+                className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2.5"
+              />
             </div>
-            <div>
-              <label htmlFor="ad-token" className="block text-xs font-bold mb-1">Backend API Staff Token (Optional JWT)</label>
+            <details className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] px-3 py-2">
+              <summary className="cursor-pointer text-[11px] font-bold text-[#646E88]">Advanced: Paste Signed Staff JWT</summary>
               <input
                 id="ad-token"
                 type="password"
                 value={adminToken}
                 onChange={(e) => setAdminToken(e.target.value)}
-                placeholder="Paste Supabase/API admin JWT for live writes"
-                className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 text-xs font-mono"
+                placeholder="eyJhbGciOiJIUzI1NiIs..."
+                className="mt-2 w-full rounded-lg border border-[#E2E5F0] bg-white px-2.5 py-2 text-xs font-mono"
               />
-            </div>
-            <NbButton type="submit" size="lg" className="w-full">
-              <Lock className="h-4 w-4 text-[#F9BA3E]" /> Sign In to Admin Console
+            </details>
+            <NbButton type="submit" size="lg" className="w-full" disabled={authBusy}>
+              <Lock className="h-4 w-4 text-[#F9BA3E]" /> {authBusy ? 'Verifying Session...' : 'Sign In to Admin Console'}
             </NbButton>
           </form>
         </div>
@@ -942,6 +1192,13 @@ export default function AdminPortalPage() {
               }`}>
                 Store {liveStoreStatus.isOpenNow ? 'LIVE' : 'CLOSED'}
               </span>
+              {apiConnected && (
+                <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black ${
+                  adminToken ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FEF2F2] text-[#DC2626]'
+                }`}>
+                  {adminToken ? 'DB Write Verified' : 'Sign In Required for Writes'}
+                </span>
+              )}
             </div>
             <h1 className="font-display text-2xl font-black text-[#141D38] mt-1">
               <span className="italic">Night<span className="text-[#4B3ED4]">bite</span></span> Admin Operations
@@ -1014,6 +1271,9 @@ export default function AdminPortalPage() {
             variant="secondary"
             onClick={() => {
               setAuthorized(false);
+              setAdminToken('');
+              setAdminPasscode('');
+              setAuthError(null);
               try {
                 sessionStorage.removeItem('nb_admin_session_v1');
               } catch { /* ignore */ }
@@ -2304,9 +2564,13 @@ export default function AdminPortalPage() {
                 setSiteMedia(next);
                 try { localStorage.setItem('nb_site_media_v1', JSON.stringify(next)); } catch { /* ignore */ }
                 addAudit('SITE_MEDIA_UPDATED', 'Updated site photos & logos');
-                showNotice('success', 'Website photos saved and synced.');
                 if (apiConnected) {
-                  apiClient.updateAdminSiteMedia(next).catch((err) => handleApiError('Save site media', err));
+                  apiClient
+                    .updateAdminSiteMedia(next)
+                    .then(() => showNotice('success', 'Website photos saved to database & synced across devices.'))
+                    .catch((err) => handleApiError('Save site media', err));
+                } else {
+                  showNotice('success', 'Website photos saved locally.');
                 }
               }}
               onUpdateBannerImage={(bannerId, imageUrl) => {
@@ -2314,17 +2578,25 @@ export default function AdminPortalPage() {
                 setBanners(next);
                 try { localStorage.setItem('nb_banners_v1', JSON.stringify(next)); } catch { /* ignore */ }
                 addAudit('BANNER_PHOTO_UPDATED', bannerId);
-                showNotice('success', 'Banner photo updated.');
                 if (apiConnected) {
-                  apiClient.updateAdminBanner(bannerId, { imageUrl }).catch((err) => handleApiError('Update banner photo', err));
+                  apiClient
+                    .updateAdminBanner(bannerId, { imageUrl })
+                    .then(() => showNotice('success', 'Banner photo updated in database.'))
+                    .catch((err) => handleApiError('Update banner photo', err));
+                } else {
+                  showNotice('success', 'Banner photo updated locally.');
                 }
               }}
               onUpdateProductImage={(productId, imageUrl) => {
                 persistAdminProducts(products.map((p) => (p.id === productId ? { ...p, imageUrl } : p)));
                 addAudit('PRODUCT_PHOTO_UPDATED', productId);
-                showNotice('success', 'Product photo updated.');
                 if (apiConnected) {
-                  apiClient.updateAdminProduct(productId, { imageUrl }).catch((err) => handleApiError('Update product photo', err));
+                  apiClient
+                    .updateAdminProduct(productId, { imageUrl })
+                    .then(() => showNotice('success', 'Product photo updated in database.'))
+                    .catch((err) => handleApiError('Update product photo', err));
+                } else {
+                  showNotice('success', 'Product photo updated locally.');
                 }
               }}
             />

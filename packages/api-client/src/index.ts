@@ -344,4 +344,26 @@ export class NightbiteApiClient {
       body: JSON.stringify({ idToken }),
     });
   }
+
+  verifyAdminGoogleLogin(idToken: string) {
+    return this.request<{
+      verified: boolean;
+      accessToken: string;
+      user: { id: string; email: string; fullName: string; roles: string[] };
+    }>('/auth/admin-google-verify', {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    });
+  }
+
+  adminPasswordLogin(body: { email: string; passcode: string }) {
+    return this.request<{
+      verified: boolean;
+      accessToken: string;
+      user: { id: string; email: string; fullName: string; roles: string[] };
+    }>('/auth/admin-login', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
 }
