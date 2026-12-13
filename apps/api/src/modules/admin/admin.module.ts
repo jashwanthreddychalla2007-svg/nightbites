@@ -10,6 +10,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -514,6 +515,98 @@ export class AdminController {
   async removeBlock(@Param('hostelId') hostelId: string, @Param('blockId') blockId: string) {
     await this.db.query(`DELETE FROM hostel_blocks WHERE id = $2 AND hostel_id = $1`, [hostelId, blockId]);
     return { removed: true };
+  }
+
+  @Get('orders')
+  @Roles('super_admin', 'operations_manager', 'campus_manager', 'support_agent')
+  async listOrdersByHostel(@Query('hostelCode') hostelCode?: string) {
+    const res = await this.db.query(
+      `SELECT o.id AS "orderId", o.order_number AS "orderNumber", o.order_status AS "status",
+              o.payment_status AS "paymentStatus", o.total_payable_paise AS "totalPayablePaise",
+              o.customer_note AS "customerNote", o.created_at AS "createdAt",
+              h.code AS "hostelCode", h.name AS "hostelName",
+              dl.label AS "deliveryLabel",
+              p.full_name AS "customerName", p.email AS "customerEmail",
+              COALESCE((
+                SELECT json_agg(json_build_object(
+                  'title', oi.item_name_snapshot,
+                  'quantity', oi.quantity,
+                  'unitPricePaise', oi.unit_price_paise,
+                  'taxClassification', oi.tax_classification
+                ))
+                FROM order_items oi WHERE oi.order_id = o.id
+              ), '[]'::json) AS items
+       FROM orders o
+       JOIN hostels h ON h.id = o.hostel_id
+       JOIN delivery_locations dl ON dl.id = o.delivery_location_id
+       JOIN profiles p ON p.id = o.customer_id
+       WHERE ($1::text IS NULL OR h.code = $1)
+       ORDER BY h.code ASC, o.created_at DESC
+       LIMIT 200`,
+      [hostelCode?.trim() || null],
+    );
+    return { orders: res.rows };
+  }
+
+  @Patch('orders/:orderId/status')
+  @Roles('super_admin', 'operations_manager', 'campus_manager')
+  async updateOrderStatus(
+    @Req() req: Request,
+    @Param('orderId') orderId: string,
+    @Body() body: { status: string; reason?: string },
+  ) {
+    const allowed = new Set([
+      'CONFIRMED',
+      'IN_PREPARATION',
+      'READY_FOR_PICKUP',
+      'OUT_FOR_DELIVERY',
+      'DELIVERED',
+      'CANCELLED',
+    ]);
+    if (!allowed.has(body.status)) {
+      throw new BadRequestException({ code: 'INVALID_STATUS', message: 'Unsupported order status.' });
+    }
+    const existing = await this.db.query<{ order_status: string }>(
+      `SELECT order_status FROM orders WHERE id = $1`,
+      [orderId],
+    );
+    if (existing.rowCount === 0) {
+      throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found.' });
+    }
+    const prevStatus = existing.rows[0]!.order_status;
+    await this.db.query(`UPDATE orders SET order_status = $2, updated_at = NOW() WHERE id = $1`, [orderId, body.status]);
+    await this.db.query(
+      `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, reason)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [orderId, prevStatus, body.status, req.principal!.userId, body.reason ?? 'Admin dispatch update'],
+    );
+    return { updated: true, orderId, status: body.status };
+  }
+
+  @Get('support-tickets')
+  @Roles('super_admin', 'operations_manager', 'support_agent', 'security_admin')
+  async listSupportTickets() {
+    const res = await this.db.query(
+      `SELECT st.id, st.ticket_number AS "ticketNumber", st.category, st.subject, st.status, st.priority,
+              st.created_at AS "createdAt", p.full_name AS "customerName", p.email AS "customerEmail"
+       FROM support_tickets st
+       JOIN profiles p ON p.id = st.user_id
+       ORDER BY st.created_at DESC LIMIT 100`,
+    );
+    return { tickets: res.rows };
+  }
+
+  @Patch('support-tickets/:ticketId')
+  @Roles('super_admin', 'operations_manager', 'support_agent')
+  async updateSupportTicket(
+    @Param('ticketId') ticketId: string,
+    @Body() body: { status: 'ACKNOWLEDGED' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED' },
+  ) {
+    await this.db.query(`UPDATE support_tickets SET status = $2, updated_at = NOW() WHERE id = $1`, [
+      ticketId,
+      body.status,
+    ]);
+    return { updated: true };
   }
 }
 

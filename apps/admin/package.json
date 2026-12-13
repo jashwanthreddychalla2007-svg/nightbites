@@ -10,11 +10,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@nightbite/api-client": "workspace:*",
     "@nightbite/business-rules": "workspace:*",
     "@nightbite/design-tokens": "workspace:*",
     "@nightbite/domain-types": "workspace:*",
     "@nightbite/localization": "workspace:*",
     "@nightbite/web-ui": "workspace:*",
+    "lucide-react": "^0.475.0",
     "next": "^16.5.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

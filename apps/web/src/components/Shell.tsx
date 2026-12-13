@@ -215,12 +215,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
             >
               Dashboard
             </Link>
-            <Link
-              href="/owner"
-              className="hidden lg:inline-flex h-[38px] items-center rounded-xl border border-[#FDBA74] bg-[#FFF7ED] px-3 text-xs font-extrabold text-[#C2410C] hover:bg-[#FFEDD5]"
-            >
-              Admin
-            </Link>
 
             <Link
               href={customerSession.isSignedIn ? '/dashboard' : '/login'}
@@ -505,11 +499,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <p>Serving approved Lovely Professional University campus hostels &amp; blocks with direct room delivery.</p>
           </div>
           <div className="md:col-span-3 space-y-1.5">
-            <p className="font-bold text-[#111827]">Store &amp; Dashboards</p>
+            <p className="font-bold text-[#111827]">Store &amp; Account</p>
             <Link href="/snacks" className="block font-semibold text-[#111827] hover:underline">Our Snacks &amp; Pantry</Link>
             <Link href="/fresh-meals" className="block font-semibold text-[#C2410C] hover:underline">Order from Canteen</Link>
             <Link href="/dashboard" className="block hover:underline">Customer Dashboard</Link>
-            <Link href="/owner" className="block hover:underline">Owner &amp; Admin Console</Link>
             <Link href="/orders" className="block hover:underline">Track Orders</Link>
             <Link href="/account" className="block hover:underline">Account &amp; Privacy</Link>
             <Link href="/support" className="block hover:underline">Support &amp; Grievances</Link>

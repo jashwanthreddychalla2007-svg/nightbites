@@ -26,9 +26,14 @@ async function bootstrap(): Promise<void> {
     }),
   );
 
-  const allowedOrigin = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
+  const webOrigin = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
+  const adminOrigin = process.env.ADMIN_BASE_URL ?? 'http://localhost:3005';
+  const extraOrigins = (process.env.CORS_ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
   app.enableCors({
-    origin: [allowedOrigin],
+    origin: [webOrigin, adminOrigin, ...extraOrigins],
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Correlation-Id', 'Idempotency-Key'],

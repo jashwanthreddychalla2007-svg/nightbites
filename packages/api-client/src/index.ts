@@ -152,4 +152,35 @@ export class NightbiteApiClient {
       body: JSON.stringify(body),
     });
   }
+
+  getAdminOrders(hostelCode?: string) {
+    const qs = hostelCode ? `?hostelCode=${encodeURIComponent(hostelCode)}` : '';
+    return this.request<{ orders: Array<Record<string, unknown>> }>(`/admin/orders${qs}`);
+  }
+
+  updateAdminOrderStatus(orderId: string, status: string, reason?: string) {
+    return this.request<{ updated: boolean; orderId: string; status: string }>(`/admin/orders/${orderId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, reason }),
+    });
+  }
+
+  getAdminSupportTickets() {
+    return this.request<{ tickets: Array<Record<string, unknown>> }>('/admin/support-tickets');
+  }
+
+  updateAdminSupportTicket(ticketId: string, status: 'ACKNOWLEDGED' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED') {
+    return this.request<{ updated: boolean }>(`/admin/support-tickets/${ticketId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  }
+
+  getAdminAnalytics() {
+    return this.request<{ analytics: Record<string, unknown>; isTestEnvironment: boolean }>('/admin/analytics');
+  }
+
+  getAdminAuditLogs() {
+    return this.request<{ auditLogs: Array<Record<string, unknown>> }>('/admin/audit-logs');
+  }
 }

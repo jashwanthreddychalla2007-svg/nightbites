@@ -303,7 +303,7 @@ function GoogleLoginContent() {
         </form>
 
         <p className="text-center text-[11px] text-[#6B7280] pt-2 border-t border-[#E5E7EB]">
-          Customer authentication uses Google Sign-In exclusively. Staff/Owners use the <Link href="/owner" className="font-bold text-[#111827] hover:underline">Admin Console</Link>.
+          Customer authentication uses Google Sign-In exclusively with Hostel, Block &amp; Room verification.
         </p>
       </div>
     </div>

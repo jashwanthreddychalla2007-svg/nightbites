@@ -30,4 +30,4 @@ Vercel deploys `@nightbite/web` cleanly as the frontend. To synchronize Admin ch
 - Written University authorization for each serviced hostel/block (`BH-13`, `BH-14`, etc.).
 - Incorporated legal entity GSTIN & verified FSSAI licenses (replacing `[LEGAL_ENTITY_PENDING]` / placeholder numbers in `apps/web/src/data/catalog.ts` and footer).
 - Verified grievance officer contact details (`Legal / Support / DPDP` pages).
-- Production staff authentication (`MFA aal2`) enabled for `/owner` (`owner@nightbite.local` test passcode replaced by verified Supabase RBAC sessions).
+- Production staff authentication (`MFA aal2`) enabled for the standalone Admin website (`apps/admin` / `ADMIN_BASE_URL`, replacing development credentials with verified Supabase RBAC sessions).

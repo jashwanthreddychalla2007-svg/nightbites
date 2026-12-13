@@ -17,7 +17,7 @@ export default function robots(): MetadataRoute.Robots {
           '/terms-and-conditions',
           '/account-deletion',
         ],
-        disallow: ['/owner', '/dashboard', '/account/', '/checkout', '/orders/', '/cart', '/api/'],
+        disallow: ['/dashboard', '/account/', '/checkout', '/orders/', '/cart', '/api/'],
       },
     ],
     sitemap: `${BASE_URL.replace(/\/$/, '')}/sitemap.xml`,
