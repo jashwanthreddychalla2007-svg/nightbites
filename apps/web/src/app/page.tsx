@@ -117,8 +117,46 @@ export default function HomePage() {
   const canteenMeals = catalog.filter((p) => p.fulfillmentSource === 'CANTEEN_FRESH');
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8 px-4 pt-5 pb-12">
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] px-4 py-3 text-xs">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 pt-4 pb-12">
+      <section aria-label="Campus highlights" className="relative overflow-hidden rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] shadow-xs">
+        <Link href={activeBanner.href} className="block aspect-[5/1] min-h-[120px] w-full">
+          <img src={activeBanner.imageUrl} alt={activeBanner.alt} className="h-full w-full object-cover" />
+        </Link>
+        {carouselSlides.length > 1 && (
+          <div className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full border border-[#E2E5F0] bg-white/95 px-2 py-1 shadow-xs">
+            <button
+              type="button"
+              onClick={() => setSlideIdx((i) => (i - 1 + carouselSlides.length) % carouselSlides.length)}
+              aria-label="Previous banner"
+              className="rounded-full p-1 text-[#141D38] transition-colors hover:bg-[#F3F4F8] cursor-pointer"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <div className="flex items-center gap-1 px-1">
+              {carouselSlides.map((_, idx) => (
+                <button
+                  key={`banner-dot-${idx}`}
+                  type="button"
+                  onClick={() => setSlideIdx(idx)}
+                  aria-label={`Go to banner ${idx + 1}`}
+                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                    idx === slideIdx % carouselSlides.length ? 'w-4 bg-[#4B3ED4]' : 'w-1.5 bg-[#C7C3F6]'
+                  }`}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSlideIdx((i) => (i + 1) % carouselSlides.length)}
+              aria-label="Next banner"
+              className="rounded-full p-1 text-[#141D38] transition-colors hover:bg-[#F3F4F8] cursor-pointer"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+      </section>
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] px-4 py-2.5 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <MapPin className="h-4 w-4 text-[#4B3ED4]" />
           <span className="font-bold text-[#141D38]">
@@ -197,27 +235,6 @@ export default function HomePage() {
             </span>
           </div>
         </Link>
-      </section>
-      <section aria-label="Campus highlights" className="relative overflow-hidden rounded-2xl border border-[#E2E5F0] bg-white shadow-xs">
-        <Link href={activeBanner.href} className="block aspect-[5/1] min-h-[110px] w-full">
-          <img src={activeBanner.imageUrl} alt={activeBanner.alt} className="h-full w-full object-cover" />
-        </Link>
-        <button
-          type="button"
-          onClick={() => setSlideIdx((i) => (i - 1 + carouselSlides.length) % carouselSlides.length)}
-          aria-label="Previous banner"
-          className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full border border-[#E2E5F0] bg-white/95 p-1.5 text-[#141D38] shadow-xs cursor-pointer"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setSlideIdx((i) => (i + 1) % carouselSlides.length)}
-          aria-label="Next banner"
-          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full border border-[#E2E5F0] bg-white/95 p-1.5 text-[#141D38] shadow-xs cursor-pointer"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </button>
       </section>
       <section aria-labelledby="cat-heading" className="space-y-3">
         <div className="flex items-center justify-between">

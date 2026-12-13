@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" fill="none" role="img" aria-label="Freshly Prepared Campus Canteen Meals Banner">
-  <rect width="1200" height="240" rx="24" fill="#F8F9FC"/>
-  <rect x="2" y="2" width="1196" height="236" rx="22" stroke="#E2E5F0" stroke-width="3"/>
+  <rect width="1200" height="240" fill="#F8F9FC"/>
   <circle cx="1090" cy="120" r="120" fill="#EEEDFC"/>
   <circle cx="1090" cy="120" r="68" fill="#4B3ED4" fill-opacity="0.14"/>
   <rect x="52" y="34" width="236" height="28" rx="14" fill="#EEEDFC" stroke="#C7C3F6" stroke-width="1.5"/>

@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" fill="none" role="img" aria-label="Study Night Essentials Banner">
-  <rect width="1200" height="240" rx="24" fill="#FFFFFF"/>
-  <rect x="2" y="2" width="1196" height="236" rx="22" stroke="#E2E5F0" stroke-width="3"/>
+  <rect width="1200" height="240" fill="#FFFFFF"/>
   <rect x="860" y="0" width="340" height="240" fill="#FEF7E6"/>
   <circle cx="1060" cy="120" r="76" fill="#F9BA3E" fill-opacity="0.28"/>
   <rect x="52" y="34" width="218" height="28" rx="14" fill="#EEEDFC" stroke="#C7C3F6" stroke-width="1.5"/>

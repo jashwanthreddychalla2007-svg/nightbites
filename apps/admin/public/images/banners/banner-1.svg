@@ -1,10 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" fill="none" role="img" aria-label="Nightbite LPU BH-13 Midnight Navy Editorial Banner">
-  <rect width="1200" height="240" rx="24" fill="#F8F9FC"/>
-  <rect x="2" y="2" width="1196" height="236" rx="22" stroke="#E2E5F0" stroke-width="3"/>
+  <rect width="1200" height="240" fill="#F8F9FC"/>
   <circle cx="1075" cy="120" r="145" fill="#EEEDFC"/>
   <path d="M1085 48C1052 48 1025 75 1025 108C1025 141 1052 168 1085 168C1107 168 1126 155 1136 137C1108 145 1079 128 1071 100C1065 77 1074 56 1085 48Z" fill="#F9BA3E"/>
   <path d="M1114 82L1118 93L1129 97L1118 101L1114 112L1110 101L1099 97L1110 93L1114 82Z" fill="#141D38"/>
-  <path d="M1140 116L1143 123L1150 126L1143 129L1140 136L1137 129L1130 126L1137 113Z" fill="#141D38"/>
+  <path d="M1140 116L1143 123L1150 126L1143 129L1140 136L1137 129L1130 126L1137 123Z" fill="#141D38"/>
   <rect x="52" y="34" width="268" height="28" rx="14" fill="#141D38"/>
   <text x="186" y="53" text-anchor="middle" fill="#F9BA3E" font-family="'Inter', system-ui, sans-serif" font-weight="800" font-size="11" letter-spacing="1.4">NIGHTBITE · HOSTEL ROOM DELIVERY</text>
   <text x="52" y="116" fill="#141D38" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-weight="900" font-size="40">Every Craving. One Place.</text>
