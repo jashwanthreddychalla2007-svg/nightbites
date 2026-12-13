@@ -61,15 +61,18 @@ describe('NIGHTBITE Business Rules & Validation', () => {
     expect(res.errorCode).toBe('MAX_CANTEEN_PARTNERS_EXCEEDED');
   });
 
-  it('calculates authoritative integer paise totals & separates taxes', () => {
+  it('calculates authoritative integer paise totals with only delivery and processing fees (no taxes)', () => {
     const pricing = calculateAuthoritativeOrderTotals({
       items: [ownedSnack, canteenA],
       deliveryFeePaise: 1500,
+      processingFeePaise: 500,
       discountPaise: 0,
     });
     expect(pricing.subtotalPaise).toBe(9000 + 11900);
+    expect(pricing.taxPaise).toBe(0);
     expect(pricing.deliveryFeePaise).toBe(1500);
-    expect(pricing.totalPayablePaise).toBe(20900 + Math.round((11900 * 500) / 10000) + 1500);
+    expect(pricing.processingFeePaise).toBe(500);
+    expect(pricing.totalPayablePaise).toBe(20900 + 1500 + 500);
   });
 
   it('evaluates first-order coupon rules without negative totals', () => {

@@ -183,6 +183,7 @@ export interface OrderPricingBreakdown {
   discountPaise: Paise;
   taxPaise: Paise;
   deliveryFeePaise: Paise;
+  processingFeePaise?: Paise;
   totalPayablePaise: Paise;
   pickupPointCount: number;
   partnerIds: string[];
@@ -195,6 +196,7 @@ export interface PilotAssumptionsConfig {
   maxPickupPoints: number;
   defaultCommissionBps: number;
   defaultDeliveryFeePaise: Paise;
+  defaultProcessingFeePaise?: Paise;
   operatingHours: string;
   targetAovPaise: Paise;
   isSyntheticPlanningAssumption: boolean;

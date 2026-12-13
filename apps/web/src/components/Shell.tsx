@@ -157,7 +157,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* Search Input */}
-          <form onSubmit={handleSearchSubmit} className="relative order-last w-full md:order-none md:max-w-[440px] flex-1">
+          <form onSubmit={handleSearchSubmit} className="relative order-last w-full min-w-0 lg:order-none lg:max-w-[440px] lg:flex-1">
             <div className="flex h-[42px] items-center rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] focus-within:border-[#111827] focus-within:bg-white transition-colors">
               <Search className="ml-3.5 h-4 w-4 text-[#6B7280] shrink-0" aria-hidden="true" />
               <input
@@ -461,8 +461,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
             {pricing && (
               <div className="bg-white border-t border-[#E5E7EB] p-4 space-y-2 text-xs">
                 <div className="flex justify-between text-[#4B5563]"><span>Items Total</span><span>{formatInrPaise(pricing.subtotalPaise)}</span></div>
-                <div className="flex justify-between text-[#4B5563]"><span>Taxes (GST / Sec 9(5))</span><span>{formatInrPaise(pricing.taxPaise)}</span></div>
-                <div className="flex justify-between text-[#4B5563]"><span>Room Delivery ({selectedHostel.hostelCode})</span><span>{formatInrPaise(pricing.deliveryFeePaise)}</span></div>
+                <div className="flex justify-between text-[#4B5563]"><span>Delivery Charges ({selectedHostel.hostelCode})</span><span>{formatInrPaise(pricing.deliveryFeePaise)}</span></div>
+                <div className="flex justify-between text-[#4B5563]"><span>Processing Fee</span><span>{formatInrPaise(pricing.processingFeePaise ?? 0)}</span></div>
                 <div className="flex justify-between font-black text-sm pt-2 border-t border-[#E5E7EB] text-[#111827]"><span>To Pay</span><span>{formatInrPaise(pricing.totalPayablePaise)}</span></div>
                 <Link
                   href={customerSession.isSignedIn ? '/checkout' : '/login?next=/checkout'}

@@ -6,6 +6,21 @@ import { isWithinIstOperatingWindow } from '@nightbite/business-rules';
 export class LocationsController {
   constructor(private readonly db: DatabaseService) {}
 
+  @Get('store-config')
+  async getStoreConfig() {
+    const res = await this.db.query<{ value_json: Record<string, unknown> }>(
+      `SELECT value_json FROM application_settings WHERE key = 'pilot.assumptions' LIMIT 1`,
+    );
+    const val = res.rows[0]?.value_json ?? {};
+    return {
+      deliveryFeePaise: Number(val.defaultDeliveryFeePaise ?? 1500),
+      processingFeePaise: Number(val.defaultProcessingFeePaise ?? 0),
+      commissionBps: Number(val.defaultCommissionBps ?? 1200),
+      maintenanceMode: Boolean(val.maintenanceMode ?? false),
+      campusSuspended: Boolean(val.campusSuspended ?? false),
+    };
+  }
+
   @Get('campuses')
   async listCampuses() {
     const result = await this.db.query(

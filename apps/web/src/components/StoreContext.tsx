@@ -84,6 +84,7 @@ export interface StoreConfigState {
   campusSuspended: boolean;
   commissionBps: number;
   deliveryFeePaise: number;
+  processingFeePaise: number;
   canteenAccepting: boolean;
   canteenCapacity: number;
 }
@@ -143,6 +144,7 @@ const DEFAULT_STORE_CONFIG: StoreConfigState = {
   campusSuspended: false,
   commissionBps: DEFAULT_PILOT_ASSUMPTIONS.defaultCommissionBps,
   deliveryFeePaise: DEFAULT_PILOT_ASSUMPTIONS.defaultDeliveryFeePaise,
+  processingFeePaise: DEFAULT_PILOT_ASSUMPTIONS.defaultProcessingFeePaise ?? 0,
   canteenAccepting: true,
   canteenCapacity: 15,
 };
@@ -337,15 +339,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setApiConnected(true);
         const campusId = cmpRes.campuses[0]?.campusId;
         try {
-          const [hRes, pRes] = await Promise.all([
+          const [hRes, pRes, cfgRes] = await Promise.all([
             apiClient.getHostels(campusId),
             apiClient.getProducts(campusId ? { campusId } : {}),
+            apiClient.getStoreConfig().catch(() => null),
           ]);
           if (hRes.hostels.length > 0 && !localStorage.getItem(HOSTELS_STORAGE_KEY)) {
             setHostels(hRes.hostels);
           }
           if (pRes.products.length > 0 && !localStorage.getItem(CATALOG_STORAGE_KEY)) {
             setCatalog(pRes.products);
+          }
+          if (cfgRes) {
+            setStoreConfig((prev) => ({
+              ...prev,
+              deliveryFeePaise: cfgRes.deliveryFeePaise,
+              processingFeePaise: cfgRes.processingFeePaise,
+              commissionBps: cfgRes.commissionBps,
+              maintenanceMode: cfgRes.maintenanceMode,
+              campusSuspended: cfgRes.campusSuspended,
+            }));
           }
         } catch {
           // Keep resilient local state if optional catalog fetch isn't populated yet
@@ -778,12 +791,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return calculateAuthoritativeOrderTotals({
         items: cartItems,
         deliveryFeePaise: selectedHostel.deliveryFeePaise ?? storeConfig.deliveryFeePaise,
+        processingFeePaise: storeConfig.processingFeePaise,
         discountPaise,
       });
     } catch {
       return null;
     }
-  }, [cartItems, selectedHostel.deliveryFeePaise, storeConfig.deliveryFeePaise, discountPaise]);
+  }, [cartItems, selectedHostel.deliveryFeePaise, storeConfig.deliveryFeePaise, storeConfig.processingFeePaise, discountPaise]);
 
   const toggleFavorite = (productId: string) => {
     setFavorites((prev) =>

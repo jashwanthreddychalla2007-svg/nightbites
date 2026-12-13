@@ -13,6 +13,7 @@ export const DEFAULT_PILOT_ASSUMPTIONS: PilotAssumptionsConfig = {
   maxPickupPoints: 2,
   defaultCommissionBps: 1200, // 12% configurable assumption
   defaultDeliveryFeePaise: 1500, // ₹15.00
+  defaultProcessingFeePaise: 0, // Configurable from Admin Portal
   operatingHours: '18:30-22:30 IST',
   targetAovPaise: 20000, // ₹200.00
   isSyntheticPlanningAssumption: true,
@@ -123,6 +124,7 @@ export function evaluateCouponDiscount(params: {
 export function calculateAuthoritativeOrderTotals(params: {
   items: readonly CartItemInput[];
   deliveryFeePaise: Paise;
+  processingFeePaise?: Paise;
   discountPaise: Paise;
   config?: Pick<PilotAssumptionsConfig, 'maxPartnersPerOrder' | 'maxPickupPoints'>;
 }): OrderPricingBreakdown {
@@ -132,33 +134,23 @@ export function calculateAuthoritativeOrderTotals(params: {
   }
 
   let subtotalPaise = 0;
-  let taxPaise = 0;
 
   for (const item of params.items) {
-    const lineTotal = item.unitPricePaise * item.quantity;
-    subtotalPaise += lineTotal;
-
-    if (item.taxClassification === 'ECO_SEC_9_5_RESTAURANT') {
-      taxPaise += Math.round((lineTotal * item.gstRateBps) / 10000);
-    } else if (item.taxClassification === 'PACKAGED_GOODS_GST') {
-      taxPaise += Math.round((lineTotal * item.gstRateBps) / (10000 + item.gstRateBps));
-    }
+    subtotalPaise += item.unitPricePaise * item.quantity;
   }
 
   const clampedDiscount = Math.min(Math.max(0, Math.trunc(params.discountPaise)), subtotalPaise);
   const deliveryFeePaise = Math.max(0, Math.trunc(params.deliveryFeePaise));
-  const restaurantAddonTax = params.items
-    .filter((i) => i.taxClassification === 'ECO_SEC_9_5_RESTAURANT')
-    .reduce((acc, i) => acc + Math.round((i.unitPricePaise * i.quantity * i.gstRateBps) / 10000), 0);
-
-  const totalPayablePaise = subtotalPaise - clampedDiscount + restaurantAddonTax + deliveryFeePaise;
+  const processingFeePaise = Math.max(0, Math.trunc(params.processingFeePaise ?? 0));
+  const totalPayablePaise = subtotalPaise - clampedDiscount + deliveryFeePaise + processingFeePaise;
 
   return {
     currency: 'INR',
     subtotalPaise,
     discountPaise: clampedDiscount,
-    taxPaise,
+    taxPaise: 0,
     deliveryFeePaise,
+    processingFeePaise,
     totalPayablePaise,
     pickupPointCount: sourceCheck.pickupPointCount,
     partnerIds: sourceCheck.partnerIds,

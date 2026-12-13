@@ -183,4 +183,21 @@ export class NightbiteApiClient {
   getAdminAuditLogs() {
     return this.request<{ auditLogs: Array<Record<string, unknown>> }>('/admin/audit-logs');
   }
+
+  getStoreConfig() {
+    return this.request<{
+      deliveryFeePaise: number;
+      processingFeePaise: number;
+      commissionBps: number;
+      maintenanceMode: boolean;
+      campusSuspended: boolean;
+    }>('/store-config');
+  }
+
+  updateAdminSetting(key: string, value: Record<string, unknown>) {
+    return this.request<{ updated: boolean }>(`/admin/settings/${encodeURIComponent(key)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ value }),
+    });
+  }
 }

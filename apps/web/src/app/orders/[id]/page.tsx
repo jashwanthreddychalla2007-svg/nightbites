@@ -72,7 +72,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
           {order.handoverOtpPreview && <span>Handover OTP: <strong className="text-[#111827]">{order.handoverOtpPreview}</strong></span>}
         </div>
 
-        <h2 className="font-display font-black text-[#111827]">Items &amp; Tax Breakdown</h2>
+        <h2 className="font-display font-black text-[#111827]">Items &amp; Bill Breakdown</h2>
         <ul className="divide-y divide-[#F3F4F6]">
           {order.items.map((i, idx) => (
             <li key={`${i.variantId}-${idx}`} className="flex justify-between py-2.5">
@@ -80,8 +80,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
                 <p className="font-bold text-[#111827]">{i.quantity} × {i.title}</p>
                 <p className="text-[11px] text-[#6B7280]">
                   {i.taxClassification === 'ECO_SEC_9_5_RESTAURANT'
-                    ? 'ECO Sec 9(5) Canteen Service (5% GST)'
-                    : 'NIGHTBITE Pantry Item (MRP-inclusive GST)'}
+                    ? 'Fresh Canteen Partner Kitchen'
+                    : 'NIGHTBITE Pantry Item'}
                 </p>
               </div>
               <span className="font-extrabold text-[#111827]">{formatInrPaise(i.unitPricePaise * i.quantity)}</span>
@@ -97,8 +97,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
               <span>Coupon ({order.couponCode})</span><span>−{formatInrPaise(order.pricing.discountPaise)}</span>
             </div>
           )}
-          <div className="flex justify-between"><span>GST (Extracted / Sec 9(5))</span><span>{formatInrPaise(order.pricing.taxPaise)}</span></div>
-          <div className="flex justify-between"><span>Hostel Room Delivery</span><span>{formatInrPaise(order.pricing.deliveryFeePaise)}</span></div>
+          <div className="flex justify-between"><span>Delivery Charges</span><span>{formatInrPaise(order.pricing.deliveryFeePaise)}</span></div>
+          <div className="flex justify-between"><span>Processing Fee</span><span>{formatInrPaise(order.pricing.processingFeePaise ?? 0)}</span></div>
         </div>
 
         <div className="flex justify-between font-black border-t border-[#E5E7EB] pt-3 text-base text-[#111827]">

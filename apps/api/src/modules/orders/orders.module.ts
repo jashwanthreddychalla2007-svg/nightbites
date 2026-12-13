@@ -273,9 +273,19 @@ export class OrdersController {
         }
       }
 
+      const cfgRes = await client.query<{ value_json: Record<string, unknown> }>(
+        `SELECT value_json FROM application_settings WHERE key = 'pilot.assumptions' LIMIT 1`,
+      );
+      const cfg = cfgRes.rows[0]?.value_json ?? {};
+      const processingFeePaise = Math.max(0, Number(cfg.defaultProcessingFeePaise ?? 0));
+      const configuredDeliveryFee = cfg.defaultDeliveryFeePaise !== undefined
+        ? Number(cfg.defaultDeliveryFeePaise)
+        : Number(loc.delivery_fee_paise);
+
       const pricing = calculateAuthoritativeOrderTotals({
         items,
-        deliveryFeePaise: Number(loc.delivery_fee_paise),
+        deliveryFeePaise: Number(loc.delivery_fee_paise ?? configuredDeliveryFee),
+        processingFeePaise,
         discountPaise,
       });
 

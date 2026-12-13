@@ -292,6 +292,8 @@ export default function AdminPortalPage() {
   const [campusSuspended, setCampusSuspended] = useState(false);
   const [commissionBps, setCommissionBps] = useState(DEFAULT_PILOT_ASSUMPTIONS.defaultCommissionBps);
   const [deliveryFeePaise, setDeliveryFeePaise] = useState(DEFAULT_PILOT_ASSUMPTIONS.defaultDeliveryFeePaise);
+  const [processingFeePaise, setProcessingFeePaise] = useState(DEFAULT_PILOT_ASSUMPTIONS.defaultProcessingFeePaise ?? 0);
+  const [feeSavedMsg, setFeeSavedMsg] = useState<string | null>(null);
   const [canteenAccepting, setCanteenAccepting] = useState(true);
   const [canteenCapacity, setCanteenCapacity] = useState(15);
 
@@ -343,9 +345,20 @@ export default function AdminPortalPage() {
       .then(async () => {
         setApiConnected(true);
         try {
-          const [hRes, pRes] = await Promise.all([apiClient.getAdminHostels(), apiClient.getAdminProducts()]);
+          const [hRes, pRes, cfgRes] = await Promise.all([
+            apiClient.getAdminHostels(),
+            apiClient.getAdminProducts(),
+            apiClient.getStoreConfig().catch(() => null),
+          ]);
           if (hRes.hostels.length > 0) setHostels(hRes.hostels);
           if (pRes.products.length > 0) setProducts(pRes.products as unknown as CatalogProductView[]);
+          if (cfgRes) {
+            setDeliveryFeePaise(cfgRes.deliveryFeePaise);
+            setProcessingFeePaise(cfgRes.processingFeePaise);
+            setCommissionBps(cfgRes.commissionBps);
+            setMaintenanceMode(cfgRes.maintenanceMode);
+            setCampusSuspended(cfgRes.campusSuspended);
+          }
         } catch {
           // Requires authenticated admin JWT session on backend
         }
@@ -848,9 +861,87 @@ export default function AdminPortalPage() {
                 <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex items-center justify-between"><span className="font-bold text-sm">Maintenance Mode</span><NbButton size="sm" variant={maintenanceMode ? 'danger' : 'secondary'} onClick={() => setMaintenanceMode((v) => !v)}>{maintenanceMode ? 'ACTIVE' : 'Enable'}</NbButton></div>
                 <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex items-center justify-between"><span className="font-bold text-sm">Emergency Campus Suspension</span><NbButton size="sm" variant={campusSuspended ? 'danger' : 'secondary'} onClick={() => setCampusSuspended((v) => !v)}>{campusSuspended ? 'SUSPENDED' : 'Suspend'}</NbButton></div>
               </section>
-              <section className="rounded-2xl border border-[#E5E7EB] bg-white p-6 grid gap-4 sm:grid-cols-2 text-xs">
-                <div><label className="block font-bold mb-1">Partner Commission (bps)</label><input type="number" value={commissionBps} onChange={(e) => setCommissionBps(Number(e.target.value))} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
-                <div><label className="block font-bold mb-1">Default Delivery Fee (paise)</label><input type="number" value={deliveryFeePaise} onChange={(e) => setDeliveryFeePaise(Number(e.target.value))} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+              <section className="rounded-2xl border border-[#E5E7EB] bg-white p-6 space-y-4 text-xs">
+                <div>
+                  <h2 className="font-display text-base font-black text-[#111827]">Delivery Charges &amp; Processing Fee (No Taxes)</h2>
+                  <p className="text-[#6B7280] mt-0.5">Configure the only two charges applied at checkout: Delivery Charges and Processing Fee.</p>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <label htmlFor="admin-delivery-fee" className="block font-bold mb-1">Delivery Charges (₹)</label>
+                    <input
+                      id="admin-delivery-fee"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={Math.round(deliveryFeePaise / 100)}
+                      onChange={(e) => setDeliveryFeePaise(Math.max(0, Math.round(Number(e.target.value || 0) * 100)))}
+                      className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="admin-processing-fee" className="block font-bold mb-1">Processing Fee (₹)</label>
+                    <input
+                      id="admin-processing-fee"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={Math.round(processingFeePaise / 100)}
+                      onChange={(e) => setProcessingFeePaise(Math.max(0, Math.round(Number(e.target.value || 0) * 100)))}
+                      className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="admin-commission-bps" className="block font-bold mb-1">Partner Commission (bps)</label>
+                    <input
+                      id="admin-commission-bps"
+                      type="number"
+                      min="0"
+                      value={commissionBps}
+                      onChange={(e) => setCommissionBps(Math.max(0, Number(e.target.value || 0)))}
+                      className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#F3F4F6]">
+                  <p className="text-[#4B5563]">
+                    Active Customer Charges: <strong>Delivery {formatInrPaise(deliveryFeePaise)}</strong> + <strong>Processing {formatInrPaise(processingFeePaise)}</strong> (Taxes: ₹0)
+                  </p>
+                  <NbButton
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      const nextPayload = {
+                        maintenanceMode,
+                        campusSuspended,
+                        commissionBps,
+                        deliveryFeePaise,
+                        processingFeePaise,
+                        canteenAccepting,
+                        canteenCapacity,
+                      };
+                      try {
+                        localStorage.setItem('nb_store_config_v1', JSON.stringify(nextPayload));
+                      } catch { /* ignore */ }
+                      addAudit('FEE_CONFIG_UPDATED', `Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} · Processing ₹${(processingFeePaise / 100).toFixed(0)}`);
+                      if (apiConnected) {
+                        apiClient
+                          .updateAdminSetting('pilot.assumptions', {
+                            defaultDeliveryFeePaise: deliveryFeePaise,
+                            defaultProcessingFeePaise: processingFeePaise,
+                            defaultCommissionBps: commissionBps,
+                            maintenanceMode,
+                            campusSuspended,
+                          })
+                          .catch(() => {});
+                      }
+                      setFeeSavedMsg(`Saved: Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} + Processing ₹${(processingFeePaise / 100).toFixed(0)}`);
+                    }}
+                  >
+                    Save Fee Settings
+                  </NbButton>
+                </div>
+                {feeSavedMsg && <p className="font-bold text-[#15803D]">{feeSavedMsg}</p>}
               </section>
             </div>
           )}

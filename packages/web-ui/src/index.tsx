@@ -63,16 +63,6 @@ export function NbProductCard({
               className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-105"
               loading="lazy"
             />
-            {discount.hasGenuineReduction && (
-              <span className="absolute left-2 top-2 rounded-md bg-[#111827] px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                {discount.percentOff}% OFF
-              </span>
-            )}
-            {lowStock && (
-              <span className="absolute right-2 top-2 rounded-md bg-[#FEF2F2] border border-[#FECACA] px-1.5 py-0.5 text-[10px] font-extrabold text-[#DC2626]">
-                Only {product.availableQty} left
-              </span>
-            )}
             {product.isSponsored && (
               <span className="absolute bottom-2 right-2 rounded-md bg-[#FFF7ED] px-1.5 py-0.5 text-[10px] font-bold text-[#C2410C]">
                 Ad
@@ -81,10 +71,17 @@ export function NbProductCard({
           </div>
         </a>
 
-        <div className="mt-2.5 flex items-center justify-between gap-1 text-[10px] font-bold">
-          <span className="rounded bg-[#F7F8FA] px-1.5 py-0.5 text-[#4B5563]">
-            {isFresh ? `${product.prepTimeMinutes} MINS` : '15 MINS'}
-          </span>
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-[10px] font-bold">
+          <div className="flex items-center gap-1">
+            <span className="rounded bg-[#F7F8FA] px-1.5 py-0.5 text-[#4B5563]">
+              {isFresh ? `${product.prepTimeMinutes} MINS` : '15 MINS'}
+            </span>
+            {lowStock && (
+              <span className="rounded bg-[#FEF2F2] border border-[#FECACA] px-1.5 py-0.5 font-extrabold text-[#DC2626]">
+                {product.availableQty} left
+              </span>
+            )}
+          </div>
           <span
             className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${
               isFresh ? 'bg-[#FFF7ED] text-[#C2410C]' : 'bg-[#F0FDF4] text-[#15803D]'
@@ -112,9 +109,14 @@ export function NbProductCard({
             {formatInrPaise(product.disclosure.sellingPricePaise)}
           </span>
           {discount.hasGenuineReduction && (
-            <span className="text-[11px] line-through text-[#9CA3AF]">
-              {formatInrPaise(discount.referencePriorPricePaise)}
-            </span>
+            <div className="mt-0.5 flex items-center gap-1">
+              <span className="text-[11px] line-through text-[#9CA3AF]">
+                {formatInrPaise(discount.referencePriorPricePaise)}
+              </span>
+              <span className="rounded bg-[#111827] px-1 py-0.5 text-[9px] font-extrabold text-white">
+                {discount.percentOff}% OFF
+              </span>
+            </div>
           )}
         </div>
 

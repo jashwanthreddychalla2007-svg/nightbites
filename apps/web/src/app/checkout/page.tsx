@@ -307,9 +307,11 @@ export default function CheckoutPage() {
           )}
           <div className="space-y-2.5 text-sm text-[#4B5563]">
             <div className="flex justify-between"><span>Items Total</span><span className="font-semibold text-[#111827]">{formatInrPaise(pricing.subtotalPaise)}</span></div>
-            <div className="flex justify-between text-[#15803D]"><span>Coupon Discount</span><span className="font-bold">−{formatInrPaise(pricing.discountPaise)}</span></div>
-            <div className="flex justify-between"><span>Taxes (GST / Sec 9(5))</span><span>{formatInrPaise(pricing.taxPaise)}</span></div>
-            <div className="flex justify-between"><span>Hostel Room Delivery</span><span>{formatInrPaise(pricing.deliveryFeePaise)}</span></div>
+            {pricing.discountPaise > 0 && (
+              <div className="flex justify-between text-[#15803D]"><span>Coupon Discount</span><span className="font-bold">−{formatInrPaise(pricing.discountPaise)}</span></div>
+            )}
+            <div className="flex justify-between"><span>Delivery Charges</span><span>{formatInrPaise(pricing.deliveryFeePaise)}</span></div>
+            <div className="flex justify-between"><span>Processing Fee</span><span>{formatInrPaise(pricing.processingFeePaise ?? 0)}</span></div>
             <div className="flex justify-between border-t border-[#E5E7EB] pt-3 text-lg font-black text-[#111827]">
               <span>Payable Total</span><span>{formatInrPaise(pricing.totalPayablePaise)}</span>
             </div>

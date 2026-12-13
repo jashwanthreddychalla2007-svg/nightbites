@@ -17,7 +17,7 @@ export const MESSAGES = {
     pilotNotice: 'Proposed Pilot: LPU — BH13 (6:30 PM – 10:30 PM IST). Subject to university approval.',
     addToCart: 'Add to cart',
     checkout: 'Proceed to checkout',
-    searchPlaceholder: 'Search chips, cold brew, Maggi, wraps...',
+    searchPlaceholder: 'Search snacks or meals...',
     searchSubmit: 'Search',
     deliveryTo: 'Delivering to',
     themeMidnight: 'Midnight Premium',

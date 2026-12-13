@@ -60,8 +60,8 @@ export default function CartPage() {
             <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-2.5 text-sm h-fit shadow-xs">
               <h2 className="font-display font-black text-base text-[#111827]">Bill Summary</h2>
               <div className="flex justify-between text-[#4B5563]"><span>Subtotal</span><span>{formatInrPaise(pricing.subtotalPaise)}</span></div>
-              <div className="flex justify-between text-[#4B5563]"><span>Tax (GST / Sec 9(5))</span><span>{formatInrPaise(pricing.taxPaise)}</span></div>
-              <div className="flex justify-between text-[#4B5563]"><span>Delivery ({roomAddress.hostelCode})</span><span>{formatInrPaise(pricing.deliveryFeePaise)}</span></div>
+              <div className="flex justify-between text-[#4B5563]"><span>Delivery Charges ({roomAddress.hostelCode})</span><span>{formatInrPaise(pricing.deliveryFeePaise)}</span></div>
+              <div className="flex justify-between text-[#4B5563]"><span>Processing Fee</span><span>{formatInrPaise(pricing.processingFeePaise ?? 0)}</span></div>
               <div className="flex justify-between font-black text-base pt-2 border-t border-[#E5E7EB] text-[#111827]">
                 <span>Total</span><span>{formatInrPaise(pricing.totalPayablePaise)}</span>
               </div>

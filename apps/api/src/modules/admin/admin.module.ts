@@ -289,7 +289,10 @@ export class AdminController {
   @Roles('super_admin')
   async updateSetting(@Req() req: Request, @Param('key') key: string, @Body() body: { value: Record<string, unknown> }) {
     await this.db.query(
-      `UPDATE application_settings SET value_json = $2::jsonb, updated_by = $3, updated_at = NOW() WHERE key = $1`,
+      `INSERT INTO application_settings (key, value_json, description, is_public, updated_by, updated_at)
+       VALUES ($1, $2::jsonb, $1, TRUE, $3, NOW())
+       ON CONFLICT (key) DO UPDATE
+       SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
       [key, JSON.stringify(body.value), req.principal!.userId],
     );
     await this.db.query(
