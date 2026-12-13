@@ -16,16 +16,16 @@ function PaymentStatusContent() {
   return (
     <div className="mx-auto max-w-xl px-4 py-14 text-center space-y-5">
       <CheckCircle2 className="mx-auto h-14 w-14 text-[#15803D]" />
-      <h1 className="font-display text-2xl sm:text-3xl font-black text-[#111827]">Order Confirmed</h1>
-      <p className="text-sm text-[#4B5563]">
+      <h1 className="font-display text-2xl sm:text-3xl font-black text-[#141D38]">Order Confirmed</h1>
+      <p className="text-sm text-[#475069]">
         {order
           ? `Order ${order.orderNumber} (${order.paymentMethod === 'COD' ? 'Pay at Room Door' : 'Paid Online'}) is confirmed for ${order.hostelLabel}.`
           : 'Your order has been placed and queued for dispatch.'}
       </p>
       {order?.handoverOtpPreview && (
-        <div className="rounded-2xl border border-[#FDBA74] bg-[#FFF7ED] p-5 text-sm">
-          <p className="text-xs font-bold text-[#C2410C]">Room Handover Verification OTP (Share at delivery)</p>
-          <p className="mt-1 font-display text-2xl font-black tracking-widest text-[#111827]">
+        <div className="rounded-2xl border border-[#C7C3F6] bg-[#EEEDFC] p-5 text-sm">
+          <p className="text-xs font-bold text-[#4B3ED4]">Room Handover Verification OTP (Share at delivery)</p>
+          <p className="mt-1 font-display text-2xl font-black tracking-widest text-[#141D38]">
             {order.handoverOtpPreview}
           </p>
         </div>

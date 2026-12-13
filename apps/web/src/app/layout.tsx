@@ -7,7 +7,7 @@ import { Shell } from '@/components/Shell';
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://nightbite-ashen.vercel.app'),
-  title: 'NIGHTBITE — Every Craving. One Place.',
+  title: 'Nightbite — Every Craving. One Place.',
   description:
     'Campus snacks, cold beverages, and freshly prepared canteen meals delivered directly to approved hostel blocks and rooms.',
   manifest: '/manifest.webmanifest',
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     apple: '/images/brand/nightbite-logo-primary.svg',
   },
   openGraph: {
-    title: 'NIGHTBITE — Every Craving. One Place.',
+    title: 'Nightbite — Every Craving. One Place.',
     description: 'Hostel room snack & campus canteen ordering platform.',
     type: 'website',
   },
@@ -30,10 +30,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:ital,wght@0,700;0,800;1,800&display=swap"
         />
       </head>
-      <body className="bg-white text-[#111827] antialiased">
+      <body className="bg-white text-[#141D38] antialiased">
         <StoreProvider>
           <Shell>{children}</Shell>
         </StoreProvider>

@@ -15,12 +15,12 @@ export default function OrdersPage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5F0] pb-4">
         <div>
-          <h1 className="font-display text-2xl font-black text-[#111827]">Order History</h1>
-          <p className="text-xs text-[#6B7280]">Grouped across hostels &amp; blocks with snacks/canteen stream indicators.</p>
+          <h1 className="font-display text-2xl font-black text-[#141D38]">Order History</h1>
+          <p className="text-xs text-[#646E88]">Grouped across hostels &amp; blocks with snacks/canteen stream indicators.</p>
         </div>
-        <Link href="/dashboard" className="text-xs font-bold text-[#C2410C] hover:underline">Back to Dashboard</Link>
+        <Link href="/dashboard" className="text-xs font-bold text-[#4B3ED4] hover:underline">Back to Dashboard</Link>
       </div>
 
       {orders.length > 0 && (
@@ -28,7 +28,7 @@ export default function OrdersPage() {
           <button
             type="button"
             onClick={() => setHostelFilter('ALL')}
-            className={`rounded-lg px-3 py-1.5 cursor-pointer ${hostelFilter === 'ALL' ? 'bg-[#111827] text-white' : 'bg-[#F7F8FA] text-[#4B5563]'}`}
+            className={`rounded-lg px-3 py-1.5 cursor-pointer ${hostelFilter === 'ALL' ? 'bg-[#141D38] text-white' : 'bg-[#F4F5FA] text-[#475069]'}`}
           >
             All Hostels ({orders.length})
           </button>
@@ -40,7 +40,7 @@ export default function OrdersPage() {
                 key={h.hostelId}
                 type="button"
                 onClick={() => setHostelFilter(h.hostelCode)}
-                className={`rounded-lg px-3 py-1.5 cursor-pointer ${hostelFilter === h.hostelCode ? 'bg-[#111827] text-white' : 'bg-[#F7F8FA] text-[#4B5563]'}`}
+                className={`rounded-lg px-3 py-1.5 cursor-pointer ${hostelFilter === h.hostelCode ? 'bg-[#141D38] text-white' : 'bg-[#F4F5FA] text-[#475069]'}`}
               >
                 {h.hostelCode} ({cnt})
               </button>
@@ -50,9 +50,9 @@ export default function OrdersPage() {
       )}
 
       {filteredOrders.length === 0 ? (
-        <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFC] p-10 text-center space-y-3">
-          <p className="font-bold text-[#111827]">No orders yet.</p>
-          <p className="text-xs text-[#6B7280]">Order from Our Snacks or Campus Canteen to track live room deliveries here.</p>
+        <div className="rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] p-10 text-center space-y-3">
+          <p className="font-bold text-[#141D38]">No orders yet.</p>
+          <p className="text-xs text-[#646E88]">Order from Our Snacks or Campus Canteen to track live room deliveries here.</p>
           <div className="flex justify-center gap-2">
             <Link href="/snacks"><NbButton>Our Snacks</NbButton></Link>
             <Link href="/fresh-meals"><NbButton variant="accent">Campus Canteen</NbButton></Link>
@@ -61,20 +61,20 @@ export default function OrdersPage() {
       ) : (
         <div className="space-y-3">
           {filteredOrders.map((o) => (
-            <div key={o.orderId} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
+            <div key={o.orderId} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-display font-extrabold text-[#111827]">{o.orderNumber}</p>
-                  <span className="rounded bg-[#FFF7ED] border border-[#FDBA74] px-2 py-0.5 text-[10px] font-extrabold text-[#C2410C]">
+                  <p className="font-display font-extrabold text-[#141D38]">{o.orderNumber}</p>
+                  <span className="rounded bg-[#EEEDFC] border border-[#C7C3F6] px-2 py-0.5 text-[10px] font-extrabold text-[#4B3ED4]">
                     {o.hostelCode} · Blk {o.blockCode} · Rm {o.roomNumber}
                   </span>
-                  <span className="rounded bg-[#F7F8FA] px-2 py-0.5 text-[10px] font-bold text-[#4B5563]">
+                  <span className="rounded bg-[#F4F5FA] px-2 py-0.5 text-[10px] font-bold text-[#475069]">
                     {o.paymentMethod === 'COD' ? 'COD' : 'Paid Online'}
                   </span>
                 </div>
-                <p className="text-xs text-[#6B7280]">
+                <p className="text-xs text-[#646E88]">
                   {o.hasSnacks ? 'Our Snacks' : ''}{o.hasSnacks && o.hasCanteenFresh ? ' + ' : ''}{o.hasCanteenFresh ? 'Campus Canteen' : ''} · {o.items.length} item(s) ·{' '}
-                  <strong className="text-[#111827]">{formatInrPaise(o.pricing.totalPayablePaise)}</strong>
+                  <strong className="text-[#141D38]">{formatInrPaise(o.pricing.totalPayablePaise)}</strong>
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">

@@ -31,7 +31,7 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
   const [offsetY, setOffsetY] = useState(0);
   const [rotation, setRotation] = useState(0);
   const [fitMode, setFitMode] = useState<'contain' | 'cover'>('contain');
-  const [bgColor, setBgColor] = useState<'#F7F8FA' | '#FFFFFF' | '#FFF7ED'>('#F7F8FA');
+  const [bgColor, setBgColor] = useState<'#F4F5FA' | '#FFFFFF' | '#EEEDFC'>('#F4F5FA');
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -53,7 +53,7 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
       opts.offsetY === 0 &&
       opts.rotation === 0 &&
       opts.fitMode === 'contain' &&
-      opts.bgColor === '#F7F8FA';
+      opts.bgColor === '#F4F5FA';
 
     if (isUnmodifiedPreset) {
       onChange(imgSrc);
@@ -126,25 +126,25 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
     setOffsetY(0);
     setRotation(0);
     setFitMode('contain');
-    setBgColor('#F7F8FA');
+    setBgColor('#F4F5FA');
     bakeAdjustedPhoto(sourceUrl, {
       zoom: 1,
       offsetX: 0,
       offsetY: 0,
       rotation: 0,
       fitMode: 'contain',
-      bgColor: '#F7F8FA',
+      bgColor: '#F4F5FA',
     });
   };
 
   return (
-    <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFC] p-4 space-y-4">
+    <div className="rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <ImagePlus className="h-4 w-4 text-[#C2410C]" />
+          <ImagePlus className="h-4 w-4 text-[#4B3ED4]" />
           <div>
-            <p className="font-extrabold text-[#111827] text-xs">Product Photo Upload &amp; Framing Adjuster</p>
-            <p className="text-[11px] text-[#6B7280]">Upload photo or URL, adjust zoom/position/rotation, then apply to card.</p>
+            <p className="font-extrabold text-[#141D38] text-xs">Product Photo Upload &amp; Framing Adjuster</p>
+            <p className="text-[11px] text-[#646E88]">Upload photo or URL, adjust zoom/position/rotation, then apply to card.</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -168,7 +168,7 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
         {/* Live 1:1 Store Card Preview */}
         <div className="md:col-span-4 space-y-2">
           <div
-            className="relative aspect-square w-full max-w-[210px] mx-auto overflow-hidden rounded-2xl border border-[#E5E7EB] flex items-center justify-center shadow-xs"
+            className="relative aspect-square w-full max-w-[210px] mx-auto overflow-hidden rounded-2xl border border-[#E2E5F0] flex items-center justify-center shadow-xs"
             style={{ backgroundColor: bgColor }}
           >
             <img
@@ -182,13 +182,13 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
               }}
             />
           </div>
-          <p className="text-center text-[10px] font-semibold text-[#6B7280]">Live Storefront Card Preview (1:1)</p>
+          <p className="text-center text-[10px] font-semibold text-[#646E88]">Live Storefront Card Preview (1:1)</p>
         </div>
 
         {/* Sliders & Presets */}
         <div className="md:col-span-8 space-y-3 text-xs">
           <div>
-            <label htmlFor="photo-url-input" className="block font-bold mb-1 text-[#111827]">
+            <label htmlFor="photo-url-input" className="block font-bold mb-1 text-[#141D38]">
               Photo URL or Data URI
             </label>
             <input
@@ -201,7 +201,7 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
                 onChange(v);
               }}
               placeholder="https://... or /images/products/chips.svg"
-              className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 font-mono text-[11px]"
+              className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2 font-mono text-[11px]"
             />
           </div>
 
@@ -221,8 +221,8 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
                 }}
                 className={`rounded-lg border px-2 py-1 text-[10px] font-bold cursor-pointer ${
                   sourceUrl === preset.url
-                    ? 'border-[#111827] bg-[#111827] text-white'
-                    : 'border-[#E5E7EB] bg-white text-[#4B5563] hover:border-[#111827]'
+                    ? 'border-[#141D38] bg-[#141D38] text-white'
+                    : 'border-[#E2E5F0] bg-white text-[#475069] hover:border-[#141D38]'
                 }`}
               >
                 {preset.label}
@@ -230,10 +230,10 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
             ))}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3 rounded-xl border border-[#E5E7EB] bg-white p-3">
+          <div className="grid gap-3 sm:grid-cols-3 rounded-xl border border-[#E2E5F0] bg-white p-3">
             <div>
               <div className="flex justify-between font-bold mb-1">
-                <span className="flex items-center gap-1"><Sliders className="h-3 w-3 text-[#C2410C]" /> Zoom</span>
+                <span className="flex items-center gap-1"><Sliders className="h-3 w-3 text-[#4B3ED4]" /> Zoom</span>
                 <span>{Math.round(zoom * 100)}%</span>
               </div>
               <input
@@ -282,25 +282,25 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
             <button
               type="button"
               onClick={() => setRotation((r) => (r + 90) % 360)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 font-bold cursor-pointer hover:bg-[#F7F8FA]"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E2E5F0] bg-white px-2.5 py-1.5 font-bold cursor-pointer hover:bg-[#F4F5FA]"
             >
               <RotateCw className="h-3.5 w-3.5" /> Rotate ({rotation}°)
             </button>
             <button
               type="button"
               onClick={() => setFitMode((m) => (m === 'contain' ? 'cover' : 'contain'))}
-              className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 font-bold cursor-pointer hover:bg-[#F7F8FA]"
+              className="rounded-lg border border-[#E2E5F0] bg-white px-2.5 py-1.5 font-bold cursor-pointer hover:bg-[#F4F5FA]"
             >
               Fit: {fitMode === 'contain' ? 'Whole Item' : 'Fill Frame'}
             </button>
-            {(['#F7F8FA', '#FFFFFF', '#FFF7ED'] as const).map((hex) => (
+            {(['#F4F5FA', '#FFFFFF', '#EEEDFC'] as const).map((hex) => (
               <button
                 key={hex}
                 type="button"
                 aria-label={`Background ${hex}`}
                 onClick={() => setBgColor(hex)}
                 className={`h-6 w-6 rounded-full border cursor-pointer ${
-                  bgColor === hex ? 'ring-2 ring-[#FF6B00] border-[#111827]' : 'border-[#D1D5DB]'
+                  bgColor === hex ? 'ring-2 ring-[#FF6B00] border-[#141D38]' : 'border-[#D1D5DB]'
                 }`}
                 style={{ backgroundColor: hex }}
               />
@@ -308,7 +308,7 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
             <button
               type="button"
               onClick={resetAdjustments}
-              className="ml-auto text-[11px] font-bold text-[#6B7280] hover:text-[#111827] underline cursor-pointer"
+              className="ml-auto text-[11px] font-bold text-[#646E88] hover:text-[#141D38] underline cursor-pointer"
             >
               Reset framing
             </button>

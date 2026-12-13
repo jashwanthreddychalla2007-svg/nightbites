@@ -1,11 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" fill="none" role="img" aria-label="Freshly Prepared Campus Canteen Meals Banner">
-  <rect width="1200" height="240" rx="24" fill="#FAFAFC"/>
-  <rect x="2" y="2" width="1196" height="236" rx="22" stroke="#E5E7EB" stroke-width="3"/>
-  <circle cx="1090" cy="120" r="120" fill="#ECFDF5"/>
-  <rect x="52" y="34" width="230" height="28" rx="14" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1.5"/>
-  <text x="167" y="53" text-anchor="middle" fill="#15803D" font-family="'Inter', system-ui, sans-serif" font-weight="800" font-size="11" letter-spacing="1.2">FRESH CANTEEN KITCHEN</text>
-  <text x="52" y="116" fill="#111827" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-weight="900" font-size="38">Hot Paneer Wraps &amp; Cheese Maggi</text>
-  <text x="52" y="152" fill="#4B5563" font-family="'Inter', system-ui, sans-serif" font-weight="600" font-size="17">Prepared fresh to order and consolidated with packaged snacks in one cart.</text>
-  <rect x="52" y="176" width="176" height="36" rx="10" fill="#15803D"/>
+  <rect width="1200" height="240" rx="24" fill="#F8F9FC"/>
+  <rect x="2" y="2" width="1196" height="236" rx="22" stroke="#E2E5F0" stroke-width="3"/>
+  <circle cx="1090" cy="120" r="120" fill="#EEEDFC"/>
+  <circle cx="1090" cy="120" r="68" fill="#4B3ED4" fill-opacity="0.14"/>
+  <rect x="52" y="34" width="236" height="28" rx="14" fill="#EEEDFC" stroke="#C7C3F6" stroke-width="1.5"/>
+  <text x="170" y="53" text-anchor="middle" fill="#4B3ED4" font-family="'Inter', system-ui, sans-serif" font-weight="800" font-size="11" letter-spacing="1.2">FRESH CANTEEN KITCHEN</text>
+  <text x="52" y="116" fill="#141D38" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-weight="900" font-size="38">Hot Paneer Wraps &amp; Cheese Maggi</text>
+  <text x="52" y="152" fill="#475069" font-family="'Inter', system-ui, sans-serif" font-weight="600" font-size="17">Prepared fresh to order and consolidated with packaged snacks in one cart.</text>
+  <rect x="52" y="176" width="176" height="36" rx="10" fill="#4B3ED4"/>
   <text x="140" y="199" text-anchor="middle" fill="#FFFFFF" font-family="'Inter', system-ui, sans-serif" font-weight="800" font-size="13">ORDER FRESH MEALS</text>
 </svg>

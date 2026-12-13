@@ -1,11 +1,11 @@
 {
-  "name": "NIGHTBITE — Every Craving. One Place.",
-  "short_name": "NIGHTBITE",
-  "description": "NIGHTBITE Campus Cravings & Snacks Marketplace — Proposed Pilot at LPU Hostel BH13.",
+  "name": "Nightbite — Every Craving. One Place.",
+  "short_name": "Nightbite",
+  "description": "Nightbite Campus Cravings & Snacks Marketplace — Hostel Delivery at LPU.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FFFFFF",
-  "theme_color": "#FFFFFF",
+  "theme_color": "#141D38",
   "orientation": "portrait-primary",
   "icons": [
     {

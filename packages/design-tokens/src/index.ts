@@ -23,25 +23,26 @@ export interface NightbiteThemePalette {
 }
 
 /**
- * NIGHTBITE Signature Daylight White Design System
- * Clean #FFFFFF canvas, #F7F8FA gallery trays, #111827 obsidian primary ink, #C2410C warm ember accent.
+ * Nightbite Signature Daylight White & Indigo-Navy Design System
+ * Clean #FFFFFF canvas, #F6F7FB cool surfaces, #141D38 Midnight Navy primary ink,
+ * #4B3ED4 Electric Indigo brand accent, and #F9BA3E Moon Gold highlight.
  */
 export const QUICK_COMMERCE_THEME: NightbiteThemePalette = {
   mode: 'modern',
   bg: '#FFFFFF',
-  bgElevated: '#FAFAFC',
-  surface: '#F7F8FA',
-  surfaceHover: '#EFF1F5',
-  border: '#E5E7EB',
-  primary: '#111827', // 17.4:1 contrast with #FFFFFF (WCAG AAA)
+  bgElevated: '#F8F9FC',
+  surface: '#F4F5FA',
+  surfaceHover: '#EAEBF5',
+  border: '#E2E5F0',
+  primary: '#141D38', // Midnight Navy (16.2:1 contrast with #FFFFFF)
   onPrimary: '#FFFFFF',
-  primaryLink: '#C2410C', // 5.81:1 contrast with #FFFFFF (WCAG AA)
-  brandEmber: '#C2410C',
+  primaryLink: '#4B3ED4', // Electric Indigo (7.14:1 contrast with #FFFFFF, WCAG AAA)
+  brandEmber: '#4B3ED4',
   onBrandEmber: '#FFFFFF',
-  accentTint: '#FFF7ED',
-  textPrimary: '#111827',
-  textSecondary: '#4B5563',
-  textMuted: '#6B7280',
+  accentTint: '#EEEDFC',
+  textPrimary: '#141D38',
+  textSecondary: '#475069',
+  textMuted: '#646E88',
   success: '#15803D',
   warning: '#B45309',
   danger: '#DC2626',

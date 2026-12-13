@@ -114,7 +114,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-[#111827]">
+    <div className="min-h-screen flex flex-col bg-white text-[#141D38]">
       {(storeConfig.maintenanceMode || storeConfig.campusSuspended || !storeConfig.isOpenNow) && (
         <div role="alert" className="bg-[#DC2626] px-4 py-2 text-center text-xs font-extrabold text-white">
           {storeConfig.maintenanceMode
@@ -126,38 +126,38 @@ export function Shell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Clean White Sticky Header */}
-      <header className="sticky top-0 z-40 border-b border-[#E5E7EB] bg-white/95 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-[#E2E5F0] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           {/* Brand + Interactive Hostel/Block/Room Selector */}
           <div className="flex items-center gap-3.5">
             <Link
               href="/"
-              className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-[#C2410C]"
+              className="flex items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-[#4B3ED4]"
             >
-              <img src="/images/brand/nightbite-logo-compact.svg" alt="NIGHTBITE" className="h-9 w-9 rounded-xl shadow-xs" />
+              <img src="/images/brand/nightbite-logo-compact.svg" alt="Nightbite" className="h-10 w-10 object-contain shrink-0" />
               <div className="leading-none">
-                <span className="font-display text-lg font-black tracking-tight text-[#111827]">
-                  NIGHT<span className="text-[#C2410C]">BITE</span>
+                <span className="font-display text-[22px] italic font-black tracking-tight text-[#141D38]">
+                  Night<span className="text-[#4B3ED4]">bite</span>
                 </span>
-                <span className="block text-[9px] font-extrabold uppercase tracking-widest text-[#6B7280]">
+                <span className="block text-[9px] font-extrabold uppercase tracking-widest text-[#646E88] mt-0.5">
                   Hostel Room Delivery
                 </span>
               </div>
             </Link>
 
-            <span className="hidden md:inline-block h-7 w-px bg-[#E5E7EB]" aria-hidden="true" />
+            <span className="hidden md:inline-block h-7 w-px bg-[#E2E5F0]" aria-hidden="true" />
 
             <button
               type="button"
               onClick={openLocationModal}
-              className="hidden md:flex flex-col text-left leading-tight rounded-xl px-2.5 py-1 hover:bg-[#F7F8FA] cursor-pointer"
+              className="hidden md:flex flex-col text-left leading-tight rounded-xl px-2.5 py-1 hover:bg-[#F4F5FA] cursor-pointer"
             >
-              <span className="text-[11px] font-extrabold text-[#111827] flex items-center gap-1">
-                <Clock className="h-3 w-3 text-[#C2410C]" />
+              <span className="text-[11px] font-extrabold text-[#141D38] flex items-center gap-1">
+                <Clock className="h-3 w-3 text-[#4B3ED4]" />
                 {selectedHostel.estimatedMinutesMin}–{selectedHostel.estimatedMinutesMax} mins to Room
               </span>
-              <span className="flex items-center gap-1 text-[11px] font-bold text-[#4B5563]">
-                <MapPin className="h-3 w-3 text-[#C2410C] shrink-0" aria-hidden="true" />
+              <span className="flex items-center gap-1 text-[11px] font-bold text-[#475069]">
+                <MapPin className="h-3 w-3 text-[#4B3ED4] shrink-0" aria-hidden="true" />
                 {roomAddress.hostelCode} · Blk {roomAddress.blockCode}
                 {roomAddress.roomNumber ? ` · Rm ${roomAddress.roomNumber}` : ' · Add Room'}
                 <ChevronDown className="h-3 w-3" />
@@ -167,8 +167,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
           {/* Search Input */}
           <form onSubmit={handleSearchSubmit} className="relative order-last w-full min-w-0 lg:order-none lg:max-w-[440px] lg:flex-1">
-            <div className="flex h-[42px] items-center rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] focus-within:border-[#111827] focus-within:bg-white transition-colors">
-              <Search className="ml-3.5 h-4 w-4 text-[#6B7280] shrink-0" aria-hidden="true" />
+            <div className="flex h-[42px] items-center rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] focus-within:border-[#4B3ED4] focus-within:bg-white transition-colors">
+              <Search className="ml-3.5 h-4 w-4 text-[#646E88] shrink-0" aria-hidden="true" />
               <input
                 type="search"
                 value={query}
@@ -177,25 +177,25 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t(locale, 'searchPlaceholder')}
                 aria-label="Search chips, cold brew, Maggi, wraps"
-                className="w-full bg-transparent px-3 text-sm text-[#111827] placeholder:text-[#6B7280] focus:outline-none"
+                className="w-full bg-transparent px-3 text-sm text-[#141D38] placeholder:text-[#646E88] focus:outline-none"
               />
               <button
                 type="submit"
-                className="mr-1.5 min-h-[30px] rounded-lg bg-[#111827] px-3 text-xs font-bold text-white hover:bg-[#1F2937] cursor-pointer"
+                className="mr-1.5 min-h-[30px] rounded-lg bg-[#141D38] px-3 text-xs font-bold text-white hover:bg-[#4B3ED4] transition-colors cursor-pointer"
               >
                 {t(locale, 'searchSubmit')}
               </button>
             </div>
             {showSuggestions && suggestions.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl border border-[#E5E7EB] bg-white p-2 shadow-xl z-50">
+              <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl border border-[#E2E5F0] bg-white p-2 shadow-xl z-50">
                 {suggestions.map((s) => (
                   <Link
                     key={s.id}
                     href={`/products/${s.slug}`}
-                    className="flex items-center justify-between rounded-lg px-3 py-2 text-sm hover:bg-[#F7F8FA]"
+                    className="flex items-center justify-between rounded-lg px-3 py-2 text-sm hover:bg-[#F4F5FA]"
                   >
-                    <span className="truncate font-medium text-[#111827]">{s.name}</span>
-                    <span className="text-xs font-extrabold text-[#C2410C] shrink-0 ml-2">
+                    <span className="truncate font-medium text-[#141D38]">{s.name}</span>
+                    <span className="text-xs font-extrabold text-[#4B3ED4] shrink-0 ml-2">
                       {formatInrPaise(s.disclosure.sellingPricePaise)}
                     </span>
                   </Link>
@@ -204,32 +204,32 @@ export function Shell({ children }: { children: React.ReactNode }) {
             )}
           </form>
 
-          {/* Actions: Snacks, Canteen, Dashboard, Admin, Login/Account, Cart */}
+          {/* Actions */}
           <div className="flex items-center gap-1.5">
             <Link
               href="/snacks"
-              className="hidden xl:inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-bold text-[#111827] hover:bg-[#F7F8FA]"
+              className="hidden xl:inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#E2E5F0] bg-white px-3 text-xs font-bold text-[#141D38] hover:bg-[#F4F5FA]"
             >
               Snacks
             </Link>
             <Link
               href="/fresh-meals"
-              className="hidden xl:inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-bold text-[#C2410C] hover:bg-[#FFF7ED]"
+              className="hidden xl:inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#C7C3F6] bg-[#EEEDFC] px-3 text-xs font-bold text-[#4B3ED4] hover:bg-[#4B3ED4] hover:text-white transition-colors"
             >
               Canteen
             </Link>
             <Link
               href="/dashboard"
-              className="hidden lg:inline-flex h-[38px] items-center rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-bold text-[#111827] hover:bg-[#F7F8FA]"
+              className="hidden lg:inline-flex h-[38px] items-center rounded-xl border border-[#E2E5F0] bg-white px-3 text-xs font-bold text-[#141D38] hover:bg-[#F4F5FA]"
             >
               Dashboard
             </Link>
 
             <Link
               href={customerSession.isSignedIn ? '/dashboard' : '/login'}
-              className="inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-bold text-[#111827] hover:bg-[#F7F8FA]"
+              className="inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#E2E5F0] bg-white px-3 text-xs font-bold text-[#141D38] hover:bg-[#F4F5FA]"
             >
-              <User className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
+              <User className="h-3.5 w-3.5 text-[#475069]" aria-hidden="true" />
               <span className="max-w-[80px] truncate">
                 {customerSession.isSignedIn ? customerSession.fullName.split(' ')[0] || 'Account' : 'Login'}
               </span>
@@ -239,9 +239,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => setCartOpen(true)}
               aria-label={`Open cart with ${totalQty} items`}
-              className="inline-flex h-[40px] items-center gap-2 rounded-xl bg-[#111827] px-3.5 text-xs font-extrabold text-white shadow-xs hover:bg-[#1F2937] cursor-pointer"
+              className="inline-flex h-[40px] items-center gap-2 rounded-xl bg-[#141D38] px-3.5 text-xs font-extrabold text-white shadow-xs hover:bg-[#4B3ED4] transition-colors cursor-pointer"
             >
-              <ShoppingBag className="h-4 w-4 text-[#FB923C]" aria-hidden="true" />
+              <ShoppingBag className="h-4 w-4 text-[#F9BA3E]" aria-hidden="true" />
               {totalQty === 0 ? (
                 <span>Cart (0)</span>
               ) : (
@@ -257,51 +257,51 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <button
           type="button"
           onClick={openLocationModal}
-          className="flex w-full md:hidden items-center justify-between border-t border-[#E5E7EB] bg-[#FAFAFC] px-4 py-1.5 text-[11px] cursor-pointer"
+          className="flex w-full md:hidden items-center justify-between border-t border-[#E2E5F0] bg-[#F8F9FC] px-4 py-1.5 text-[11px] cursor-pointer"
         >
-          <span className="flex items-center gap-1 font-semibold truncate text-[#111827]">
-            <MapPin className="h-3.5 w-3.5 text-[#C2410C] shrink-0" />
+          <span className="flex items-center gap-1 font-semibold truncate text-[#141D38]">
+            <MapPin className="h-3.5 w-3.5 text-[#4B3ED4] shrink-0" />
             {roomAddress.hostelCode} · Blk {roomAddress.blockCode} {roomAddress.roomNumber ? `· Room ${roomAddress.roomNumber}` : '· Tap to set Room'}
           </span>
-          <span className="font-bold text-[#C2410C]">Change</span>
+          <span className="font-bold text-[#4B3ED4]">Change</span>
         </button>
       </header>
 
       <main className="flex-1 pb-24 md:pb-8 bg-white">{children}</main>
 
       {/* Mobile Sticky Bottom Bar + Navigation */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 md:hidden border-t border-[#E5E7EB] bg-white">
+      <div className="fixed bottom-0 left-0 right-0 z-40 md:hidden border-t border-[#E2E5F0] bg-white">
         {totalQty > 0 && pricing && (
-          <div className="flex items-center justify-between bg-[#111827] px-4 py-2.5 text-xs font-extrabold text-white">
+          <div className="flex items-center justify-between bg-[#141D38] px-4 py-2.5 text-xs font-extrabold text-white">
             <span>{totalQty} items · {formatInrPaise(pricing.totalPayablePaise)}</span>
-            <Link href="/checkout" className="text-[#FB923C] underline">View Cart &amp; Pay →</Link>
+            <Link href="/checkout" className="text-[#F9BA3E] underline">View Cart &amp; Pay →</Link>
           </div>
         )}
         <nav aria-label="Mobile bottom navigation" className="grid grid-cols-5 text-[11px] font-semibold">
-          <Link href="/" className="flex flex-col items-center py-2 text-[#4B5563]"><Home className="h-4 w-4 mb-0.5" />Home</Link>
-          <Link href="/snacks" className="flex flex-col items-center py-2 text-[#4B5563]"><Package className="h-4 w-4 mb-0.5" />Snacks</Link>
-          <Link href="/fresh-meals" className="flex flex-col items-center py-2 text-[#C2410C]"><Utensils className="h-4 w-4 mb-0.5" />Canteen</Link>
-          <Link href="/orders" className="flex flex-col items-center py-2 text-[#4B5563]"><Clock className="h-4 w-4 mb-0.5" />Orders</Link>
-          <Link href="/dashboard" className="flex flex-col items-center py-2 text-[#4B5563]"><User className="h-4 w-4 mb-0.5" />Account</Link>
+          <Link href="/" className="flex flex-col items-center py-2 text-[#475069]"><Home className="h-4 w-4 mb-0.5" />Home</Link>
+          <Link href="/snacks" className="flex flex-col items-center py-2 text-[#475069]"><Package className="h-4 w-4 mb-0.5" />Snacks</Link>
+          <Link href="/fresh-meals" className="flex flex-col items-center py-2 text-[#4B3ED4] font-bold"><Utensils className="h-4 w-4 mb-0.5" />Canteen</Link>
+          <Link href="/orders" className="flex flex-col items-center py-2 text-[#475069]"><Clock className="h-4 w-4 mb-0.5" />Orders</Link>
+          <Link href="/dashboard" className="flex flex-col items-center py-2 text-[#475069]"><User className="h-4 w-4 mb-0.5" />Account</Link>
         </nav>
       </div>
 
       {/* Hostel + Block + Room Number Modal */}
       {locationModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Select Hostel Room">
-          <form onSubmit={saveLocationModal} className="w-full max-w-md rounded-3xl border border-[#E5E7EB] bg-white p-6 space-y-4 shadow-xl text-sm">
+          <form onSubmit={saveLocationModal} className="w-full max-w-md rounded-3xl border border-[#E2E5F0] bg-white p-6 space-y-4 shadow-xl text-sm">
             <div className="flex items-center justify-between border-b border-[#F3F4F6] pb-3">
               <div>
-                <h2 className="font-display text-lg font-black text-[#111827]">Select Delivery Hostel &amp; Room</h2>
-                <p className="text-xs text-[#6B7280]">Hostels and blocks are managed live by NIGHTBITE Admin.</p>
+                <h2 className="font-display text-lg font-black text-[#141D38]">Select Delivery Hostel &amp; Room</h2>
+                <p className="text-xs text-[#646E88]">Hostels and blocks are managed live by NIGHTBITE Admin.</p>
               </div>
-              <button type="button" onClick={() => setLocationModalOpen(false)} aria-label="Close modal" className="p-1.5 rounded-lg hover:bg-[#F7F8FA] cursor-pointer">
+              <button type="button" onClick={() => setLocationModalOpen(false)} aria-label="Close modal" className="p-1.5 rounded-lg hover:bg-[#F4F5FA] cursor-pointer">
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div>
-              <label htmlFor="hdr-hostel" className="block text-xs font-bold text-[#111827] mb-1">Hostel</label>
+              <label htmlFor="hdr-hostel" className="block text-xs font-bold text-[#141D38] mb-1">Hostel</label>
               <select
                 id="hdr-hostel"
                 value={draftHostelId}
@@ -312,7 +312,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   const firstBlk = found?.blocks?.find((b) => b.isActive)?.code ?? 'A';
                   setDraftBlockCode(firstBlk);
                 }}
-                className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 font-semibold"
+                className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2.5 font-semibold"
               >
                 {activeHostels.map((h) => (
                   <option key={h.hostelId} value={h.hostelId}>
@@ -324,12 +324,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="hdr-block" className="block text-xs font-bold text-[#111827] mb-1">Block</label>
+                <label htmlFor="hdr-block" className="block text-xs font-bold text-[#141D38] mb-1">Block</label>
                 <select
                   id="hdr-block"
                   value={draftBlockCode}
                   onChange={(e) => setDraftBlockCode(e.target.value)}
-                  className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 font-semibold"
+                  className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2.5 font-semibold"
                 >
                   {draftBlocks.map((b) => (
                     <option key={b.code} value={b.code}>
@@ -339,7 +339,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 </select>
               </div>
               <div>
-                <label htmlFor="hdr-room" className="block text-xs font-bold text-[#111827] mb-1">Room Number *</label>
+                <label htmlFor="hdr-room" className="block text-xs font-bold text-[#141D38] mb-1">Room Number *</label>
                 <input
                   id="hdr-room"
                   required
@@ -347,18 +347,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   value={draftRoomNo}
                   onChange={(e) => setDraftRoomNo(e.target.value)}
                   placeholder="e.g. 408"
-                  className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 font-semibold"
+                  className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2.5 font-semibold"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="hdr-pref" className="block text-xs font-bold text-[#111827] mb-1">Delivery Drop Preference</label>
+              <label htmlFor="hdr-pref" className="block text-xs font-bold text-[#141D38] mb-1">Delivery Drop Preference</label>
               <select
                 id="hdr-pref"
                 value={draftPref}
                 onChange={(e) => setDraftPref(e.target.value as typeof draftPref)}
-                className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 text-xs font-semibold"
+                className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2.5 text-xs font-semibold"
               >
                 <option value="ROOM_DOOR">Deliver to Hostel Room Door (with OTP)</option>
                 <option value="CALL_ON_ARRIVAL">Call on Arrival outside Room / Wing</option>
@@ -373,54 +373,54 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
       {/* Slide-Over Unified Cart Drawer */}
       {cartOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/45" role="dialog" aria-modal="true" aria-label="My Cart">
-          <div className="flex h-full w-full max-w-md flex-col bg-[#F7F8FA] border-l border-[#E5E7EB]">
-            <div className="flex items-center justify-between bg-white border-b border-[#E5E7EB] px-5 py-4">
+        <div className="fixed inset-0 z-50 flex justify-end bg-[#141D38]/45" role="dialog" aria-modal="true" aria-label="My Cart">
+          <div className="flex h-full w-full max-w-md flex-col bg-[#F4F5FA] border-l border-[#E2E5F0]">
+            <div className="flex items-center justify-between bg-white border-b border-[#E2E5F0] px-5 py-4">
               <div>
-                <h2 className="font-display text-base font-black text-[#111827]">Your Bag</h2>
-                <p className="text-[11px] text-[#C2410C] font-bold">
+                <h2 className="font-display text-base font-black text-[#141D38]">Your Bag</h2>
+                <p className="text-[11px] text-[#4B3ED4] font-bold">
                   {roomAddress.hostelCode} · Block {roomAddress.blockCode} {roomAddress.roomNumber ? `· Room ${roomAddress.roomNumber}` : ''}
                 </p>
               </div>
-              <button type="button" onClick={() => setCartOpen(false)} aria-label="Close cart" className="p-2 rounded-lg hover:bg-[#F7F8FA] cursor-pointer">
+              <button type="button" onClick={() => setCartOpen(false)} aria-label="Close cart" className="p-2 rounded-lg hover:bg-[#F4F5FA] cursor-pointer">
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="bg-white border-b border-[#E5E7EB] px-5 py-2.5 text-xs space-y-1.5">
-              <div className="flex justify-between font-semibold text-[#111827]">
+            <div className="bg-white border-b border-[#E2E5F0] px-5 py-2.5 text-xs space-y-1.5">
+              <div className="flex justify-between font-semibold text-[#141D38]">
                 <span>
                   {minOrderGap > 0
                     ? `Add ${formatInrPaise(minOrderGap)} more to meet ${formatInrPaise(selectedHostel.minOrderPaise)} min order`
                     : 'Minimum order met! Ready for hostel room dispatch.'}
                 </span>
-                <span className="text-[#C2410C] font-extrabold">{minOrderProgress}%</span>
+                <span className="text-[#4B3ED4] font-extrabold">{minOrderProgress}%</span>
               </div>
-              <div className="h-1.5 w-full rounded-full bg-[#E5E7EB] overflow-hidden">
-                <div className="h-full bg-[#C2410C] transition-all" style={{ width: `${minOrderProgress}%` }} />
+              <div className="h-1.5 w-full rounded-full bg-[#E2E5F0] overflow-hidden">
+                <div className="h-full bg-[#4B3ED4] transition-all" style={{ width: `${minOrderProgress}%` }} />
               </div>
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {cartItems.length === 0 ? (
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6 text-center space-y-3">
-                  <p className="font-bold text-sm text-[#111827]">Your cart is empty</p>
+                <div className="rounded-2xl border border-[#E2E5F0] bg-white p-6 text-center space-y-3">
+                  <p className="font-bold text-sm text-[#141D38]">Your cart is empty</p>
                   <div className="flex justify-center gap-2">
                     <Link href="/snacks" onClick={() => setCartOpen(false)}><NbButton size="sm">Browse Snacks</NbButton></Link>
                     <Link href="/fresh-meals" onClick={() => setCartOpen(false)}><NbButton size="sm" variant="accent">Canteen Menu</NbButton></Link>
                   </div>
                 </div>
               ) : (
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white divide-y divide-[#F3F4F6]">
+                <div className="rounded-2xl border border-[#E2E5F0] bg-white divide-y divide-[#ECEEF6]">
                   {cartItems.map((item) => (
                     <div key={item.variantId} className="flex items-center justify-between p-3.5">
                       <div className="pr-3">
-                        <p className="text-xs font-bold text-[#111827]">{item.title}</p>
-                        <p className="text-[11px] text-[#6B7280]">
-                          {item.fulfillmentSource === 'CANTEEN_FRESH' ? 'Campus Canteen' : 'NIGHTBITE Snacks'} · {formatInrPaise(item.unitPricePaise)}
+                        <p className="text-xs font-bold text-[#141D38]">{item.title}</p>
+                        <p className="text-[11px] text-[#646E88]">
+                          {item.fulfillmentSource === 'CANTEEN_FRESH' ? 'Campus Canteen' : 'Nightbite Snacks'} · {formatInrPaise(item.unitPricePaise)}
                         </p>
                       </div>
-                      <div className="inline-flex items-center rounded-lg bg-[#111827] text-white">
+                      <div className="inline-flex items-center rounded-lg bg-[#141D38] text-white">
                         <button
                           type="button"
                           onClick={() => decrementFromCart(item.variantId)}
@@ -448,17 +448,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
               )}
 
               {impulseItems.length > 0 && (
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 space-y-2.5">
-                  <p className="text-xs font-extrabold text-[#111827]">Pair With Quick Snacks</p>
+                <div className="rounded-2xl border border-[#E2E5F0] bg-white p-3.5 space-y-2.5">
+                  <p className="text-xs font-extrabold text-[#141D38]">Pair With Quick Snacks</p>
                   <div className="grid grid-cols-3 gap-2">
                     {impulseItems.map((p) => (
-                      <div key={p.id} className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-2 text-center space-y-1">
+                      <div key={p.id} className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-2 text-center space-y-1">
                         <img src={p.imageUrl} alt={p.name} className="mx-auto h-10 w-10 object-contain" />
-                        <p className="line-clamp-1 text-[10px] font-bold text-[#111827]">{p.name}</p>
+                        <p className="line-clamp-1 text-[10px] font-bold text-[#141D38]">{p.name}</p>
                         <button
                           type="button"
                           onClick={() => addToCart(p)}
-                          className="w-full rounded-md border border-[#C2410C]/40 bg-[#FFF7ED] py-1 text-[10px] font-extrabold text-[#C2410C] hover:bg-[#C2410C] hover:text-white cursor-pointer"
+                          className="w-full rounded-md border border-[#4B3ED4]/35 bg-[#EEEDFC] py-1 text-[10px] font-extrabold text-[#4B3ED4] hover:bg-[#4B3ED4] hover:text-white cursor-pointer"
                         >
                           + {formatInrPaise(p.disclosure.sellingPricePaise)}
                         </button>
@@ -470,17 +470,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </div>
 
             {pricing && (
-              <div className="bg-white border-t border-[#E5E7EB] p-4 space-y-2 text-xs">
-                <div className="flex justify-between text-[#4B5563]"><span>Items Total</span><span>{formatInrPaise(pricing.subtotalPaise)}</span></div>
-                <div className="flex justify-between text-[#4B5563]"><span>Delivery Charges ({selectedHostel.hostelCode})</span><span>{formatInrPaise(pricing.deliveryFeePaise)}</span></div>
-                <div className="flex justify-between text-[#4B5563]"><span>Processing Fee</span><span>{formatInrPaise(pricing.processingFeePaise ?? 0)}</span></div>
-                <div className="flex justify-between font-black text-sm pt-2 border-t border-[#E5E7EB] text-[#111827]"><span>To Pay</span><span>{formatInrPaise(pricing.totalPayablePaise)}</span></div>
+              <div className="bg-white border-t border-[#E2E5F0] p-4 space-y-2 text-xs">
+                <div className="flex justify-between text-[#475069]"><span>Items Total</span><span>{formatInrPaise(pricing.subtotalPaise)}</span></div>
+                <div className="flex justify-between text-[#475069]"><span>Delivery Charges ({selectedHostel.hostelCode})</span><span>{formatInrPaise(pricing.deliveryFeePaise)}</span></div>
+                <div className="flex justify-between text-[#475069]"><span>Processing Fee</span><span>{formatInrPaise(pricing.processingFeePaise ?? 0)}</span></div>
+                <div className="flex justify-between font-black text-sm pt-2 border-t border-[#E2E5F0] text-[#141D38]"><span>To Pay</span><span>{formatInrPaise(pricing.totalPayablePaise)}</span></div>
                 <Link
                   href={customerSession.isSignedIn ? '/checkout' : '/login?next=/checkout'}
                   onClick={() => setCartOpen(false)}
                   className="block pt-1"
                 >
-                  <NbButton className="w-full" size="lg">
+                  <NbButton variant="accent" className="w-full" size="lg">
                     {customerSession.isSignedIn
                       ? `Proceed to Checkout · ${formatInrPaise(pricing.totalPayablePaise)}`
                       : 'Sign in with Google to Order →'}
@@ -493,33 +493,34 @@ export function Shell({ children }: { children: React.ReactNode }) {
       )}
 
       {toast && (
-        <div role="status" className="fixed bottom-20 right-4 z-50 flex items-center gap-3 rounded-xl bg-[#111827] text-white px-4 py-2.5 text-xs font-bold shadow-lg">
+        <div role="status" className="fixed bottom-20 right-4 z-50 flex items-center gap-3 rounded-xl bg-[#141D38] text-white px-4 py-2.5 text-xs font-bold shadow-lg border border-[#4B3ED4]/40">
+          <span className="h-2 w-2 rounded-full bg-[#F9BA3E]" aria-hidden="true" />
           <span>{toast}</span>
           <button type="button" onClick={dismissToast} aria-label="Dismiss notice" className="text-[#9CA3AF] cursor-pointer">✕</button>
         </div>
       )}
 
-      <footer className="mt-12 border-t border-[#E5E7EB] bg-[#FAFAFC]">
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-xs text-[#4B5563] md:grid-cols-12">
+      <footer className="mt-12 border-t border-[#E2E5F0] bg-[#F8F9FC]">
+        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-xs text-[#475069] md:grid-cols-12">
           <div className="md:col-span-4 space-y-2">
             <div className="flex items-center gap-2">
-              <img src="/images/brand/nightbite-logo-compact.svg" alt="NIGHTBITE" className="h-7 w-7 rounded-lg" />
-              <span className="font-display text-base font-black text-[#111827]">NIGHT<span className="text-[#C2410C]">BITE</span></span>
+              <img src="/images/brand/nightbite-logo-compact.svg" alt="Nightbite" className="h-8 w-8 object-contain" />
+              <span className="font-display text-lg italic font-black text-[#141D38]">Night<span className="text-[#4B3ED4]">bite</span></span>
             </div>
-            <p className="font-bold text-[#C2410C]">EVERY CRAVING. ONE PLACE.</p>
+            <p className="font-extrabold text-[#4B3ED4]">EVERY CRAVING. ONE PLACE.</p>
             <p>Serving approved Lovely Professional University campus hostels &amp; blocks with direct room delivery.</p>
           </div>
           <div className="md:col-span-3 space-y-1.5">
-            <p className="font-bold text-[#111827]">Store &amp; Account</p>
-            <Link href="/snacks" className="block font-semibold text-[#111827] hover:underline">Our Snacks &amp; Pantry</Link>
-            <Link href="/fresh-meals" className="block font-semibold text-[#C2410C] hover:underline">Order from Canteen</Link>
+            <p className="font-bold text-[#141D38]">Store &amp; Account</p>
+            <Link href="/snacks" className="block font-semibold text-[#141D38] hover:text-[#4B3ED4] hover:underline">Our Snacks &amp; Pantry</Link>
+            <Link href="/fresh-meals" className="block font-semibold text-[#4B3ED4] hover:underline">Order from Canteen</Link>
             <Link href="/dashboard" className="block hover:underline">Customer Dashboard</Link>
             <Link href="/orders" className="block hover:underline">Track Orders</Link>
             <Link href="/account" className="block hover:underline">Account &amp; Privacy</Link>
             <Link href="/support" className="block hover:underline">Support &amp; Grievances</Link>
           </div>
           <div className="md:col-span-5 space-y-2">
-            <p className="font-bold text-[#111827]">Categories &amp; Policies</p>
+            <p className="font-bold text-[#141D38]">Categories &amp; Policies</p>
             <div className="grid grid-cols-2 gap-1.5">
               {CATEGORIES.map((c) => (
                 <Link key={c.slug} href={`/categories/${c.slug}`} className="hover:underline">

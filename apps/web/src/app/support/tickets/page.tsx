@@ -42,51 +42,51 @@ function SupportTicketsContent() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 space-y-6">
-      <div className="border-b border-[#E5E7EB] pb-4">
-        <h1 className="font-display text-2xl font-black text-[#111827]">Support Tickets &amp; Grievances</h1>
-        <p className="text-xs text-[#6B7280] mt-1">
+      <div className="border-b border-[#E2E5F0] pb-4">
+        <h1 className="font-display text-2xl font-black text-[#141D38]">Support Tickets &amp; Grievances</h1>
+        <p className="text-xs text-[#646E88] mt-1">
           Direct visibility to Operations &amp; Grievance Desk · Acknowledgement SLA: within 48 hours.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-6 text-sm shadow-xs">
+      <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-[#E2E5F0] bg-white p-6 text-sm shadow-xs">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="tkt-cat" className="block text-xs font-bold mb-1">Issue Category</label>
-            <select id="tkt-cat" value={category} onChange={(e) => setCategory(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
+            <select id="tkt-cat" value={category} onChange={(e) => setCategory(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2">
               {CATEGORIES.map((c) => <option key={c} value={c}>{c.replaceAll('_', ' ')}</option>)}
             </select>
           </div>
           <div>
             <label htmlFor="tkt-ord" className="block text-xs font-bold mb-1">Order Number (optional)</label>
-            <input id="tkt-ord" value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} placeholder="e.g. NB-123456" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+            <input id="tkt-ord" value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} placeholder="e.g. NB-123456" className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
           </div>
         </div>
         <div>
           <label htmlFor="tkt-subj" className="block text-xs font-bold mb-1">Subject *</label>
-          <input id="tkt-subj" required minLength={5} value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+          <input id="tkt-subj" required minLength={5} value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
         </div>
         <div>
           <label htmlFor="tkt-msg" className="block text-xs font-bold mb-1">Description *</label>
-          <textarea id="tkt-msg" required minLength={10} rows={4} value={message} onChange={(e) => setMessage(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+          <textarea id="tkt-msg" required minLength={10} rows={4} value={message} onChange={(e) => setMessage(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
         </div>
         <NbButton type="submit">Submit Support Ticket</NbButton>
       </form>
 
       {supportTickets.length > 0 && (
         <div className="space-y-3">
-          <h2 className="font-display text-lg font-extrabold text-[#111827]">Your Recorded Tickets</h2>
+          <h2 className="font-display text-lg font-extrabold text-[#141D38]">Your Recorded Tickets</h2>
           {supportTickets.map((t) => (
-            <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 text-sm shadow-xs">
+            <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-white p-4 text-sm shadow-xs">
               <div>
-                <p className="font-bold text-[#111827]">
+                <p className="font-bold text-[#141D38]">
                   {t.ticketNumber} · {t.subject}
                 </p>
-                <p className="text-xs text-[#6B7280]">
+                <p className="text-xs text-[#646E88]">
                   {t.category} {t.orderNumber ? `· Order ${t.orderNumber}` : ''} · {t.hostelLabel}
                 </p>
               </div>
-              <span className="rounded-lg bg-[#FFF7ED] border border-[#FDBA74] px-2.5 py-1 text-xs font-extrabold text-[#C2410C]">
+              <span className="rounded-lg bg-[#EEEDFC] border border-[#C7C3F6] px-2.5 py-1 text-xs font-extrabold text-[#4B3ED4]">
                 {t.status}
               </span>
             </div>

@@ -46,8 +46,8 @@ export default function CheckoutPage() {
   if (cartItems.length === 0 || !pricing) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-14 text-center space-y-4">
-        <h1 className="font-display text-2xl font-black text-[#111827]">Your Bag is Empty</h1>
-        <p className="text-sm text-[#4B5563]">Pick items from Our Snacks or Order from Canteen before checking out.</p>
+        <h1 className="font-display text-2xl font-black text-[#141D38]">Your Bag is Empty</h1>
+        <p className="text-sm text-[#475069]">Pick items from Our Snacks or Order from Canteen before checking out.</p>
         <div className="flex justify-center gap-3">
           <Link href="/snacks"><NbButton>Explore Snacks</NbButton></Link>
           <Link href="/fresh-meals"><NbButton variant="accent">Order from Canteen</NbButton></Link>
@@ -59,13 +59,13 @@ export default function CheckoutPage() {
   if (!customerSession.isSignedIn) {
     return (
       <div className="mx-auto max-w-lg px-4 py-14">
-        <div className="rounded-3xl border border-[#E5E7EB] bg-white p-7 text-center space-y-5 shadow-sm">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111827]">
-            <Lock className="h-6 w-6 text-[#FB923C]" />
+        <div className="rounded-3xl border border-[#E2E5F0] bg-white p-7 text-center space-y-5 shadow-sm">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#141D38]">
+            <Lock className="h-6 w-6 text-[#F9BA3E]" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="font-display text-2xl font-black text-[#111827]">Google Sign-In Required to Order</h1>
-            <p className="text-xs text-[#4B5563]">
+            <h1 className="font-display text-2xl font-black text-[#141D38]">Google Sign-In Required to Order</h1>
+            <p className="text-xs text-[#475069]">
               Your {cartItems.reduce((s, i) => s + i.quantity, 0)} cart item(s) ({formatInrPaise(pricing.totalPayablePaise)}) are saved safely. Sign in with Google and confirm your Hostel, Block &amp; Room Number to place your order.
             </p>
           </div>
@@ -105,10 +105,10 @@ export default function CheckoutPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E5F0] pb-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-black text-[#111827]">Room Delivery Checkout</h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">Direct handover to your hostel room with 6-digit OTP verification</p>
+          <h1 className="font-display text-2xl sm:text-3xl font-black text-[#141D38]">Room Delivery Checkout</h1>
+          <p className="text-xs text-[#646E88] mt-0.5">Direct handover to your hostel room with 6-digit OTP verification</p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#F0FDF4] px-3 py-1 text-xs font-extrabold text-[#15803D]">
           <ShieldCheck className="h-4 w-4" /> Zero Hidden Fees · Instant Confirmation
@@ -118,9 +118,9 @@ export default function CheckoutPage() {
       <form onSubmit={handleConfirmOrder} className="grid gap-6 md:grid-cols-12">
         <div className="md:col-span-7 space-y-4">
           {/* 1. Hostel, Block & Room Selector */}
-          <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-3 shadow-xs">
-            <h2 className="font-display text-base font-extrabold flex items-center gap-2 text-[#111827]">
-              <MapPin className="h-4 w-4 text-[#C2410C]" /> 1. Hostel, Block &amp; Room Details
+          <section className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-3 shadow-xs">
+            <h2 className="font-display text-base font-extrabold flex items-center gap-2 text-[#141D38]">
+              <MapPin className="h-4 w-4 text-[#4B3ED4]" /> 1. Hostel, Block &amp; Room Details
             </h2>
             <div className="grid gap-3 sm:grid-cols-3 text-xs">
               <div>
@@ -139,7 +139,7 @@ export default function CheckoutPage() {
                       blockCode: h.blocks?.find((b) => b.isActive)?.code ?? 'A',
                     });
                   }}
-                  className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-bold"
+                  className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-bold"
                 >
                   {activeHostels.map((h) => <option key={h.hostelId} value={h.hostelId}>{h.hostelCode}</option>)}
                 </select>
@@ -150,7 +150,7 @@ export default function CheckoutPage() {
                   id="chk-block"
                   value={roomAddress.blockCode}
                   onChange={(e) => setRoomAddress({ ...roomAddress, blockCode: e.target.value })}
-                  className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-bold"
+                  className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-bold"
                 >
                   {activeBlocks.map((b) => <option key={b.code} value={b.code}>{b.name}</option>)}
                 </select>
@@ -164,7 +164,7 @@ export default function CheckoutPage() {
                   onChange={(e) => setRoomAddress({ ...roomAddress, roomNumber: e.target.value })}
                   placeholder="Enter Room (e.g. 408)"
                   className={`w-full rounded-xl border px-3 py-2 font-bold ${
-                    roomNumberMissing ? 'border-[#DC2626] bg-[#FEF2F2]' : 'border-[#E5E7EB] bg-[#F7F8FA]'
+                    roomNumberMissing ? 'border-[#DC2626] bg-[#FEF2F2]' : 'border-[#E2E5F0] bg-[#F4F5FA]'
                   }`}
                 />
               </div>
@@ -175,7 +175,7 @@ export default function CheckoutPage() {
                 id="chk-drop"
                 value={roomAddress.dropPreference}
                 onChange={(e) => setRoomAddress({ ...roomAddress, dropPreference: e.target.value as typeof roomAddress.dropPreference })}
-                className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 text-xs font-semibold"
+                className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 text-xs font-semibold"
               >
                 <option value="ROOM_DOOR">Deliver right to Hostel Room Door (with OTP)</option>
                 <option value="CALL_ON_ARRIVAL">Call on Arrival outside Room / Corridor</option>
@@ -185,9 +185,9 @@ export default function CheckoutPage() {
           </section>
 
           {/* 2. Delivery Slot */}
-          <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-3 shadow-xs">
-            <h2 className="font-display text-base font-extrabold flex items-center gap-2 text-[#111827]">
-              <Clock className="h-4 w-4 text-[#C2410C]" /> 2. Delivery Time Window
+          <section className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-3 shadow-xs">
+            <h2 className="font-display text-base font-extrabold flex items-center gap-2 text-[#141D38]">
+              <Clock className="h-4 w-4 text-[#4B3ED4]" /> 2. Delivery Time Window
             </h2>
             <div className="grid gap-2 sm:grid-cols-2 text-xs">
               {DELIVERY_SLOTS.map((slot) => (
@@ -196,7 +196,7 @@ export default function CheckoutPage() {
                   type="button"
                   onClick={() => setDeliverySlot(slot)}
                   className={`rounded-xl border px-3 py-2.5 text-left font-bold cursor-pointer ${
-                    deliverySlot === slot ? 'border-[#111827] bg-[#111827] text-white' : 'border-[#E5E7EB] bg-[#F7F8FA] text-[#4B5563]'
+                    deliverySlot === slot ? 'border-[#141D38] bg-[#141D38] text-white' : 'border-[#E2E5F0] bg-[#F4F5FA] text-[#475069]'
                   }`}
                 >
                   {slot}
@@ -206,15 +206,15 @@ export default function CheckoutPage() {
           </section>
 
           {/* 3. Order Items */}
-          <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-3 shadow-xs">
-            <h2 className="font-display text-base font-extrabold text-[#111827]">3. Items ({cartItems.length})</h2>
+          <section className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-3 shadow-xs">
+            <h2 className="font-display text-base font-extrabold text-[#141D38]">3. Items ({cartItems.length})</h2>
             <ul className="divide-y divide-[#F3F4F6] text-sm">
               {cartItems.map((i, idx) => (
                 <li key={`${i.variantId}-${idx}`} className="flex justify-between py-2.5">
                   <div>
-                    <p className="font-bold text-[#111827]">{i.quantity} × {i.title}</p>
+                    <p className="font-bold text-[#141D38]">{i.quantity} × {i.title}</p>
                     <p className="text-[11px] font-semibold">
-                      <span className={i.fulfillmentSource === 'CANTEEN_FRESH' ? 'text-[#C2410C]' : 'text-[#15803D]'}>
+                      <span className={i.fulfillmentSource === 'CANTEEN_FRESH' ? 'text-[#4B3ED4]' : 'text-[#15803D]'}>
                         {i.fulfillmentSource === 'CANTEEN_FRESH' ? 'Campus Canteen Meal' : 'NIGHTBITE Pantry Snack'}
                       </span>
                       {i.customizations && Object.keys(i.customizations).length > 0
@@ -222,12 +222,12 @@ export default function CheckoutPage() {
                         : ''}
                     </p>
                   </div>
-                  <span className="font-extrabold text-[#111827]">{formatInrPaise(i.unitPricePaise * i.quantity)}</span>
+                  <span className="font-extrabold text-[#141D38]">{formatInrPaise(i.unitPricePaise * i.quantity)}</span>
                 </li>
               ))}
             </ul>
             <div>
-              <label className="block text-xs font-bold text-[#4B5563] mb-1" htmlFor="order-note">
+              <label className="block text-xs font-bold text-[#475069] mb-1" htmlFor="order-note">
                 Runner / Kitchen Note (optional)
               </label>
               <input
@@ -236,41 +236,41 @@ export default function CheckoutPage() {
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="e.g., Knock softly, roommates studying"
-                className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 text-sm text-[#111827]"
+                className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 text-sm text-[#141D38]"
               />
             </div>
           </section>
 
           {/* 4. Payment Method + Coupon */}
-          <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-4 shadow-xs">
-            <h2 className="font-display text-sm font-extrabold flex items-center gap-1.5 text-[#111827]">
-              <Tag className="h-4 w-4 text-[#C2410C]" /> 4. Payment Method &amp; Coupon
+          <section className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-4 shadow-xs">
+            <h2 className="font-display text-sm font-extrabold flex items-center gap-1.5 text-[#141D38]">
+              <Tag className="h-4 w-4 text-[#4B3ED4]" /> 4. Payment Method &amp; Coupon
             </h2>
             <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
               <button
                 type="button"
                 onClick={() => setPaymentMethod('COD')}
                 className={`flex items-center gap-2.5 rounded-xl border p-3.5 text-left font-bold cursor-pointer ${
-                  paymentMethod === 'COD' ? 'border-[#C2410C] bg-[#FFF7ED] text-[#111827]' : 'border-[#E5E7EB] bg-[#F7F8FA] text-[#4B5563]'
+                  paymentMethod === 'COD' ? 'border-[#4B3ED4] bg-[#EEEDFC] text-[#141D38]' : 'border-[#E2E5F0] bg-[#F4F5FA] text-[#475069]'
                 }`}
               >
-                <Banknote className="h-5 w-5 text-[#C2410C] shrink-0" />
+                <Banknote className="h-5 w-5 text-[#4B3ED4] shrink-0" />
                 <div>
                   <p className="font-extrabold">Pay on Room Delivery (COD)</p>
-                  <p className="text-[11px] font-normal text-[#6B7280]">Cash or UPI scan at doorstep</p>
+                  <p className="text-[11px] font-normal text-[#646E88]">Cash or UPI scan at doorstep</p>
                 </div>
               </button>
               <button
                 type="button"
                 onClick={() => setPaymentMethod('UPI_ONLINE')}
                 className={`flex items-center gap-2.5 rounded-xl border p-3.5 text-left font-bold cursor-pointer ${
-                  paymentMethod === 'UPI_ONLINE' ? 'border-[#111827] bg-[#111827] text-white' : 'border-[#E5E7EB] bg-[#F7F8FA] text-[#4B5563]'
+                  paymentMethod === 'UPI_ONLINE' ? 'border-[#141D38] bg-[#141D38] text-white' : 'border-[#E2E5F0] bg-[#F4F5FA] text-[#475069]'
                 }`}
               >
-                <CreditCard className="h-5 w-5 text-[#FB923C] shrink-0" />
+                <CreditCard className="h-5 w-5 text-[#F9BA3E] shrink-0" />
                 <div>
                   <p className="font-extrabold">Pay Online (UPI / Cards)</p>
-                  <p className={`text-[11px] font-normal ${paymentMethod === 'UPI_ONLINE' ? 'text-[#D1D5DB]' : 'text-[#6B7280]'}`}>
+                  <p className={`text-[11px] font-normal ${paymentMethod === 'UPI_ONLINE' ? 'text-[#D1D5DB]' : 'text-[#646E88]'}`}>
                     GPay, PhonePe, Paytm
                   </p>
                 </div>
@@ -278,15 +278,15 @@ export default function CheckoutPage() {
             </div>
 
             <div className="flex flex-wrap gap-2 text-xs pt-1">
-              <button type="button" onClick={() => { setCouponInput('WELCOME20'); handleApplyCoupon('WELCOME20'); }} className="rounded-lg border border-dashed border-[#C2410C] bg-[#FFF7ED] px-3 py-1 font-extrabold text-[#C2410C] cursor-pointer">
+              <button type="button" onClick={() => { setCouponInput('WELCOME20'); handleApplyCoupon('WELCOME20'); }} className="rounded-lg border border-dashed border-[#4B3ED4] bg-[#EEEDFC] px-3 py-1 font-extrabold text-[#4B3ED4] cursor-pointer">
                 WELCOME20 (20% off)
               </button>
-              <button type="button" onClick={() => { setCouponInput('STUDY50'); handleApplyCoupon('STUDY50'); }} className="rounded-lg border border-dashed border-[#111827] bg-[#F7F8FA] px-3 py-1 font-extrabold text-[#111827] cursor-pointer">
+              <button type="button" onClick={() => { setCouponInput('STUDY50'); handleApplyCoupon('STUDY50'); }} className="rounded-lg border border-dashed border-[#141D38] bg-[#F4F5FA] px-3 py-1 font-extrabold text-[#141D38] cursor-pointer">
                 STUDY50 (₹25 off ₹149+)
               </button>
             </div>
             <div className="flex gap-2">
-              <input value={couponInput} onChange={(e) => setCouponInput(e.target.value)} placeholder="Enter coupon code" aria-label="Coupon code" className="flex-1 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 text-sm uppercase" />
+              <input value={couponInput} onChange={(e) => setCouponInput(e.target.value)} placeholder="Enter coupon code" aria-label="Coupon code" className="flex-1 rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 text-sm uppercase" />
               {appliedCoupon ? (
                 <NbButton type="button" variant="secondary" onClick={removeCouponCode}>Remove ({appliedCoupon})</NbButton>
               ) : (
@@ -298,36 +298,36 @@ export default function CheckoutPage() {
         </div>
 
         {/* Bill Summary + Roommate Split */}
-        <aside className="md:col-span-5 rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-4 h-fit shadow-xs sticky top-24">
-          <h2 className="font-display text-lg font-black text-[#111827]">Bill Details</h2>
+        <aside className="md:col-span-5 rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-4 h-fit shadow-xs sticky top-24">
+          <h2 className="font-display text-lg font-black text-[#141D38]">Bill Details</h2>
           {mrpSavingsPaise + pricing.discountPaise > 0 && (
             <div className="rounded-xl bg-[#F0FDF4] px-3 py-2 text-xs font-extrabold text-[#15803D]">
               You save {formatInrPaise(mrpSavingsPaise + pricing.discountPaise)} on this order
             </div>
           )}
-          <div className="space-y-2.5 text-sm text-[#4B5563]">
-            <div className="flex justify-between"><span>Items Total</span><span className="font-semibold text-[#111827]">{formatInrPaise(pricing.subtotalPaise)}</span></div>
+          <div className="space-y-2.5 text-sm text-[#475069]">
+            <div className="flex justify-between"><span>Items Total</span><span className="font-semibold text-[#141D38]">{formatInrPaise(pricing.subtotalPaise)}</span></div>
             {pricing.discountPaise > 0 && (
               <div className="flex justify-between text-[#15803D]"><span>Coupon Discount</span><span className="font-bold">−{formatInrPaise(pricing.discountPaise)}</span></div>
             )}
             <div className="flex justify-between"><span>Delivery Charges</span><span>{formatInrPaise(pricing.deliveryFeePaise)}</span></div>
             <div className="flex justify-between"><span>Processing Fee</span><span>{formatInrPaise(pricing.processingFeePaise ?? 0)}</span></div>
-            <div className="flex justify-between border-t border-[#E5E7EB] pt-3 text-lg font-black text-[#111827]">
+            <div className="flex justify-between border-t border-[#E2E5F0] pt-3 text-lg font-black text-[#141D38]">
               <span>Payable Total</span><span>{formatInrPaise(pricing.totalPayablePaise)}</span>
             </div>
           </div>
 
           {/* Roommate Bill Split Calculator */}
-          <div className="rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-3 text-xs space-y-2">
+          <div className="rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] p-3 text-xs space-y-2">
             <div className="flex items-center justify-between">
-              <span className="font-bold text-[#111827] flex items-center gap-1.5"><Users className="h-3.5 w-3.5 text-[#C2410C]" /> Split with Roommates</span>
+              <span className="font-bold text-[#141D38] flex items-center gap-1.5"><Users className="h-3.5 w-3.5 text-[#4B3ED4]" /> Split with Roommates</span>
               <div className="flex gap-1">
                 {[1, 2, 3, 4].map((n) => (
                   <button
                     key={n}
                     type="button"
                     onClick={() => setSplitCount(n)}
-                    className={`rounded px-2 py-0.5 font-extrabold cursor-pointer ${splitCount === n ? 'bg-[#111827] text-white' : 'bg-white border border-[#E5E7EB]'}`}
+                    className={`rounded px-2 py-0.5 font-extrabold cursor-pointer ${splitCount === n ? 'bg-[#141D38] text-white' : 'bg-white border border-[#E2E5F0]'}`}
                   >
                     {n}
                   </button>
@@ -335,21 +335,21 @@ export default function CheckoutPage() {
               </div>
             </div>
             {splitCount > 1 && (
-              <p className="font-bold text-[#C2410C]">
+              <p className="font-bold text-[#4B3ED4]">
                 {formatInrPaise(Math.ceil(pricing.totalPayablePaise / splitCount))} per roommate ({splitCount} ways)
               </p>
             )}
           </div>
 
           <NbButton type="submit" size="lg" className="w-full" disabled={submitting || checkoutBlocked || roomNumberMissing}>
-            <Lock className="h-4 w-4 text-[#FB923C]" />
+            <Lock className="h-4 w-4 text-[#F9BA3E]" />
             {roomNumberMissing
               ? 'Enter Room Number to Order'
               : paymentMethod === 'COD'
               ? `Place Order (${formatInrPaise(pricing.totalPayablePaise)} COD)`
               : `Confirm & Pay ${formatInrPaise(pricing.totalPayablePaise)}`}
           </NbButton>
-          <p className="text-[11px] text-[#6B7280] flex items-center gap-1.5">
+          <p className="text-[11px] text-[#646E88] flex items-center gap-1.5">
             <CheckCircle2 className="h-3.5 w-3.5 text-[#15803D] shrink-0" /> Free cancellation before preparation begins.
           </p>
         </aside>

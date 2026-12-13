@@ -806,16 +806,14 @@ export default function AdminPortalPage() {
   if (!authorized) {
     return (
       <div className="mx-auto max-w-md px-4 py-16">
-        <div className="rounded-3xl border border-[#E5E7EB] bg-white p-7 space-y-5 shadow-sm">
-          <div className="text-center space-y-1.5">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111827]">
-              <ShieldAlert className="h-6 w-6 text-[#FB923C]" />
-            </div>
-            <span className="inline-block rounded-full bg-[#FFF7ED] border border-[#FDBA74] px-2.5 py-0.5 text-[10px] font-extrabold text-[#C2410C] mt-1">
-              DEDICATED ADMIN WEBSITE · SEPARATE FROM STOREFRONT
+        <div className="rounded-3xl border border-[#E2E5F0] bg-white p-7 space-y-5 shadow-sm">
+          <div className="text-center space-y-2">
+            <img src="/images/brand/nightbite-logo-horizontal.svg" alt="Nightbite" className="mx-auto h-12 w-auto object-contain" />
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#EEEDFC] border border-[#C7C3F6] px-2.5 py-0.5 text-[10px] font-extrabold text-[#4B3ED4] mt-1">
+              <ShieldAlert className="h-3 w-3" /> DEDICATED ADMIN WEBSITE · SEPARATE FROM STOREFRONT
             </span>
-            <h1 className="font-display text-2xl font-black text-[#111827]">NIGHTBITE Operations Admin</h1>
-            <p className="text-xs text-[#6B7280]">
+            <h1 className="font-display text-2xl font-black text-[#141D38]">Operations Control Center</h1>
+            <p className="text-xs text-[#646E88]">
               Dedicated portal for Hostels, Blocks, Catalogue CRUD, Hostel Order Dispatch, Support &amp; Settlements.
             </p>
           </div>
@@ -834,11 +832,11 @@ export default function AdminPortalPage() {
           >
             <div>
               <label htmlFor="ad-email" className="block text-xs font-bold mb-1">Operator Email</label>
-              <input id="ad-email" type="email" required value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5" />
+              <input id="ad-email" type="email" required value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2.5" />
             </div>
             <div>
               <label htmlFor="ad-mfa" className="block text-xs font-bold mb-1">6-Digit MFA Code</label>
-              <input id="ad-mfa" required pattern="\d{6}" maxLength={6} value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 tracking-widest text-center font-black" />
+              <input id="ad-mfa" required pattern="\d{6}" maxLength={6} value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2.5 tracking-widest text-center font-black" />
             </div>
             <div>
               <label htmlFor="ad-token" className="block text-xs font-bold mb-1">Backend API Staff Token (Optional JWT)</label>
@@ -848,11 +846,11 @@ export default function AdminPortalPage() {
                 value={adminToken}
                 onChange={(e) => setAdminToken(e.target.value)}
                 placeholder="Paste Supabase/API admin JWT for live writes"
-                className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 text-xs font-mono"
+                className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 text-xs font-mono"
               />
             </div>
             <NbButton type="submit" size="lg" className="w-full">
-              <Lock className="h-4 w-4 text-[#FB923C]" /> Sign In to Admin Console
+              <Lock className="h-4 w-4 text-[#F9BA3E]" /> Sign In to Admin Console
             </NbButton>
           </form>
         </div>
@@ -890,40 +888,45 @@ export default function AdminPortalPage() {
     <div className={`min-h-screen transition-colors ${isDarkUi ? 'nb-admin-dark' : ''}`}>
     <div className="mx-auto max-w-7xl px-4 py-6 space-y-6">
       {/* Header */}
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded bg-[#111827] px-2 py-0.5 text-[10px] font-black text-white">SUPER_ADMIN</span>
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-              apiConnected ? 'bg-[#F0FDF4] text-[#15803D]' : 'bg-[#FFF7ED] border border-[#FDBA74] text-[#C2410C]'
-            }`}>
-              <span className={`h-2 w-2 rounded-full ${apiConnected ? 'bg-[#16A34A]' : 'bg-[#EA580C]'}`} />
-              {apiConnected ? 'Live Orders Connected' : 'Local Preview (Offline Sync)'}
-            </span>
-            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black ${
-              liveStoreStatus.isOpenNow ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FEE2E2] text-[#DC2626]'
-            }`}>
-              Store {liveStoreStatus.isOpenNow ? 'LIVE' : 'CLOSED'}
-            </span>
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs">
+        <div className="flex items-start gap-3">
+          <img src="/images/brand/nightbite-logo-compact.svg" alt="Nightbite" className="h-11 w-11 object-contain shrink-0 mt-0.5" />
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded bg-[#141D38] px-2 py-0.5 text-[10px] font-black text-[#F9BA3E]">SUPER_ADMIN</span>
+              <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                apiConnected ? 'bg-[#F0FDF4] text-[#15803D]' : 'bg-[#EEEDFC] border border-[#C7C3F6] text-[#4B3ED4]'
+              }`}>
+                <span className={`h-2 w-2 rounded-full ${apiConnected ? 'bg-[#16A34A]' : 'bg-[#4B3ED4]'}`} />
+                {apiConnected ? 'Live Orders Connected' : 'Local Preview (Offline Sync)'}
+              </span>
+              <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black ${
+                liveStoreStatus.isOpenNow ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FEE2E2] text-[#DC2626]'
+              }`}>
+                Store {liveStoreStatus.isOpenNow ? 'LIVE' : 'CLOSED'}
+              </span>
+            </div>
+            <h1 className="font-display text-2xl font-black text-[#141D38] mt-1">
+              <span className="italic">Night<span className="text-[#4B3ED4]">bite</span></span> Admin Operations
+            </h1>
+            <p className="text-xs text-[#646E88]">
+              Operator: <strong>{staffEmail}</strong> · {hostels.length} Hostels · {totalBlocksCount} Blocks · {products.length} SKUs
+            </p>
           </div>
-          <h1 className="font-display text-2xl font-black text-[#111827] mt-1">NIGHTBITE Admin Operations</h1>
-          <p className="text-xs text-[#6B7280]">
-            Operator: <strong>{staffEmail}</strong> · {hostels.length} Hostels · {totalBlocksCount} Blocks · {products.length} SKUs
-          </p>
         </div>
         <div className="relative flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setUpdatesOpen((v) => !v)}
-            className="inline-flex h-[36px] items-center gap-1.5 rounded-xl border border-[#FDBA74] bg-[#FFF7ED] px-3 text-xs font-extrabold text-[#C2410C] hover:bg-[#FFEDD5] cursor-pointer"
+            className="inline-flex h-[36px] items-center gap-1.5 rounded-xl border border-[#C7C3F6] bg-[#EEEDFC] px-3 text-xs font-extrabold text-[#4B3ED4] hover:bg-[#E0DEFA] cursor-pointer"
           >
             <Bell className="h-3.5 w-3.5" />
             {unreadUpdatesCount} Unread Updates
           </button>
 
           {updatesOpen && (
-            <div className="absolute right-0 top-12 z-50 w-72 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 shadow-lg text-xs space-y-2">
-              <div className="flex items-center justify-between font-black text-[#111827]">
+            <div className="absolute right-0 top-12 z-50 w-72 rounded-2xl border border-[#E2E5F0] bg-white p-3.5 shadow-lg text-xs space-y-2">
+              <div className="flex items-center justify-between font-black text-[#141D38]">
                 <span>Active Operational Alerts</span>
                 <button
                   type="button"
@@ -931,12 +934,12 @@ export default function AdminPortalPage() {
                     setAckUpdatesBaseline(activeUpdatesTotal);
                     setUpdatesOpen(false);
                   }}
-                  className="text-[11px] text-[#C2410C] hover:underline cursor-pointer"
+                  className="text-[11px] text-[#4B3ED4] hover:underline cursor-pointer"
                 >
                   Mark Read
                 </button>
               </div>
-              <p className="text-[#6B7280]">
+              <p className="text-[#646E88]">
                 {orders.filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED').length} active orders ·{' '}
                 {tickets.filter((t) => t.status === 'OPEN').length} open support tickets · {outOfStockCount} out-of-stock SKUs.
               </p>
@@ -954,7 +957,7 @@ export default function AdminPortalPage() {
               setAdminTheme(nextTheme);
               try { localStorage.setItem('nb_admin_theme_v1', nextTheme); } catch { /* ignore */ }
             }}
-            className="inline-flex h-[36px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-bold text-[#111827] hover:bg-[#F7F8FA] cursor-pointer"
+            className="inline-flex h-[36px] items-center gap-1.5 rounded-xl border border-[#E2E5F0] bg-white px-3 text-xs font-bold text-[#141D38] hover:bg-[#F4F5FA] cursor-pointer"
             aria-label="Toggle Light or Dark mode"
           >
             {isDarkUi ? <Sun className="h-3.5 w-3.5 text-[#F59E0B]" /> : <Moon className="h-3.5 w-3.5" />}
@@ -965,7 +968,7 @@ export default function AdminPortalPage() {
             href={customerSiteUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-[36px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-bold text-[#111827] hover:bg-[#F7F8FA]"
+            className="inline-flex h-[36px] items-center gap-1.5 rounded-xl border border-[#E2E5F0] bg-white px-3 text-xs font-bold text-[#141D38] hover:bg-[#F4F5FA]"
           >
             Customer Site <ExternalLink className="h-3.5 w-3.5" />
           </a>
@@ -992,7 +995,7 @@ export default function AdminPortalPage() {
               ? 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'
               : adminNotice.type === 'success'
               ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]'
-              : 'border-[#FDBA74] bg-[#FFF7ED] text-[#C2410C]'
+              : 'border-[#C7C3F6] bg-[#EEEDFC] text-[#4B3ED4]'
           }`}
         >
           <span>{adminNotice.text}</span>
@@ -1001,8 +1004,8 @@ export default function AdminPortalPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-12 items-start">
-        <aside className="lg:col-span-3 space-y-2 rounded-2xl border border-[#E5E7EB] bg-white p-3 shadow-xs lg:sticky lg:top-6">
-          <p className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">Modules</p>
+        <aside className="lg:col-span-3 space-y-2 rounded-2xl border border-[#E2E5F0] bg-white p-3 shadow-xs lg:sticky lg:top-6">
+          <p className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#646E88]">Modules</p>
           <nav aria-label="Admin sections" className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-1.5">
             {tabs.map((tab) => (
               <button
@@ -1010,7 +1013,7 @@ export default function AdminPortalPage() {
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-extrabold text-left cursor-pointer transition-colors ${
-                  activeTab === tab.id ? 'bg-[#111827] text-white' : 'text-[#4B5563] hover:bg-[#F7F8FA] hover:text-[#111827]'
+                  activeTab === tab.id ? 'bg-[#141D38] text-white' : 'text-[#475069] hover:bg-[#F4F5FA] hover:text-[#141D38]'
                 }`}
               >
                 {tab.icon}
@@ -1024,10 +1027,10 @@ export default function AdminPortalPage() {
           {/* HOSTELS & BLOCKS */}
           {activeTab === 'hostels' && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-white p-4 shadow-xs">
                 <div>
-                  <h2 className="font-display text-lg font-black text-[#111827]">Hostels &amp; Block Management</h2>
-                  <p className="text-xs text-[#6B7280]">Add campus hostels, add/pause/remove blocks, and control room-door delivery.</p>
+                  <h2 className="font-display text-lg font-black text-[#141D38]">Hostels &amp; Block Management</h2>
+                  <p className="text-xs text-[#646E88]">Add campus hostels, add/pause/remove blocks, and control room-door delivery.</p>
                 </div>
                 <NbButton size="sm" variant="accent" onClick={() => setShowAddHostelForm((v) => !v)}>
                   <Plus className="h-4 w-4" /> {showAddHostelForm ? 'Close Form' : 'Add New Hostel'}
@@ -1076,14 +1079,14 @@ export default function AdminPortalPage() {
                     setNewHostelName('');
                     setShowAddHostelForm(false);
                   }}
-                  className="rounded-2xl border border-[#FDBA74] bg-white p-5 space-y-4 shadow-sm text-xs"
+                  className="rounded-2xl border border-[#C7C3F6] bg-white p-5 space-y-4 shadow-sm text-xs"
                 >
                   <h3 className="font-display text-base font-black">Add New Hostel</h3>
                   <div className="grid gap-3 sm:grid-cols-3">
-                    <div><label className="block font-bold mb-1">Hostel Code *</label><input required value={newHostelCode} onChange={(e) => setNewHostelCode(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-bold uppercase" /></div>
-                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Hostel Name *</label><input required value={newHostelName} onChange={(e) => setNewHostelName(e.target.value)} placeholder="e.g. Boys Hostel 15" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
-                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Blocks (comma separated) *</label><input required value={newHostelBlocks} onChange={(e) => setNewHostelBlocks(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 uppercase font-bold" /></div>
-                    <div><label className="block font-bold mb-1">Delivery Fee (₹)</label><input type="number" min="0" value={newHostelFeeRupees} onChange={(e) => setNewHostelFeeRupees(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">Hostel Code *</label><input required value={newHostelCode} onChange={(e) => setNewHostelCode(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-bold uppercase" /></div>
+                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Hostel Name *</label><input required value={newHostelName} onChange={(e) => setNewHostelName(e.target.value)} placeholder="e.g. Boys Hostel 15" className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
+                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Blocks (comma separated) *</label><input required value={newHostelBlocks} onChange={(e) => setNewHostelBlocks(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 uppercase font-bold" /></div>
+                    <div><label className="block font-bold mb-1">Delivery Fee (₹)</label><input type="number" min="0" value={newHostelFeeRupees} onChange={(e) => setNewHostelFeeRupees(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
                   </div>
                   <label className="flex items-center gap-2 font-bold cursor-pointer"><input type="checkbox" checked={newRoomDelivery} onChange={(e) => setNewRoomDelivery(e.target.checked)} className="h-4 w-4" /> Enable direct Room-Door Delivery</label>
                   <div className="flex justify-end gap-2"><NbButton type="button" size="sm" variant="secondary" onClick={() => setShowAddHostelForm(false)}>Cancel</NbButton><NbButton type="submit" size="sm">+ Save Hostel</NbButton></div>
@@ -1095,17 +1098,17 @@ export default function AdminPortalPage() {
                   const draftBlk = blockDraftByHostel[h.hostelId] ?? '';
                   const draftFee = hostelFeeDrafts[h.hostelId] ?? String(Math.round(h.deliveryFeePaise / 100));
                   return (
-                    <div key={h.hostelId} className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-4 shadow-xs">
+                    <div key={h.hostelId} className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-4 shadow-xs">
                       <div className="flex items-start justify-between">
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="rounded bg-[#111827] px-2 py-0.5 text-xs font-black text-white">{h.hostelCode}</span>
+                            <span className="rounded bg-[#141D38] px-2 py-0.5 text-xs font-black text-white">{h.hostelCode}</span>
                             <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${h.isServiceable !== false ? 'bg-[#F0FDF4] text-[#15803D]' : 'bg-[#FEF2F2] text-[#DC2626]'}`}>
                               {h.isServiceable !== false ? 'SERVICEABLE' : 'PAUSED'}
                             </span>
                           </div>
                           <h3 className="font-display font-extrabold text-base mt-1">{h.hostelName}</h3>
-                          <p className="text-[11px] text-[#6B7280]">Fee: {formatInrPaise(h.deliveryFeePaise)} · Min: {formatInrPaise(h.minOrderPaise)}</p>
+                          <p className="text-[11px] text-[#646E88]">Fee: {formatInrPaise(h.deliveryFeePaise)} · Min: {formatInrPaise(h.minOrderPaise)}</p>
                         </div>
                         {hostels.length > 1 && (
                           <button
@@ -1164,14 +1167,14 @@ export default function AdminPortalPage() {
                         }}
                         className="flex items-center gap-2 text-xs"
                       >
-                        <label htmlFor={`fee-${h.hostelId}`} className="font-bold text-[#4B5563]">Fee (₹):</label>
+                        <label htmlFor={`fee-${h.hostelId}`} className="font-bold text-[#475069]">Fee (₹):</label>
                         <input
                           id={`fee-${h.hostelId}`}
                           type="number"
                           min="0"
                           value={draftFee}
                           onChange={(e) => setHostelFeeDrafts((d) => ({ ...d, [h.hostelId]: e.target.value }))}
-                          className="w-20 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1.5 font-bold"
+                          className="w-20 rounded-lg border border-[#E2E5F0] bg-[#F4F5FA] px-2.5 py-1.5 font-bold"
                         />
                         <NbButton type="submit" size="sm" variant="secondary">Update Fee</NbButton>
                       </form>
@@ -1180,7 +1183,7 @@ export default function AdminPortalPage() {
                         <p className="font-bold">Blocks ({(h.blocks ?? []).length})</p>
                         <div className="flex flex-wrap gap-1.5">
                           {(h.blocks ?? []).map((b) => (
-                            <div key={b.code} className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-bold ${b.isActive ? 'border-[#E5E7EB] bg-[#F7F8FA]' : 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'}`}>
+                            <div key={b.code} className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-bold ${b.isActive ? 'border-[#E2E5F0] bg-[#F4F5FA]' : 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'}`}>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1238,7 +1241,7 @@ export default function AdminPortalPage() {
                           }}
                           className="flex gap-2"
                         >
-                          <input value={draftBlk} onChange={(e) => setBlockDraftByHostel((p) => ({ ...p, [h.hostelId]: e.target.value }))} placeholder="New block (e.g. E)" maxLength={12} className="flex-1 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1.5 text-xs font-bold uppercase" />
+                          <input value={draftBlk} onChange={(e) => setBlockDraftByHostel((p) => ({ ...p, [h.hostelId]: e.target.value }))} placeholder="New block (e.g. E)" maxLength={12} className="flex-1 rounded-lg border border-[#E2E5F0] bg-[#F4F5FA] px-2.5 py-1.5 text-xs font-bold uppercase" />
                           <NbButton type="submit" size="sm">+ Block</NbButton>
                         </form>
                       </div>
@@ -1252,7 +1255,7 @@ export default function AdminPortalPage() {
           {/* ORDERS BY HOSTEL */}
           {activeTab === 'orders' && (
             <section className="space-y-4">
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 space-y-3 shadow-xs">
+              <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4 space-y-3 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-display text-lg font-black">Orders Separated by Hostel &amp; Block</h2>
                   <NbButton
@@ -1276,30 +1279,30 @@ export default function AdminPortalPage() {
                   </NbButton>
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-xs font-bold">
-                  <button type="button" onClick={() => setSelectedHostelTab('ALL')} className={`rounded-lg px-3 py-1.5 cursor-pointer ${selectedHostelTab === 'ALL' ? 'bg-[#111827] text-white' : 'bg-[#F7F8FA] text-[#4B5563]'}`}>
+                  <button type="button" onClick={() => setSelectedHostelTab('ALL')} className={`rounded-lg px-3 py-1.5 cursor-pointer ${selectedHostelTab === 'ALL' ? 'bg-[#141D38] text-white' : 'bg-[#F4F5FA] text-[#475069]'}`}>
                     All Hostels ({orders.length})
                   </button>
                   {hostels.map((h) => (
-                    <button key={h.hostelId} type="button" onClick={() => setSelectedHostelTab(h.hostelCode)} className={`rounded-lg px-3 py-1.5 cursor-pointer ${selectedHostelTab === h.hostelCode ? 'bg-[#C2410C] text-white' : 'bg-[#FFF7ED] text-[#C2410C]'}`}>
+                    <button key={h.hostelId} type="button" onClick={() => setSelectedHostelTab(h.hostelCode)} className={`rounded-lg px-3 py-1.5 cursor-pointer ${selectedHostelTab === h.hostelCode ? 'bg-[#4B3ED4] text-white' : 'bg-[#EEEDFC] text-[#4B3ED4]'}`}>
                       {h.hostelCode} ({orders.filter((o) => o.hostelCode === h.hostelCode).length})
                     </button>
                   ))}
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-[11px] font-bold pt-1 border-t border-[#F3F4F6]">
                   {['ALL', 'CONFIRMED', 'IN_PREPARATION', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'DELIVERED'].map((st) => (
-                    <button key={st} type="button" onClick={() => setOrderStatusFilter(st)} className={`rounded-md px-2.5 py-1 cursor-pointer ${orderStatusFilter === st ? 'bg-[#111827] text-white' : 'bg-[#F7F8FA] text-[#4B5563]'}`}>{st}</button>
+                    <button key={st} type="button" onClick={() => setOrderStatusFilter(st)} className={`rounded-md px-2.5 py-1 cursor-pointer ${orderStatusFilter === st ? 'bg-[#141D38] text-white' : 'bg-[#F4F5FA] text-[#475069]'}`}>{st}</button>
                   ))}
                 </div>
               </div>
 
               {ordersByHostel.length === 0 ? (
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-10 text-center text-sm text-[#6B7280] shadow-xs">
+                <div className="rounded-2xl border border-[#E2E5F0] bg-white p-10 text-center text-sm text-[#646E88] shadow-xs">
                   No orders in queue yet. Once connected to your live API, incoming customer orders group automatically here by Hostel &amp; Block.
                 </div>
               ) : (
                 ordersByHostel.map(([code, hostelOrders]) => (
-                  <div key={code} className="rounded-2xl border border-[#E5E7EB] bg-white overflow-hidden shadow-xs">
-                    <div className="bg-[#FAFAFC] border-b border-[#E5E7EB] px-5 py-3 flex justify-between items-center">
+                  <div key={code} className="rounded-2xl border border-[#E2E5F0] bg-white overflow-hidden shadow-xs">
+                    <div className="bg-[#F8F9FC] border-b border-[#E2E5F0] px-5 py-3 flex justify-between items-center">
                       <span className="font-display font-black text-sm">{code} · {hostelOrders.length} Order(s)</span>
                     </div>
                     <div className="divide-y divide-[#F3F4F6]">
@@ -1318,15 +1321,15 @@ export default function AdminPortalPage() {
                         return (
                           <div key={o.orderId} className="p-4 flex flex-wrap items-start justify-between gap-4 text-xs">
                             <div className="space-y-1">
-                              <p className="font-black text-sm text-[#111827]">
+                              <p className="font-black text-sm text-[#141D38]">
                                 {o.orderNumber} · Block {o.blockCode} · Room {o.roomNumber}
                               </p>
-                              <p className="text-[#6B7280]">
+                              <p className="text-[#646E88]">
                                 {o.customerName} ({o.customerContact}) · {o.paymentMethod} · <strong>{formatInrPaise(o.totalPayablePaise)}</strong>
                                 {o.handoverOtpPreview ? ` · OTP: ${o.handoverOtpPreview}` : ''}
                               </p>
                               {Array.isArray(o.items) && o.items.length > 0 && (
-                                <p className="text-[11px] text-[#4B5563]">
+                                <p className="text-[11px] text-[#475069]">
                                   {o.items.map((i) => `${i.quantity}× ${i.title}`).join(', ')}
                                 </p>
                               )}
@@ -1372,10 +1375,10 @@ export default function AdminPortalPage() {
           {/* ADD / REMOVE PRODUCTS (FULL DETAILS + PHOTO UPLOAD & ADJUSTMENT) */}
           {activeTab === 'products' && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-white p-4 shadow-xs">
                 <div>
                   <h2 className="font-display text-lg font-black">Add / Remove Products</h2>
-                  <p className="text-xs text-[#6B7280]">Add complete product details, upload &amp; adjust product photos, edit metadata, or remove SKUs.</p>
+                  <p className="text-xs text-[#646E88]">Add complete product details, upload &amp; adjust product photos, edit metadata, or remove SKUs.</p>
                 </div>
                 <div className="flex gap-2">
                   <NbButton size="sm" variant="secondary" onClick={() => persistAdminProducts(INITIAL_PRODUCTS)}>
@@ -1548,13 +1551,13 @@ export default function AdminPortalPage() {
                     setNewGenericName('');
                     setShowAddProductForm(false);
                   }}
-                  className="rounded-2xl border border-[#FDBA74] bg-white p-5 space-y-5 shadow-sm text-xs"
+                  className="rounded-2xl border border-[#C7C3F6] bg-white p-5 space-y-5 shadow-sm text-xs"
                 >
                   <div className="flex items-center justify-between border-b border-[#F3F4F6] pb-3">
-                    <h3 className="font-display text-base font-black text-[#111827]">
+                    <h3 className="font-display text-base font-black text-[#141D38]">
                       {editingProductId ? `Edit Product (${newSku})` : 'Add Complete Product & Photo'}
                     </h3>
-                    <button type="button" onClick={() => setShowAddProductForm(false)} className="text-[#6B7280] font-bold hover:text-[#111827] cursor-pointer">
+                    <button type="button" onClick={() => setShowAddProductForm(false)} className="text-[#646E88] font-bold hover:text-[#141D38] cursor-pointer">
                       Close
                     </button>
                   </div>
@@ -1563,39 +1566,39 @@ export default function AdminPortalPage() {
                   <ProductPhotoEditor value={newImageUrl} onChange={setNewImageUrl} />
 
                   <div className="grid gap-3 sm:grid-cols-4">
-                    <div><label className="block font-bold mb-1">SKU *</label><input required value={newSku} onChange={(e) => setNewSku(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-mono uppercase" /></div>
-                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Product Title *</label><input required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g., Lays American Style Cream & Onion" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-semibold" /></div>
-                    <div><label className="block font-bold mb-1">Generic / Short Subtitle</label><input value={newGenericName} onChange={(e) => setNewGenericName(e.target.value)} placeholder="e.g., Potato Chips" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">SKU *</label><input required value={newSku} onChange={(e) => setNewSku(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-mono uppercase" /></div>
+                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Product Title *</label><input required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g., Lays American Style Cream & Onion" className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-semibold" /></div>
+                    <div><label className="block font-bold mb-1">Generic / Short Subtitle</label><input value={newGenericName} onChange={(e) => setNewGenericName(e.target.value)} placeholder="e.g., Potato Chips" className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
 
-                    <div><label className="block font-bold mb-1">Category</label><select value={newCatSlug} onChange={(e) => setNewCatSlug(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">{ADMIN_CATEGORIES.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select></div>
-                    <div><label className="block font-bold mb-1">Section / Stream</label><select value={newSource} onChange={(e) => setNewSource(e.target.value as FulfillmentSource)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2"><option value="NIGHTBITE_STOCK">Our Snacks &amp; Pantry</option><option value="CANTEEN_FRESH">Order from Canteen</option></select></div>
-                    <div><label className="block font-bold mb-1">Dietary Type</label><select value={newDiet} onChange={(e) => setNewDiet(e.target.value as DietaryType)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2"><option value="VEG">VEG</option><option value="VEGAN">VEGAN</option><option value="EGG">EGG</option><option value="NON_VEG">NON_VEG</option></select></div>
-                    <div><label className="block font-bold mb-1">Prep / Delivery Time (mins)</label><input type="number" min="0" value={newPrepMins} onChange={(e) => setNewPrepMins(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">Category</label><select value={newCatSlug} onChange={(e) => setNewCatSlug(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2">{ADMIN_CATEGORIES.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select></div>
+                    <div><label className="block font-bold mb-1">Section / Stream</label><select value={newSource} onChange={(e) => setNewSource(e.target.value as FulfillmentSource)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2"><option value="NIGHTBITE_STOCK">Our Snacks &amp; Pantry</option><option value="CANTEEN_FRESH">Order from Canteen</option></select></div>
+                    <div><label className="block font-bold mb-1">Dietary Type</label><select value={newDiet} onChange={(e) => setNewDiet(e.target.value as DietaryType)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2"><option value="VEG">VEG</option><option value="VEGAN">VEGAN</option><option value="EGG">EGG</option><option value="NON_VEG">NON_VEG</option></select></div>
+                    <div><label className="block font-bold mb-1">Prep / Delivery Time (mins)</label><input type="number" min="0" value={newPrepMins} onChange={(e) => setNewPrepMins(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
 
-                    <div><label className="block font-bold mb-1">Selling Price (₹) *</label><input type="number" min="1" step="1" required value={newPriceRupees} onChange={(e) => setNewPriceRupees(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-bold" /></div>
-                    <div><label className="block font-bold mb-1">MRP (₹) *</label><input type="number" min="1" step="1" required value={newMrpRupees} onChange={(e) => setNewMrpRupees(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
-                    <div><label className="block font-bold mb-1">Pack Display Label *</label><input required value={newPackQty} onChange={(e) => setNewPackQty(e.target.value)} placeholder="1 Pack (90g)" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">Selling Price (₹) *</label><input type="number" min="1" step="1" required value={newPriceRupees} onChange={(e) => setNewPriceRupees(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-bold" /></div>
+                    <div><label className="block font-bold mb-1">MRP (₹) *</label><input type="number" min="1" step="1" required value={newMrpRupees} onChange={(e) => setNewMrpRupees(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">Pack Display Label *</label><input required value={newPackQty} onChange={(e) => setNewPackQty(e.target.value)} placeholder="1 Pack (90g)" className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
                     <div>
                       <label className="block font-bold mb-1">Net Weight &amp; Unit</label>
                       <div className="flex gap-1.5">
-                        <input type="number" min="1" value={newNetWeightVal} onChange={(e) => setNewNetWeightVal(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-2" />
-                        <select value={newNetWeightUnit} onChange={(e) => setNewNetWeightUnit(e.target.value as 'g' | 'kg' | 'ml' | 'l' | 'pcs')} className="rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-2 font-bold">
+                        <input type="number" min="1" value={newNetWeightVal} onChange={(e) => setNewNetWeightVal(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-2.5 py-2" />
+                        <select value={newNetWeightUnit} onChange={(e) => setNewNetWeightUnit(e.target.value as 'g' | 'kg' | 'ml' | 'l' | 'pcs')} className="rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-2 py-2 font-bold">
                           {(['g', 'kg', 'ml', 'l', 'pcs'] as const).map((u) => <option key={u} value={u}>{u}</option>)}
                         </select>
                       </div>
                     </div>
 
                     {newSource === 'NIGHTBITE_STOCK' && (
-                      <div><label className="block font-bold mb-1">Initial Stock Qty</label><input type="number" min="0" value={newStockQty} onChange={(e) => setNewStockQty(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-bold" /></div>
+                      <div><label className="block font-bold mb-1">Initial Stock Qty</label><input type="number" min="0" value={newStockQty} onChange={(e) => setNewStockQty(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-bold" /></div>
                     )}
-                    <div><label className="block font-bold mb-1">Manufacturer / Kitchen</label><input value={newManufacturer} onChange={(e) => setNewManufacturer(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
-                    <div><label className="block font-bold mb-1">FSSAI License No.</label><input value={newFssai} onChange={(e) => setNewFssai(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-mono" /></div>
-                    <div><label className="block font-bold mb-1">Country of Origin</label><input value={newOrigin} onChange={(e) => setNewOrigin(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">Manufacturer / Kitchen</label><input value={newManufacturer} onChange={(e) => setNewManufacturer(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">FSSAI License No.</label><input value={newFssai} onChange={(e) => setNewFssai(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-mono" /></div>
+                    <div><label className="block font-bold mb-1">Country of Origin</label><input value={newOrigin} onChange={(e) => setNewOrigin(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
 
-                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Ingredients *</label><input required value={newIngredients} onChange={(e) => setNewIngredients(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
-                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Storage &amp; Expiry Note</label><input value={newStorage} onChange={(e) => setNewStorage(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
-                    <div><label className="block font-bold mb-1">Consumer Care Email</label><input type="email" value={newCareEmail} onChange={(e) => setNewCareEmail(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
-                    <div><label className="block font-bold mb-1">Consumer Care Phone</label><input value={newCarePhone} onChange={(e) => setNewCarePhone(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Ingredients *</label><input required value={newIngredients} onChange={(e) => setNewIngredients(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
+                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Storage &amp; Expiry Note</label><input value={newStorage} onChange={(e) => setNewStorage(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">Consumer Care Email</label><input type="email" value={newCareEmail} onChange={(e) => setNewCareEmail(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">Consumer Care Phone</label><input value={newCarePhone} onChange={(e) => setNewCarePhone(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
                     <div className="sm:col-span-2">
                       <label className="block font-bold mb-1">Allergens</label>
                       <div className="flex flex-wrap gap-1.5">
@@ -1607,7 +1610,7 @@ export default function AdminPortalPage() {
                               type="button"
                               onClick={() => setNewAllergens((prev) => active ? prev.filter((a) => a !== alg) : [...prev, alg])}
                               className={`rounded-lg border px-2 py-1 text-[10px] font-bold cursor-pointer ${
-                                active ? 'border-[#111827] bg-[#111827] text-white' : 'border-[#E5E7EB] bg-[#F7F8FA] text-[#4B5563]'
+                                active ? 'border-[#141D38] bg-[#141D38] text-white' : 'border-[#E2E5F0] bg-[#F4F5FA] text-[#475069]'
                               }`}
                             >
                               {alg}
@@ -1626,21 +1629,21 @@ export default function AdminPortalPage() {
                 </form>
               )}
 
-              <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 text-xs shadow-xs">
-                <div className="flex flex-1 min-w-[200px] items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
-                  <Search className="h-4 w-4 text-[#6B7280]" />
+              <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#E2E5F0] bg-white p-3.5 text-xs shadow-xs">
+                <div className="flex flex-1 min-w-[200px] items-center gap-2 rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2">
+                  <Search className="h-4 w-4 text-[#646E88]" />
                   <input type="search" value={productSearch} onChange={(e) => setProductSearch(e.target.value)} placeholder="Search added products by SKU or name..." className="w-full bg-transparent focus:outline-none" />
                 </div>
                 {(['ALL', 'NIGHTBITE_STOCK', 'CANTEEN_FRESH'] as const).map((f) => (
-                  <button key={f} type="button" onClick={() => setProductFilter(f)} className={`rounded-lg px-3 py-1.5 font-bold cursor-pointer ${productFilter === f ? 'bg-[#111827] text-white' : 'bg-[#F7F8FA] text-[#4B5563]'}`}>
+                  <button key={f} type="button" onClick={() => setProductFilter(f)} className={`rounded-lg px-3 py-1.5 font-bold cursor-pointer ${productFilter === f ? 'bg-[#141D38] text-white' : 'bg-[#F4F5FA] text-[#475069]'}`}>
                     {f === 'ALL' ? 'All Products' : f === 'NIGHTBITE_STOCK' ? 'Our Snacks' : 'Canteen Meals'}
                   </button>
                 ))}
               </div>
 
-              <div className="overflow-x-auto rounded-2xl border border-[#E5E7EB] bg-white shadow-xs">
+              <div className="overflow-x-auto rounded-2xl border border-[#E2E5F0] bg-white shadow-xs">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-[#E5E7EB] bg-[#FAFAFC] text-[#6B7280]">
+                  <thead className="border-b border-[#E2E5F0] bg-[#F8F9FC] text-[#646E88]">
                     <tr><th className="p-3.5">Photo &amp; Product</th><th className="p-3.5">Category &amp; Stream</th><th className="p-3.5">Selling Price / MRP</th><th className="p-3.5">Pack &amp; Diet</th><th className="p-3.5 text-right">Edit / Remove</th></tr>
                   </thead>
                   <tbody className="divide-y divide-[#F3F4F6]">
@@ -1648,20 +1651,20 @@ export default function AdminPortalPage() {
                       <tr key={p.id}>
                         <td className="p-3.5">
                           <div className="flex items-center gap-3">
-                            <img src={p.imageUrl} alt={p.name} className="h-11 w-11 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] object-contain p-1 shrink-0" />
+                            <img src={p.imageUrl} alt={p.name} className="h-11 w-11 rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] object-contain p-1 shrink-0" />
                             <div>
-                              <span className="font-mono text-[10px] font-bold text-[#6B7280] block">{p.sku}</span>
-                              <span className="font-extrabold text-[#111827]">{p.name}</span>
+                              <span className="font-mono text-[10px] font-bold text-[#646E88] block">{p.sku}</span>
+                              <span className="font-extrabold text-[#141D38]">{p.name}</span>
                             </div>
                           </div>
                         </td>
                         <td className="p-3.5">
-                          <span className="block font-semibold text-[#111827]">{p.categoryName}</span>
-                          <span className="text-[11px] text-[#6B7280]">{p.fulfillmentSource === 'CANTEEN_FRESH' ? 'Order from Canteen' : 'Our Snacks'}</span>
+                          <span className="block font-semibold text-[#141D38]">{p.categoryName}</span>
+                          <span className="text-[11px] text-[#646E88]">{p.fulfillmentSource === 'CANTEEN_FRESH' ? 'Order from Canteen' : 'Our Snacks'}</span>
                         </td>
                         <td className="p-3.5">
-                          <span className="font-extrabold text-[#111827]">{formatInrPaise(p.disclosure.sellingPricePaise)}</span>
-                          <span className="block text-[11px] text-[#6B7280] line-through">MRP {formatInrPaise(p.disclosure.mrpPaise)}</span>
+                          <span className="font-extrabold text-[#141D38]">{formatInrPaise(p.disclosure.sellingPricePaise)}</span>
+                          <span className="block text-[11px] text-[#646E88] line-through">MRP {formatInrPaise(p.disclosure.mrpPaise)}</span>
                         </td>
                         <td className="p-3.5">
                           <span className="block font-semibold">{p.disclosure.packQuantity}</span>
@@ -1697,7 +1700,7 @@ export default function AdminPortalPage() {
                               setProductFormMsg(null);
                               setShowAddProductForm(true);
                             }}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 font-bold hover:bg-[#F7F8FA] cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#E2E5F0] bg-white px-2.5 py-1.5 font-bold hover:bg-[#F4F5FA] cursor-pointer"
                             aria-label={`Edit ${p.name}`}
                           >
                             <Pencil className="h-3.5 w-3.5" /> Edit
@@ -1726,26 +1729,26 @@ export default function AdminPortalPage() {
           {/* SEPARATE DEDICATED STOCK MANAGEMENT */}
           {activeTab === 'stock' && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-white p-4 shadow-xs">
                 <div>
                   <h2 className="font-display text-lg font-black">Stock &amp; Availability Management</h2>
-                  <p className="text-xs text-[#6B7280]">Update stock counts for added products or mark unavailable items Out of Stock on the customer website.</p>
+                  <p className="text-xs text-[#646E88]">Update stock counts for added products or mark unavailable items Out of Stock on the customer website.</p>
                 </div>
-                <span className="rounded-lg bg-[#FFF7ED] border border-[#FDBA74] px-3 py-1.5 text-xs font-extrabold text-[#C2410C]">
+                <span className="rounded-lg bg-[#EEEDFC] border border-[#C7C3F6] px-3 py-1.5 text-xs font-extrabold text-[#4B3ED4]">
                   {outOfStockCount} Product{outOfStockCount === 1 ? '' : 's'} Currently Out of Stock
                 </span>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-4 text-xs">
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Added Products</p><p className="mt-1 text-xl font-black text-[#111827]">{products.length}</p></div>
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">In Stock &amp; Live</p><p className="mt-1 text-xl font-black text-[#15803D]">{inStockCount}</p></div>
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Low Stock (≤ 5)</p><p className="mt-1 text-xl font-black text-[#C2410C]">{lowStockCount}</p></div>
+                <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Added Products</p><p className="mt-1 text-xl font-black text-[#141D38]">{products.length}</p></div>
+                <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">In Stock &amp; Live</p><p className="mt-1 text-xl font-black text-[#15803D]">{inStockCount}</p></div>
+                <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Low Stock (≤ 5)</p><p className="mt-1 text-xl font-black text-[#4B3ED4]">{lowStockCount}</p></div>
                 <div className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4"><p className="text-[#DC2626] font-bold">Out of Stock</p><p className="mt-1 text-xl font-black text-[#DC2626]">{outOfStockCount}</p></div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 text-xs shadow-xs">
-                <div className="flex flex-1 min-w-[200px] items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
-                  <Search className="h-4 w-4 text-[#6B7280]" />
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E2E5F0] bg-white p-3.5 text-xs shadow-xs">
+                <div className="flex flex-1 min-w-[200px] items-center gap-2 rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2">
+                  <Search className="h-4 w-4 text-[#646E88]" />
                   <input type="search" value={stockSearch} onChange={(e) => setStockSearch(e.target.value)} placeholder="Search stock by SKU or product..." className="w-full bg-transparent focus:outline-none" />
                 </div>
                 {(['ALL', 'IN_STOCK', 'LOW_STOCK', 'OUT_OF_STOCK', 'NIGHTBITE_STOCK', 'CANTEEN_FRESH'] as const).map((f) => (
@@ -1754,7 +1757,7 @@ export default function AdminPortalPage() {
                     type="button"
                     onClick={() => setStockFilter(f)}
                     className={`rounded-lg px-2.5 py-1.5 font-bold cursor-pointer ${
-                      stockFilter === f ? 'bg-[#111827] text-white' : 'bg-[#F7F8FA] text-[#4B5563]'
+                      stockFilter === f ? 'bg-[#141D38] text-white' : 'bg-[#F4F5FA] text-[#475069]'
                     }`}
                   >
                     {f === 'ALL' ? 'All' : f === 'IN_STOCK' ? 'In Stock' : f === 'LOW_STOCK' ? `Low (${lowStockCount})` : f === 'OUT_OF_STOCK' ? `Out of Stock (${outOfStockCount})` : f === 'NIGHTBITE_STOCK' ? 'Our Snacks' : 'Canteen'}
@@ -1762,9 +1765,9 @@ export default function AdminPortalPage() {
                 ))}
               </div>
 
-              <div className="overflow-x-auto rounded-2xl border border-[#E5E7EB] bg-white shadow-xs">
+              <div className="overflow-x-auto rounded-2xl border border-[#E2E5F0] bg-white shadow-xs">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-[#E5E7EB] bg-[#FAFAFC] text-[#6B7280]">
+                  <thead className="border-b border-[#E2E5F0] bg-[#F8F9FC] text-[#646E88]">
                     <tr><th className="p-3.5">Product</th><th className="p-3.5">Storefront Badge</th><th className="p-3.5">Stock Quantity</th><th className="p-3.5 text-right">Quick Stock &amp; Out of Stock Toggle</th></tr>
                   </thead>
                   <tbody className="divide-y divide-[#F3F4F6]">
@@ -1797,10 +1800,10 @@ export default function AdminPortalPage() {
                         <tr key={p.id} className={isOut ? 'bg-[#FEF2F2]/40' : ''}>
                           <td className="p-3.5">
                             <div className="flex items-center gap-2.5">
-                              <img src={p.imageUrl} alt={p.name} className="h-9 w-9 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] object-contain p-0.5 shrink-0" />
+                              <img src={p.imageUrl} alt={p.name} className="h-9 w-9 rounded-lg border border-[#E2E5F0] bg-[#F4F5FA] object-contain p-0.5 shrink-0" />
                               <div>
-                                <span className="font-mono text-[10px] font-bold text-[#6B7280] block">{p.sku}</span>
-                                <span className="font-extrabold text-[#111827]">{p.name}</span>
+                                <span className="font-mono text-[10px] font-bold text-[#646E88] block">{p.sku}</span>
+                                <span className="font-extrabold text-[#141D38]">{p.name}</span>
                               </div>
                             </div>
                           </td>
@@ -1810,7 +1813,7 @@ export default function AdminPortalPage() {
                                 OUT OF STOCK
                               </span>
                             ) : isLow ? (
-                              <span className="rounded-full bg-[#FFF7ED] border border-[#FDBA74] px-2.5 py-1 text-[10px] font-black text-[#C2410C]">
+                              <span className="rounded-full bg-[#EEEDFC] border border-[#C7C3F6] px-2.5 py-1 text-[10px] font-black text-[#4B3ED4]">
                                 LOW STOCK ({p.availableQty})
                               </span>
                             ) : (
@@ -1827,7 +1830,7 @@ export default function AdminPortalPage() {
                                   min="0"
                                   value={draftVal}
                                   onChange={(e) => setStockDrafts((d) => ({ ...d, [p.id]: e.target.value }))}
-                                  className="w-20 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1.5 font-extrabold"
+                                  className="w-20 rounded-lg border border-[#E2E5F0] bg-[#F4F5FA] px-2.5 py-1.5 font-extrabold"
                                 />
                                 <NbButton
                                   type="button"
@@ -1842,7 +1845,7 @@ export default function AdminPortalPage() {
                                 </NbButton>
                               </div>
                             ) : (
-                              <span className="text-[#6B7280] font-semibold">Prepared Fresh (Kitchen Toggle)</span>
+                              <span className="text-[#646E88] font-semibold">Prepared Fresh (Kitchen Toggle)</span>
                             )}
                           </td>
                           <td className="p-3.5 text-right space-x-1.5">
@@ -1855,7 +1858,7 @@ export default function AdminPortalPage() {
                                     setStockDrafts((d) => ({ ...d, [p.id]: String(q) }));
                                     applyStockUpdate(q, q > 0);
                                   }}
-                                  className="rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 font-extrabold hover:bg-[#F7F8FA] cursor-pointer"
+                                  className="rounded-lg border border-[#E2E5F0] bg-white px-2 py-1 font-extrabold hover:bg-[#F4F5FA] cursor-pointer"
                                 >
                                   -1
                                 </button>
@@ -1866,7 +1869,7 @@ export default function AdminPortalPage() {
                                     setStockDrafts((d) => ({ ...d, [p.id]: String(q) }));
                                     applyStockUpdate(q, true);
                                   }}
-                                  className="rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 font-extrabold hover:bg-[#F7F8FA] cursor-pointer"
+                                  className="rounded-lg border border-[#E2E5F0] bg-white px-2 py-1 font-extrabold hover:bg-[#F4F5FA] cursor-pointer"
                                 >
                                   +5
                                 </button>
@@ -1877,7 +1880,7 @@ export default function AdminPortalPage() {
                                     setStockDrafts((d) => ({ ...d, [p.id]: String(q) }));
                                     applyStockUpdate(q, true);
                                   }}
-                                  className="rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 font-extrabold hover:bg-[#F7F8FA] cursor-pointer"
+                                  className="rounded-lg border border-[#E2E5F0] bg-white px-2 py-1 font-extrabold hover:bg-[#F4F5FA] cursor-pointer"
                                 >
                                   +10
                                 </button>
@@ -1918,13 +1921,13 @@ export default function AdminPortalPage() {
           {activeTab === 'overview' && (
             <div className="space-y-5">
               <section className="grid gap-4 sm:grid-cols-4 text-xs">
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Gross Merchandise Value</p><p className="mt-1 text-xl font-black">{formatInrPaise(totalGmvPaise)}</p></div>
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Our Snacks Revenue</p><p className="mt-1 text-xl font-black">{formatInrPaise(ownedGrossPaise)}</p></div>
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Commission Earned</p><p className="mt-1 text-xl font-black text-[#15803D]">{formatInrPaise(partnerSplit.commissionPaise)}</p></div>
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Active Hostels</p><p className="mt-1 text-xl font-black">{hostels.filter((h) => h.isServiceable !== false).length}</p></div>
+                <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Gross Merchandise Value</p><p className="mt-1 text-xl font-black">{formatInrPaise(totalGmvPaise)}</p></div>
+                <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Our Snacks Revenue</p><p className="mt-1 text-xl font-black">{formatInrPaise(ownedGrossPaise)}</p></div>
+                <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Commission Earned</p><p className="mt-1 text-xl font-black text-[#15803D]">{formatInrPaise(partnerSplit.commissionPaise)}</p></div>
+                <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Active Hostels</p><p className="mt-1 text-xl font-black">{hostels.filter((h) => h.isServiceable !== false).length}</p></div>
               </section>
               <section className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex items-center justify-between">
+                <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 flex items-center justify-between">
                   <span className="font-bold text-sm">Maintenance Mode</span>
                   <NbButton
                     size="sm"
@@ -1940,7 +1943,7 @@ export default function AdminPortalPage() {
                     {maintenanceMode ? 'ACTIVE' : 'Enable'}
                   </NbButton>
                 </div>
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex items-center justify-between">
+                <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 flex items-center justify-between">
                   <span className="font-bold text-sm">Emergency Campus Suspension</span>
                   <NbButton
                     size="sm"
@@ -1957,10 +1960,10 @@ export default function AdminPortalPage() {
                   </NbButton>
                 </div>
               </section>
-              <section className="rounded-2xl border border-[#E5E7EB] bg-white p-6 space-y-4 text-xs">
+              <section className="rounded-2xl border border-[#E2E5F0] bg-white p-6 space-y-4 text-xs">
                 <div>
-                  <h2 className="font-display text-base font-black text-[#111827]">Delivery Charges &amp; Processing Fee (No Taxes)</h2>
-                  <p className="text-[#6B7280] mt-0.5">Configure the only two charges applied at checkout: Delivery Charges and Processing Fee.</p>
+                  <h2 className="font-display text-base font-black text-[#141D38]">Delivery Charges &amp; Processing Fee (No Taxes)</h2>
+                  <p className="text-[#646E88] mt-0.5">Configure the only two charges applied at checkout: Delivery Charges and Processing Fee.</p>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div>
@@ -1972,7 +1975,7 @@ export default function AdminPortalPage() {
                       step="1"
                       value={Math.round(deliveryFeePaise / 100)}
                       onChange={(e) => setDeliveryFeePaise(Math.max(0, Math.round(Number(e.target.value || 0) * 100)))}
-                      className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-bold"
+                      className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-bold"
                     />
                   </div>
                   <div>
@@ -1984,7 +1987,7 @@ export default function AdminPortalPage() {
                       step="1"
                       value={Math.round(processingFeePaise / 100)}
                       onChange={(e) => setProcessingFeePaise(Math.max(0, Math.round(Number(e.target.value || 0) * 100)))}
-                      className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-bold"
+                      className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-bold"
                     />
                   </div>
                   <div>
@@ -1995,12 +1998,12 @@ export default function AdminPortalPage() {
                       min="0"
                       value={commissionBps}
                       onChange={(e) => setCommissionBps(Math.max(0, Number(e.target.value || 0)))}
-                      className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2"
+                      className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2"
                     />
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#F3F4F6]">
-                  <p className="text-[#4B5563]">
+                  <p className="text-[#475069]">
                     Active Customer Charges: <strong>Delivery {formatInrPaise(deliveryFeePaise)}</strong> + <strong>Processing {formatInrPaise(processingFeePaise)}</strong> (Taxes: ₹0)
                   </p>
                   <NbButton
@@ -2022,7 +2025,7 @@ export default function AdminPortalPage() {
           )}
 
           {activeTab === 'partners' && (
-            <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-4 shadow-xs max-w-md">
+            <section className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-4 shadow-xs max-w-md">
               <div className="flex justify-between items-center"><h2 className="font-bold">Hostel Courtyard Canteen</h2><span className="rounded-full bg-[#F0FDF4] px-2 py-0.5 text-[10px] font-bold text-[#15803D]">APPROVED</span></div>
               <div className="flex justify-between items-center text-xs">
                 <span className="font-bold">Accepting Orders: {canteenAccepting ? 'OPEN' : 'PAUSED'}</span>
@@ -2051,7 +2054,7 @@ export default function AdminPortalPage() {
                     setCanteenCapacity(cap);
                     persistAdminConfig({ canteenCapacity: cap });
                   }}
-                  className="w-full accent-[#C2410C]"
+                  className="w-full accent-[#4B3ED4]"
                 />
               </div>
             </section>
@@ -2070,15 +2073,15 @@ export default function AdminPortalPage() {
                   addAudit('GRN_BATCH_RECORDED', `${grnSku} · ${grnBatch.toUpperCase()} (${grnQty} units)`);
                   setGrnBatch('');
                 }}
-                className="grid gap-3 sm:grid-cols-4 rounded-2xl border border-[#E5E7EB] bg-white p-4 text-xs items-end"
+                className="grid gap-3 sm:grid-cols-4 rounded-2xl border border-[#E2E5F0] bg-white p-4 text-xs items-end"
               >
                 <div><label className="block font-bold mb-1">SKU</label><select value={grnSku} onChange={(e) => setGrnSku(e.target.value)} className="w-full rounded-xl border px-3 py-2">{products.filter((p) => p.fulfillmentSource === 'NIGHTBITE_STOCK').map((p) => <option key={p.sku} value={p.sku}>{p.sku}</option>)}</select></div>
                 <div><label className="block font-bold mb-1">Batch Code</label><input required value={grnBatch} onChange={(e) => setGrnBatch(e.target.value)} placeholder="e.g. BATCH-003" className="w-full rounded-xl border px-3 py-2 uppercase" /></div>
                 <div><label className="block font-bold mb-1">Qty</label><input type="number" min={1} value={grnQty} onChange={(e) => setGrnQty(Number(e.target.value))} className="w-full rounded-xl border px-3 py-2" /></div>
                 <NbButton type="submit" size="sm">Record GRN</NbButton>
               </form>
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white overflow-x-auto text-xs">
-                <table className="w-full text-left"><thead className="border-b bg-[#FAFAFC]"><tr><th className="p-3">SKU</th><th className="p-3">Batch</th><th className="p-3">Avail</th><th className="p-3">Status</th><th className="p-3">Action</th></tr></thead>
+              <div className="rounded-2xl border border-[#E2E5F0] bg-white overflow-x-auto text-xs">
+                <table className="w-full text-left"><thead className="border-b bg-[#F8F9FC]"><tr><th className="p-3">SKU</th><th className="p-3">Batch</th><th className="p-3">Avail</th><th className="p-3">Status</th><th className="p-3">Action</th></tr></thead>
                   <tbody className="divide-y">{batches.map((b) => <tr key={b.id}><td className="p-3 font-mono">{b.sku}</td><td className="p-3">{b.batchCode}</td><td className="p-3 font-bold">{b.qtyAvailable}</td><td className="p-3">{b.status}</td><td className="p-3"><NbButton size="sm" variant="secondary" onClick={() => persistAdminBatches(batches.map((x) => x.id === b.id ? { ...x, status: x.status === 'ACTIVE' ? 'QUARANTINED' : 'ACTIVE' } : x))}>{b.status === 'ACTIVE' ? 'Quarantine' : 'Restore'}</NbButton></td></tr>)}</tbody>
                 </table>
               </div>
@@ -2086,7 +2089,7 @@ export default function AdminPortalPage() {
           )}
 
           {activeTab === 'support' && (
-            <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6 space-y-4 shadow-xs">
+            <div className="rounded-2xl border border-[#E2E5F0] bg-white p-6 space-y-4 shadow-xs">
               <div className="flex flex-wrap justify-between items-center gap-2">
                 <h2 className="font-display text-lg font-black">Customer Grievance Desk</h2>
                 <NbButton
@@ -2115,14 +2118,14 @@ export default function AdminPortalPage() {
                     key={f}
                     type="button"
                     onClick={() => setTicketFilter(f)}
-                    className={`rounded-lg px-2.5 py-1 cursor-pointer ${ticketFilter === f ? 'bg-[#111827] text-white' : 'bg-[#F7F8FA] text-[#4B5563]'}`}
+                    className={`rounded-lg px-2.5 py-1 cursor-pointer ${ticketFilter === f ? 'bg-[#141D38] text-white' : 'bg-[#F4F5FA] text-[#475069]'}`}
                   >
                     {f}
                   </button>
                 ))}
               </div>
               {tickets.filter((t) => ticketFilter === 'ALL' || t.status === ticketFilter).length === 0 ? (
-                <p className="text-xs text-[#6B7280]">No matching support tickets.</p>
+                <p className="text-xs text-[#646E88]">No matching support tickets.</p>
               ) : (
                 tickets
                   .filter((t) => ticketFilter === 'ALL' || t.status === ticketFilter)
@@ -2138,11 +2141,11 @@ export default function AdminPortalPage() {
                       }
                     };
                     return (
-                      <div key={t.id} className="border border-[#E5E7EB] rounded-xl p-4 text-xs flex flex-wrap justify-between items-start gap-3">
+                      <div key={t.id} className="border border-[#E2E5F0] rounded-xl p-4 text-xs flex flex-wrap justify-between items-start gap-3">
                         <div className="space-y-1">
-                          <p className="font-extrabold text-[#111827]">{t.ticketNumber} · {t.subject}</p>
-                          <p className="text-[#6B7280]">{t.customerName} ({t.hostelLabel}) · {t.category}{t.orderNumber ? ` · Order ${t.orderNumber}` : ''}</p>
-                          <p className="text-[#4B5563]">{t.message}</p>
+                          <p className="font-extrabold text-[#141D38]">{t.ticketNumber} · {t.subject}</p>
+                          <p className="text-[#646E88]">{t.customerName} ({t.hostelLabel}) · {t.category}{t.orderNumber ? ` · Order ${t.orderNumber}` : ''}</p>
+                          <p className="text-[#475069]">{t.message}</p>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="rounded bg-[#F0FDF4] px-2 py-1 font-extrabold text-[#15803D]">{t.status}</span>
@@ -2162,16 +2165,16 @@ export default function AdminPortalPage() {
 
           {activeTab === 'finance' && (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex flex-wrap justify-between items-center gap-3">
-                <div><h2 className="font-bold">Weekly Settlement #STL-W50</h2><p className="text-xs text-[#6B7280]">Status: {settlementStatus} {utr ? `· UTR: ${utr}` : ''}</p></div>
+              <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 flex flex-wrap justify-between items-center gap-3">
+                <div><h2 className="font-bold">Weekly Settlement #STL-W50</h2><p className="text-xs text-[#646E88]">Status: {settlementStatus} {utr ? `· UTR: ${utr}` : ''}</p></div>
                 <div className="flex gap-2">
                   {settlementStatus === 'PENDING_APPROVAL' && <NbButton size="sm" onClick={() => { setSettlementStatus('APPROVED'); addAudit('SETTLEMENT_APPROVED', '#STL-W50'); }}>Approve</NbButton>}
                   {settlementStatus === 'APPROVED' && (<><input value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="UTR Ref" className="border rounded px-2 py-1 text-xs" /><NbButton size="sm" onClick={() => { if (utr.trim()) { setSettlementStatus('PAID'); addAudit('SETTLEMENT_PAID', `#STL-W50 UTR: ${utr.trim()}`); } }}>Mark Paid</NbButton></>)}
                 </div>
               </div>
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 text-xs space-y-2">
+              <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 text-xs space-y-2">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-sm flex items-center gap-1.5"><ClipboardList className="h-4 w-4 text-[#C2410C]" /> Audit Log ({auditLogs.length})</h3>
+                  <h3 className="font-bold text-sm flex items-center gap-1.5"><ClipboardList className="h-4 w-4 text-[#4B3ED4]" /> Audit Log ({auditLogs.length})</h3>
                   <NbButton
                     size="sm"
                     variant="secondary"
@@ -2200,13 +2203,13 @@ export default function AdminPortalPage() {
                   </NbButton>
                 </div>
                 {auditLogs.length === 0 ? (
-                  <p className="text-[#6B7280]">No audit actions recorded yet.</p>
+                  <p className="text-[#646E88]">No audit actions recorded yet.</p>
                 ) : (
-                  auditLogs.map((a) => <div key={a.id} className="flex justify-between border-b py-1.5"><span><strong>{a.action}</strong> {a.detail}</span><span className="text-[#6B7280]">{new Date(a.timestamp).toLocaleTimeString()}</span></div>)
+                  auditLogs.map((a) => <div key={a.id} className="flex justify-between border-b py-1.5"><span><strong>{a.action}</strong> {a.detail}</span><span className="text-[#646E88]">{new Date(a.timestamp).toLocaleTimeString()}</span></div>)
                 )}
               </div>
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white overflow-x-auto text-xs">
-                <table className="w-full text-left"><thead className="border-b bg-[#FAFAFC]"><tr><th className="p-3">Account (Zero-Tax Policy)</th><th className="p-3">Side</th><th className="p-3">Amount</th></tr></thead>
+              <div className="rounded-2xl border border-[#E2E5F0] bg-white overflow-x-auto text-xs">
+                <table className="w-full text-left"><thead className="border-b bg-[#F8F9FC]"><tr><th className="p-3">Account (Zero-Tax Policy)</th><th className="p-3">Side</th><th className="p-3">Amount</th></tr></thead>
                   <tbody className="divide-y">{sampleJournal.map((j, i) => <tr key={i}><td className="p-3 font-mono">{j.accountCode}</td><td className="p-3 font-bold">{j.side}</td><td className="p-3">{formatInrPaise(j.amountPaise)}</td></tr>)}</tbody>
                 </table>
               </div>

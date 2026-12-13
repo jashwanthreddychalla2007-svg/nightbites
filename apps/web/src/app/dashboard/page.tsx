@@ -42,15 +42,15 @@ export default function CustomerDashboardPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 space-y-7">
       {/* Header */}
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E7EB] pb-5">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E5F0] pb-5">
         <div>
-          <span className="inline-flex items-center gap-1 rounded-md bg-[#FFF7ED] border border-[#FDBA74] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#C2410C]">
+          <span className="inline-flex items-center gap-1 rounded-md bg-[#EEEDFC] border border-[#C7C3F6] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#4B3ED4]">
             Customer Hub · {customerSession.isSignedIn ? `Signed in (${customerSession.provider})` : 'Campus Resident'}
           </span>
-          <h1 className="font-display text-2xl sm:text-3xl font-black text-[#111827] mt-1">
+          <h1 className="font-display text-2xl sm:text-3xl font-black text-[#141D38] mt-1">
             {customerSession.isSignedIn ? `Welcome back, ${customerSession.fullName}` : 'Your NIGHTBITE Dashboard'}
           </h1>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <p className="text-xs text-[#646E88] mt-0.5">
             {PILOT_CAMPUS.campusName} · {roomAddress.hostelCode} · Block {roomAddress.blockCode} {roomAddress.roomNumber ? `· Room ${roomAddress.roomNumber}` : ''}
           </p>
         </div>
@@ -63,17 +63,17 @@ export default function CustomerDashboardPage() {
 
       {/* Active Order Banner */}
       {activeOrder && (
-        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#FDBA74] bg-[#FFF7ED] p-5">
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#C7C3F6] bg-[#EEEDFC] p-5">
           <div className="space-y-1">
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#C2410C]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#4B3ED4]">
               <Clock className="h-4 w-4" /> LIVE ORDER IN PROGRESS · {activeOrder.status}
             </span>
-            <p className="font-display text-lg font-black text-[#111827]">
+            <p className="font-display text-lg font-black text-[#141D38]">
               {activeOrder.orderNumber} · {formatInrPaise(activeOrder.pricing.totalPayablePaise)} ({activeOrder.hostelLabel})
             </p>
             {activeOrder.handoverOtpPreview && (
-              <p className="text-xs font-bold text-[#111827]">
-                Room Handover OTP: <span className="rounded bg-[#111827] px-2 py-0.5 font-mono text-white">{activeOrder.handoverOtpPreview}</span>
+              <p className="text-xs font-bold text-[#141D38]">
+                Room Handover OTP: <span className="rounded bg-[#141D38] px-2 py-0.5 font-mono text-white">{activeOrder.handoverOtpPreview}</span>
               </p>
             )}
           </div>
@@ -85,53 +85,53 @@ export default function CustomerDashboardPage() {
 
       {/* KPI Grid */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
-        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-1.5 shadow-xs">
-          <p className="flex items-center gap-1.5 font-bold text-[#6B7280]"><Package className="h-4 w-4 text-[#C2410C]" /> Total Orders</p>
-          <p className="text-2xl font-black text-[#111827]">{orders.length}</p>
-          <Link href="/orders" className="text-[#C2410C] font-extrabold hover:underline inline-block">View Order History →</Link>
+        <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-1.5 shadow-xs">
+          <p className="flex items-center gap-1.5 font-bold text-[#646E88]"><Package className="h-4 w-4 text-[#4B3ED4]" /> Total Orders</p>
+          <p className="text-2xl font-black text-[#141D38]">{orders.length}</p>
+          <Link href="/orders" className="text-[#4B3ED4] font-extrabold hover:underline inline-block">View Order History →</Link>
         </div>
 
-        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-1.5 shadow-xs">
-          <p className="flex items-center gap-1.5 font-bold text-[#6B7280]"><ShoppingBag className="h-4 w-4 text-[#111827]" /> Active Bag</p>
-          <p className="text-2xl font-black text-[#111827]">{cartItems.reduce((s, i) => s + i.quantity, 0)} items</p>
+        <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-1.5 shadow-xs">
+          <p className="flex items-center gap-1.5 font-bold text-[#646E88]"><ShoppingBag className="h-4 w-4 text-[#141D38]" /> Active Bag</p>
+          <p className="text-2xl font-black text-[#141D38]">{cartItems.reduce((s, i) => s + i.quantity, 0)} items</p>
           <button
             type="button"
             onClick={() => setCartOpen(true)}
-            className="text-[#C2410C] font-extrabold hover:underline cursor-pointer"
+            className="text-[#4B3ED4] font-extrabold hover:underline cursor-pointer"
           >
             {pricing ? `${formatInrPaise(pricing.totalPayablePaise)} · Open Cart →` : 'Browse items →'}
           </button>
         </div>
 
-        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-1.5 shadow-xs">
-          <p className="flex items-center gap-1.5 font-bold text-[#6B7280]"><MapPin className="h-4 w-4 text-[#C2410C]" /> Hostel Room</p>
-          <p className="text-sm font-black text-[#111827]">
+        <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-1.5 shadow-xs">
+          <p className="flex items-center gap-1.5 font-bold text-[#646E88]"><MapPin className="h-4 w-4 text-[#4B3ED4]" /> Hostel Room</p>
+          <p className="text-sm font-black text-[#141D38]">
             {roomAddress.hostelCode} · Blk {roomAddress.blockCode} {roomAddress.roomNumber ? `· Rm ${roomAddress.roomNumber}` : ''}
           </p>
-          <Link href="/account/locations" className="text-[#C2410C] font-extrabold hover:underline inline-block">Edit Room / Block →</Link>
+          <Link href="/account/locations" className="text-[#4B3ED4] font-extrabold hover:underline inline-block">Edit Room / Block →</Link>
         </div>
 
-        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-1.5 shadow-xs">
-          <p className="flex items-center gap-1.5 font-bold text-[#6B7280]"><ShieldCheck className="h-4 w-4 text-[#15803D]" /> DPDP Privacy &amp; Care</p>
-          <p className="text-sm font-black text-[#111827]">48h Ticket SLA</p>
+        <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-1.5 shadow-xs">
+          <p className="flex items-center gap-1.5 font-bold text-[#646E88]"><ShieldCheck className="h-4 w-4 text-[#15803D]" /> DPDP Privacy &amp; Care</p>
+          <p className="text-sm font-black text-[#141D38]">48h Ticket SLA</p>
           <div className="flex gap-3">
-            <Link href="/account/privacy" className="text-[#C2410C] font-extrabold hover:underline">Privacy</Link>
-            <Link href="/support/tickets" className="text-[#C2410C] font-extrabold hover:underline">Support</Link>
+            <Link href="/account/privacy" className="text-[#4B3ED4] font-extrabold hover:underline">Privacy</Link>
+            <Link href="/support/tickets" className="text-[#4B3ED4] font-extrabold hover:underline">Support</Link>
           </div>
         </div>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <section className="lg:col-span-7 rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-4 shadow-xs">
+        <section className="lg:col-span-7 rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-4 shadow-xs">
           <div className="flex items-center justify-between border-b border-[#F3F4F6] pb-3">
-            <h2 className="font-display text-lg font-black text-[#111827]">Recent Orders &amp; Quick Reorder</h2>
-            <Link href="/orders" className="text-xs font-extrabold text-[#C2410C] hover:underline">See All</Link>
+            <h2 className="font-display text-lg font-black text-[#141D38]">Recent Orders &amp; Quick Reorder</h2>
+            <Link href="/orders" className="text-xs font-extrabold text-[#4B3ED4] hover:underline">See All</Link>
           </div>
 
           {orders.length === 0 ? (
-            <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-8 text-center space-y-3">
-              <p className="text-sm font-bold text-[#111827]">No orders placed yet</p>
-              <p className="text-xs text-[#6B7280]">Order snacks from NIGHTBITE Pantry or fresh meals from Canteen.</p>
+            <div className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-8 text-center space-y-3">
+              <p className="text-sm font-bold text-[#141D38]">No orders placed yet</p>
+              <p className="text-xs text-[#646E88]">Order snacks from NIGHTBITE Pantry or fresh meals from Canteen.</p>
               <div className="flex justify-center gap-2">
                 <Link href="/snacks"><NbButton size="sm">Our Snacks</NbButton></Link>
                 <Link href="/fresh-meals"><NbButton size="sm" variant="accent">Canteen Menu</NbButton></Link>
@@ -140,10 +140,10 @@ export default function CustomerDashboardPage() {
           ) : (
             <div className="space-y-3">
               {orders.slice(0, 5).map((o) => (
-                <div key={o.orderId} className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-4 flex flex-wrap items-center justify-between gap-3">
+                <div key={o.orderId} className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-extrabold text-[#111827]">{o.orderNumber} · {o.hostelCode} Blk {o.blockCode} Rm {o.roomNumber}</p>
-                    <p className="text-xs text-[#6B7280]">{o.paymentMethod} · {formatInrPaise(o.pricing.totalPayablePaise)}</p>
+                    <p className="text-sm font-extrabold text-[#141D38]">{o.orderNumber} · {o.hostelCode} Blk {o.blockCode} Rm {o.roomNumber}</p>
+                    <p className="text-xs text-[#646E88]">{o.paymentMethod} · {formatInrPaise(o.pricing.totalPayablePaise)}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="rounded-lg bg-[#F0FDF4] px-2.5 py-1 text-[11px] font-extrabold text-[#15803D]">
@@ -161,19 +161,19 @@ export default function CustomerDashboardPage() {
         </section>
 
         <section className="lg:col-span-5 space-y-4">
-          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-3 shadow-xs">
-            <h2 className="font-display text-lg font-black text-[#111827] flex items-center gap-2">
+          <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-3 shadow-xs">
+            <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
               <Heart className="h-4 w-4 text-[#DC2626]" /> Saved Favorites
             </h2>
             {favProducts.length === 0 ? (
-              <p className="text-xs text-[#6B7280]">Tap Save on any product card to pin snacks here for 1-tap reorder.</p>
+              <p className="text-xs text-[#646E88]">Tap Save on any product card to pin snacks here for 1-tap reorder.</p>
             ) : (
               <div className="space-y-2">
                 {favProducts.map((p) => {
                   const qty = cartItems.find((i) => i.variantId === p.variantId)?.quantity ?? 0;
                   return (
-                    <div key={p.id} className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-3 text-xs">
-                      <Link href={`/products/${p.slug}`} className="font-bold text-[#111827] hover:text-[#C2410C] truncate pr-2">
+                    <div key={p.id} className="flex items-center justify-between rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-3 text-xs">
+                      <Link href={`/products/${p.slug}`} className="font-bold text-[#141D38] hover:text-[#4B3ED4] truncate pr-2">
                         {p.name}
                       </Link>
                       {qty === 0 ? (
@@ -181,7 +181,7 @@ export default function CustomerDashboardPage() {
                           Add · {formatInrPaise(p.disclosure.sellingPricePaise)}
                         </NbButton>
                       ) : (
-                        <div className="inline-flex items-center rounded-lg bg-[#111827] text-white">
+                        <div className="inline-flex items-center rounded-lg bg-[#141D38] text-white">
                           <button type="button" onClick={() => decrementFromCart(p.variantId)} className="px-2 py-1 font-black cursor-pointer">−</button>
                           <span className="px-1.5 font-black">{qty}</span>
                           <button type="button" onClick={() => addToCart(p)} className="px-2 py-1 font-black cursor-pointer">+</button>
@@ -194,30 +194,30 @@ export default function CustomerDashboardPage() {
             )}
           </div>
 
-          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-2.5 text-xs shadow-xs">
-            <h2 className="font-display text-sm font-black text-[#111827] flex items-center gap-2">
-              <Tag className="h-4 w-4 text-[#C2410C]" /> Campus Promo Vault
+          <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-2.5 text-xs shadow-xs">
+            <h2 className="font-display text-sm font-black text-[#141D38] flex items-center gap-2">
+              <Tag className="h-4 w-4 text-[#4B3ED4]" /> Campus Promo Vault
             </h2>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => applyCouponCode('WELCOME20')} className="rounded-xl border border-dashed border-[#C2410C] bg-[#FFF7ED] p-2.5 text-left cursor-pointer hover:bg-[#FFEDD5]">
-                <p className="font-black text-[#C2410C]">WELCOME20</p>
-                <p className="text-[11px] text-[#4B5563]">20% off ₹99+ (1st order)</p>
+              <button type="button" onClick={() => applyCouponCode('WELCOME20')} className="rounded-xl border border-dashed border-[#4B3ED4] bg-[#EEEDFC] p-2.5 text-left cursor-pointer hover:bg-[#E0DEFA]">
+                <p className="font-black text-[#4B3ED4]">WELCOME20</p>
+                <p className="text-[11px] text-[#475069]">20% off ₹99+ (1st order)</p>
               </button>
-              <button type="button" onClick={() => applyCouponCode('STUDY50')} className="rounded-xl border border-dashed border-[#111827] bg-[#F7F8FA] p-2.5 text-left cursor-pointer hover:bg-[#EFF1F5]">
-                <p className="font-black text-[#111827]">STUDY50</p>
-                <p className="text-[11px] text-[#4B5563]">Flat ₹25 off ₹149+</p>
+              <button type="button" onClick={() => applyCouponCode('STUDY50')} className="rounded-xl border border-dashed border-[#141D38] bg-[#F4F5FA] p-2.5 text-left cursor-pointer hover:bg-[#EFF1F5]">
+                <p className="font-black text-[#141D38]">STUDY50</p>
+                <p className="text-[11px] text-[#475069]">Flat ₹25 off ₹149+</p>
               </button>
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-2 text-xs shadow-xs">
-            <h2 className="font-display text-sm font-black text-[#111827] flex items-center gap-2">
-              <Ticket className="h-4 w-4 text-[#C2410C]" /> Account &amp; Privacy Controls
+          <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-2 text-xs shadow-xs">
+            <h2 className="font-display text-sm font-black text-[#141D38] flex items-center gap-2">
+              <Ticket className="h-4 w-4 text-[#4B3ED4]" /> Account &amp; Privacy Controls
             </h2>
             <div className="grid grid-cols-2 gap-2 pt-1">
-              <Link href="/support/tickets" className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-3 font-bold hover:border-[#111827]">Support Ticket</Link>
-              <Link href="/account/locations" className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-3 font-bold hover:border-[#111827]">Hostel &amp; Room</Link>
-              <Link href="/account/privacy" className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-3 font-bold hover:border-[#111827]">Export DPDP Data</Link>
+              <Link href="/support/tickets" className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-3 font-bold hover:border-[#141D38]">Support Ticket</Link>
+              <Link href="/account/locations" className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-3 font-bold hover:border-[#141D38]">Hostel &amp; Room</Link>
+              <Link href="/account/privacy" className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-3 font-bold hover:border-[#141D38]">Export DPDP Data</Link>
               <Link href="/account/delete" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 font-bold text-[#DC2626]">Delete Account</Link>
             </div>
           </div>

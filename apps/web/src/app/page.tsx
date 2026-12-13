@@ -41,14 +41,14 @@ function CategoryCarouselRow({
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#111827]">{title}</h3>
+        <h3 className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#141D38]">{title}</h3>
         <div className="flex items-center gap-2">
           <div className="hidden sm:flex items-center gap-1">
             <button
               type="button"
               onClick={() => scrollBy(-420)}
               aria-label={`Scroll ${title} left`}
-              className="rounded-full border border-[#E5E7EB] bg-white p-1.5 hover:border-[#111827] cursor-pointer"
+              className="rounded-full border border-[#E2E5F0] bg-white p-1.5 hover:border-[#141D38] cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -56,12 +56,12 @@ function CategoryCarouselRow({
               type="button"
               onClick={() => scrollBy(420)}
               aria-label={`Scroll ${title} right`}
-              className="rounded-full border border-[#E5E7EB] bg-white p-1.5 hover:border-[#111827] cursor-pointer"
+              className="rounded-full border border-[#E2E5F0] bg-white p-1.5 hover:border-[#141D38] cursor-pointer"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
-          <Link href={seeAllHref} className="text-xs font-extrabold text-[#C2410C] hover:underline">
+          <Link href={seeAllHref} className="text-xs font-extrabold text-[#4B3ED4] hover:underline">
             See all →
           </Link>
         </div>
@@ -103,10 +103,10 @@ export default function HomePage() {
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 pt-5 pb-12">
       {/* 1. Room Address Onboarding & Status Strip */}
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-[#FAFAFC] px-4 py-3 text-xs">
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] px-4 py-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <MapPin className="h-4 w-4 text-[#C2410C]" />
-          <span className="font-bold text-[#111827]">
+          <MapPin className="h-4 w-4 text-[#4B3ED4]" />
+          <span className="font-bold text-[#141D38]">
             Delivering to: {roomAddress.hostelCode} · Block {roomAddress.blockCode}
             {roomAddress.roomNumber ? ` · Room ${roomAddress.roomNumber}` : ' · Select Room'}
           </span>
@@ -118,14 +118,14 @@ export default function HomePage() {
             {storeConfig.isOpenNow ? `LIVE · ${storeConfig.activeWindowLabel} IST` : `CLOSED · ${storeConfig.activeWindowLabel} IST`}
           </span>
           {!customerSession.isSignedIn && (
-            <Link href="/login" className="rounded-lg bg-[#FFF7ED] border border-[#FDBA74] px-2.5 py-0.5 font-extrabold text-[#C2410C] hover:bg-[#FFEDD5]">
+            <Link href="/login" className="rounded-lg bg-[#EEEDFC] border border-[#C7C3F6] px-2.5 py-0.5 font-extrabold text-[#4B3ED4] hover:bg-[#4B3ED4] hover:text-white transition-colors">
               Sign in &amp; Set Room No →
             </Link>
           )}
         </div>
-        <div className="flex items-center gap-4 text-[11px] font-bold text-[#4B5563]">
+        <div className="flex items-center gap-4 text-[11px] font-bold text-[#475069]">
           <span className="flex items-center gap-1"><ShieldCheck className="h-3.5 w-3.5 text-[#15803D]" /> OTP Room Drop</span>
-          <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-[#C2410C]" /> Cash on Delivery &amp; UPI</span>
+          <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-[#4B3ED4]" /> Cash on Delivery &amp; UPI</span>
         </div>
       </section>
 
@@ -133,25 +133,25 @@ export default function HomePage() {
       <section aria-label="Choose Storefront" className="grid gap-4 md:grid-cols-2">
         <Link
           href="/snacks"
-          className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#E5E7EB] bg-white p-6 shadow-xs transition-all hover:border-[#111827] hover:shadow-md"
+          className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#E2E5F0] bg-white p-6 shadow-xs transition-all hover:border-[#4B3ED4] hover:shadow-md"
         >
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111827] px-3 py-1 text-[10px] font-extrabold tracking-wider text-white">
-                <Package className="h-3 w-3 text-[#FB923C]" /> NIGHTBITE PANTRY · {ourSnacks.length} ITEMS
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#141D38] px-3 py-1 text-[10px] font-extrabold tracking-wider text-white">
+                <Package className="h-3 w-3 text-[#F9BA3E]" /> NIGHTBITE PANTRY · {ourSnacks.length} ITEMS
               </span>
-              <h1 className="font-display text-2xl sm:text-3xl font-black text-[#111827]">
+              <h1 className="font-display text-2xl sm:text-3xl font-black text-[#141D38]">
                 Our Snacks &amp; Drinks
               </h1>
-              <p className="text-xs sm:text-sm text-[#4B5563] max-w-md">
+              <p className="text-xs sm:text-sm text-[#475069] max-w-md">
                 Chips, cold brew coffee, chocolates, cup noodles &amp; biscuits stocked in our campus pantry. Ready for instant room drop in 10–15 mins.
               </p>
             </div>
             <img src="/images/products/chips.svg" alt="" className="h-20 w-20 sm:h-24 sm:w-24 object-contain shrink-0 transition-transform group-hover:scale-105" />
           </div>
-          <div className="mt-5 flex items-center justify-between border-t border-[#F3F4F6] pt-4 text-xs font-extrabold text-[#111827]">
+          <div className="mt-5 flex items-center justify-between border-t border-[#ECEEF6] pt-4 text-xs font-extrabold text-[#141D38]">
             <span className="text-[#15803D]">In Stock · Instant Dispatch</span>
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#111827] px-4 py-2 text-white group-hover:bg-[#C2410C] transition-colors">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#141D38] px-4 py-2 text-white group-hover:bg-[#4B3ED4] transition-colors">
               Open Our Snacks <ArrowRight className="h-3.5 w-3.5" />
             </span>
           </div>
@@ -159,27 +159,27 @@ export default function HomePage() {
 
         <Link
           href="/fresh-meals"
-          className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#E5E7EB] bg-[#FFFBF7] p-6 shadow-xs transition-all hover:border-[#C2410C] hover:shadow-md"
+          className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-[#C7C3F6] bg-[#F8F8FE] p-6 shadow-xs transition-all hover:border-[#4B3ED4] hover:shadow-md"
         >
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF7ED] border border-[#FDBA74] px-3 py-1 text-[10px] font-extrabold tracking-wider text-[#C2410C]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EEEDFC] border border-[#C7C3F6] px-3 py-1 text-[10px] font-extrabold tracking-wider text-[#4B3ED4]">
                 <ChefHat className="h-3 w-3" /> CAMPUS KITCHEN · {canteenMeals.length} ITEMS
               </span>
-              <h2 className="font-display text-2xl sm:text-3xl font-black text-[#111827]">
+              <h2 className="font-display text-2xl sm:text-3xl font-black text-[#141D38]">
                 Order from Canteen
               </h2>
-              <p className="text-xs sm:text-sm text-[#4B5563] max-w-md">
+              <p className="text-xs sm:text-sm text-[#475069] max-w-md">
                 Hot paneer wraps, double-cheese masala Maggi &amp; freshly prepared hostel canteen meals cooked on order with spice choices.
               </p>
             </div>
             <img src="/images/products/wrap.svg" alt="" className="h-20 w-20 sm:h-24 sm:w-24 object-contain shrink-0 transition-transform group-hover:scale-105" />
           </div>
-          <div className="mt-5 flex items-center justify-between border-t border-[#FDBA74]/40 pt-4 text-xs font-extrabold">
+          <div className="mt-5 flex items-center justify-between border-t border-[#C7C3F6]/50 pt-4 text-xs font-extrabold">
             <span className={storeConfig.canteenAccepting ? 'text-[#15803D]' : 'text-[#DC2626]'}>
               {storeConfig.canteenAccepting ? 'Kitchen Open · ~14 Min Prep' : 'Kitchen Temporarily Paused'}
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#C2410C] px-4 py-2 text-white group-hover:bg-[#9A3412] transition-colors">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#4B3ED4] px-4 py-2 text-white group-hover:bg-[#3D31B8] transition-colors">
               Order Fresh Meals <ArrowRight className="h-3.5 w-3.5" />
             </span>
           </div>
@@ -187,7 +187,7 @@ export default function HomePage() {
       </section>
 
       {/* 3. White Editorial Promo Banner Carousel */}
-      <section aria-label="Campus highlights" className="relative overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-xs">
+      <section aria-label="Campus highlights" className="relative overflow-hidden rounded-2xl border border-[#E2E5F0] bg-white shadow-xs">
         <Link href={activeBanner.href} className="block aspect-[5/1] min-h-[110px] w-full">
           <img src={activeBanner.imageUrl} alt={activeBanner.alt} className="h-full w-full object-cover" />
         </Link>
@@ -195,7 +195,7 @@ export default function HomePage() {
           type="button"
           onClick={() => setSlideIdx((i) => (i - 1 + carouselSlides.length) % carouselSlides.length)}
           aria-label="Previous banner"
-          className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full border border-[#E5E7EB] bg-white/95 p-1.5 text-[#111827] shadow-xs cursor-pointer"
+          className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full border border-[#E2E5F0] bg-white/95 p-1.5 text-[#141D38] shadow-xs cursor-pointer"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -203,7 +203,7 @@ export default function HomePage() {
           type="button"
           onClick={() => setSlideIdx((i) => (i + 1) % carouselSlides.length)}
           aria-label="Next banner"
-          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full border border-[#E5E7EB] bg-white/95 p-1.5 text-[#111827] shadow-xs cursor-pointer"
+          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full border border-[#E2E5F0] bg-white/95 p-1.5 text-[#141D38] shadow-xs cursor-pointer"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
@@ -212,8 +212,8 @@ export default function HomePage() {
       {/* 4. Browse by Category */}
       <section aria-labelledby="cat-heading" className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 id="cat-heading" className="font-display text-lg sm:text-xl font-extrabold text-[#111827]">Browse by Category</h2>
-          <Link href="/browse" className="text-xs font-extrabold text-[#C2410C] hover:underline">
+          <h2 id="cat-heading" className="font-display text-lg sm:text-xl font-extrabold text-[#141D38]">Browse by Category</h2>
+          <Link href="/browse" className="text-xs font-extrabold text-[#4B3ED4] hover:underline">
             View all products
           </Link>
         </div>
@@ -222,13 +222,13 @@ export default function HomePage() {
             <Link
               key={cat.slug}
               href={cat.slug === 'fresh-meals' ? '/fresh-meals' : `/categories/${cat.slug}`}
-              className="group flex flex-col items-center rounded-2xl border border-[#E5E7EB] bg-white p-3 text-center transition-all hover:border-[#111827]/40 hover:shadow-sm"
+              className="group flex flex-col items-center rounded-2xl border border-[#E2E5F0] bg-white p-3 text-center transition-all hover:border-[#4B3ED4]/45 hover:shadow-sm"
             >
-              <div className="aspect-square w-full overflow-hidden rounded-xl bg-[#F7F8FA] p-2.5 flex items-center justify-center">
+              <div className="aspect-square w-full overflow-hidden rounded-xl bg-[#F4F5FA] p-2.5 flex items-center justify-center">
                 <img src={cat.imageUrl} alt={cat.name} className="h-full w-full object-contain group-hover:scale-105 transition-transform" />
               </div>
-              <span className="mt-2 text-[11px] font-extrabold tracking-wide text-[#111827]">{cat.name}</span>
-              <span className="text-[10px] font-semibold text-[#6B7280]">{cat.badge}</span>
+              <span className="mt-2 text-[11px] font-extrabold tracking-wide text-[#141D38]">{cat.name}</span>
+              <span className="text-[10px] font-semibold text-[#646E88]">{cat.badge}</span>
             </Link>
           ))}
         </div>

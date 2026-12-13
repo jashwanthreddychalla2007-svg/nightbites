@@ -1,24 +1,26 @@
-/* NIGHTBITE Signature Daylight White Theme (Original Clean Commerce System) */
+/* Nightbite Signature Daylight White, Midnight Navy & Electric Indigo Theme */
 :root {
   --nb-bg: #ffffff;
-  --nb-bg-elevated: #fafafc;
-  --nb-surface: #f7f8fa;
-  --nb-surface-hover: #eff1f5;
-  --nb-border: #e5e7eb;
-  --nb-primary: #111827;
+  --nb-bg-elevated: #f8f9fc;
+  --nb-surface: #f4f5fa;
+  --nb-surface-hover: #eaebf5;
+  --nb-border: #e2e5f0;
+  --nb-primary: #141d38;
   --nb-on-primary: #ffffff;
-  --nb-primary-link: #c2410c;
-  --nb-brand-ember: #c2410c;
-  --nb-accent: #fff7ed;
-  --nb-on-accent: #c2410c;
-  --nb-text: #111827;
-  --nb-text-secondary: #4b5563;
-  --nb-text-muted: #6b7280;
+  --nb-primary-link: #4b3ed4;
+  --nb-brand-ember: #4b3ed4;
+  --nb-moon-gold: #f9ba3e;
+  --nb-moon-gold-soft: #fef7e6;
+  --nb-accent: #eeedfc;
+  --nb-on-accent: #4b3ed4;
+  --nb-text: #141d38;
+  --nb-text-secondary: #475069;
+  --nb-text-muted: #646e88;
   --nb-success: #15803d;
   --nb-warning: #b45309;
   --nb-danger: #dc2626;
   --nb-veg: #15803d;
-  --nb-focus-ring: #c2410c;
+  --nb-focus-ring: #4b3ed4;
   color-scheme: light;
 }
 

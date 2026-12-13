@@ -36,24 +36,24 @@ export function CatalogGridView({
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-7 space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E5E7EB] pb-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#E2E5F0] pb-4">
         <div>
-          <span className="inline-flex items-center gap-1 rounded-md bg-[#FFF7ED] px-2 py-0.5 text-[10px] font-extrabold text-[#C2410C]">
+          <span className="inline-flex items-center gap-1 rounded-md bg-[#EEEDFC] px-2 py-0.5 text-[10px] font-extrabold text-[#4B3ED4]">
             <Sparkles className="h-3 w-3" /> {filtered.length} PRODUCTS AVAILABLE
           </span>
-          <h1 className="font-display text-2xl sm:text-3xl font-black text-[#111827] mt-1">{title}</h1>
-          {subtitle && <p className="mt-1 text-sm text-[#4B5563]">{subtitle}</p>}
+          <h1 className="font-display text-2xl sm:text-3xl font-black text-[#141D38] mt-1">{title}</h1>
+          {subtitle && <p className="mt-1 text-sm text-[#475069]">{subtitle}</p>}
         </div>
 
         <div className="flex flex-wrap gap-1.5 text-xs">
-          <Link href="/browse" className="rounded-full border border-[#E5E7EB] bg-white px-3 py-1.5 font-bold text-[#111827] hover:border-[#111827]">
+          <Link href="/browse" className="rounded-full border border-[#E2E5F0] bg-white px-3 py-1.5 font-bold text-[#141D38] hover:border-[#4B3ED4]">
             All
           </Link>
           {CATEGORIES.map((c) => (
             <Link
               key={c.slug}
               href={`/categories/${c.slug}`}
-              className="rounded-full border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-1.5 font-bold text-[#4B5563] hover:border-[#111827] hover:text-[#111827]"
+              className="rounded-full border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-1.5 font-bold text-[#475069] hover:border-[#4B3ED4] hover:text-[#4B3ED4]"
             >
               {c.name}
             </Link>
@@ -61,17 +61,17 @@ export function CatalogGridView({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#E5E7EB] bg-[#FAFAFC] p-3 text-xs">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] p-3 text-xs">
         <div className="flex items-center gap-1.5">
-          <SlidersHorizontal className="h-3.5 w-3.5 text-[#C2410C]" />
-          <span className="font-bold text-[#4B5563]">Diet:</span>
+          <SlidersHorizontal className="h-3.5 w-3.5 text-[#4B3ED4]" />
+          <span className="font-bold text-[#475069]">Diet:</span>
           {(['ALL', 'VEG', 'VEGAN'] as const).map((d) => (
             <button
               key={d}
               type="button"
               onClick={() => setDietary(d)}
               className={`rounded-lg px-2.5 py-1.5 font-bold cursor-pointer transition-colors ${
-                dietary === d ? 'bg-[#111827] text-white' : 'border border-[#E5E7EB] bg-white text-[#4B5563] hover:text-[#111827]'
+                dietary === d ? 'bg-[#141D38] text-white' : 'border border-[#E2E5F0] bg-white text-[#475069] hover:text-[#141D38]'
               }`}
             >
               {d}
@@ -80,7 +80,7 @@ export function CatalogGridView({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <span className="font-bold text-[#4B5563]">Source:</span>
+          <span className="font-bold text-[#475069]">Source:</span>
           {(['ALL', 'NIGHTBITE_STOCK', 'CANTEEN_FRESH'] as const).map((s) => (
             <button
               key={s}
@@ -89,9 +89,9 @@ export function CatalogGridView({
               className={`rounded-lg px-2.5 py-1.5 font-bold cursor-pointer transition-colors ${
                 source === s
                   ? s === 'CANTEEN_FRESH'
-                    ? 'bg-[#C2410C] text-white'
-                    : 'bg-[#111827] text-white'
-                  : 'border border-[#E5E7EB] bg-white text-[#4B5563] hover:text-[#111827]'
+                    ? 'bg-[#4B3ED4] text-white'
+                    : 'bg-[#141D38] text-white'
+                  : 'border border-[#E2E5F0] bg-white text-[#475069] hover:text-[#141D38]'
               }`}
             >
               {s === 'ALL' ? 'All' : s === 'NIGHTBITE_STOCK' ? 'Ready Stock' : 'Fresh Canteen'}
@@ -100,11 +100,11 @@ export function CatalogGridView({
         </div>
 
         <label className="ml-auto flex items-center gap-2">
-          <span className="font-bold text-[#4B5563]">Sort:</span>
+          <span className="font-bold text-[#475069]">Sort:</span>
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-            className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 font-bold text-[#111827]"
+            className="rounded-lg border border-[#E2E5F0] bg-white px-2.5 py-1.5 font-bold text-[#141D38]"
           >
             <option value="relevance">Relevance</option>
             <option value="price_asc">Price: Low to High</option>
@@ -115,9 +115,9 @@ export function CatalogGridView({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFC] p-10 text-center space-y-2">
-          <p className="font-display text-base font-extrabold text-[#111827]">No matching products found</p>
-          <p className="text-xs text-[#6B7280]">Try clearing dietary/source filters or check back after restock.</p>
+        <div className="rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] p-10 text-center space-y-2">
+          <p className="font-display text-base font-extrabold text-[#141D38]">No matching products found</p>
+          <p className="text-xs text-[#646E88]">Try clearing dietary/source filters or check back after restock.</p>
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">

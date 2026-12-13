@@ -42,11 +42,11 @@ export function BannersPanel({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
-        <h2 className="font-display text-lg font-black text-[#111827] flex items-center gap-2">
-          <ImageIcon className="h-5 w-5 text-[#C2410C]" /> Homepage Banners
+      <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs">
+        <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
+          <ImageIcon className="h-5 w-5 text-[#4B3ED4]" /> Homepage Banners
         </h2>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <p className="text-xs text-[#646E88] mt-0.5">
           Manage promotional hero campaigns displayed at the top of the NIGHTBITE customer storefront.
         </p>
 
@@ -70,19 +70,19 @@ export function BannersPanel({
         >
           <div>
             <label className="block font-bold mb-1">Banner Title</label>
-            <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Exam Week Midnight Combos" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+            <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Exam Week Midnight Combos" className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
           </div>
           <div className="sm:col-span-2">
             <label className="block font-bold mb-1">Subtitle / Offer Message</label>
-            <input required value={subtitle} onChange={(e) => setSubtitle(e.target.value)} placeholder="Flat ₹25 off orders above ₹149 using STUDY50" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+            <input required value={subtitle} onChange={(e) => setSubtitle(e.target.value)} placeholder="Flat ₹25 off orders above ₹149 using STUDY50" className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
           </div>
           <div>
             <label className="block font-bold mb-1">CTA Label</label>
-            <input required value={ctaLabel} onChange={(e) => setCtaLabel(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+            <input required value={ctaLabel} onChange={(e) => setCtaLabel(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
           </div>
           <div>
             <label className="block font-bold mb-1">Target Route</label>
-            <select value={ctaHref} onChange={(e) => setCtaHref(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
+            <select value={ctaHref} onChange={(e) => setCtaHref(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2">
               <option value="/snacks">Snacks Storefront (/snacks)</option>
               <option value="/fresh-meals">Canteen Meals (/fresh-meals)</option>
               <option value="/combos">Study Combos (/combos)</option>
@@ -92,11 +92,11 @@ export function BannersPanel({
           <div className="flex gap-2 items-end">
             <div className="flex-1">
               <label className="block font-bold mb-1">Image URL</label>
-              <input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-mono text-[11px]" />
+              <input value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-mono text-[11px]" />
             </div>
             <div className="w-16">
               <label className="block font-bold mb-1">Order</label>
-              <input type="number" min="0" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-2" />
+              <input type="number" min="0" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-2 py-2" />
             </div>
             <NbButton type="submit" size="sm">
               <Plus className="h-3.5 w-3.5" /> Add
@@ -107,22 +107,22 @@ export function BannersPanel({
 
       <div className="grid gap-3 md:grid-cols-2">
         {banners.map((b) => (
-          <div key={b.id} className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs flex flex-col justify-between gap-3 text-xs">
+          <div key={b.id} className="rounded-2xl border border-[#E2E5F0] bg-white p-4 shadow-xs flex flex-col justify-between gap-3 text-xs">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className={`rounded px-2 py-0.5 text-[10px] font-black ${b.isActive ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#6B7280]'}`}>
+                  <span className={`rounded px-2 py-0.5 text-[10px] font-black ${b.isActive ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#646E88]'}`}>
                     {b.isActive ? 'ACTIVE' : 'HIDDEN'}
                   </span>
-                  <span className="text-[11px] font-bold text-[#6B7280]">Sort #{b.sortOrder} · {b.ctaHref}</span>
+                  <span className="text-[11px] font-bold text-[#646E88]">Sort #{b.sortOrder} · {b.ctaHref}</span>
                 </div>
-                <h3 className="font-display text-base font-black text-[#111827] mt-1">{b.title}</h3>
-                <p className="text-[#4B5563] mt-0.5">{b.subtitle}</p>
+                <h3 className="font-display text-base font-black text-[#141D38] mt-1">{b.title}</h3>
+                <p className="text-[#475069] mt-0.5">{b.subtitle}</p>
               </div>
-              <img src={b.imageUrl} alt={b.title} className="h-14 w-20 rounded-xl object-cover border border-[#E5E7EB] bg-[#F7F8FA] shrink-0" />
+              <img src={b.imageUrl} alt={b.title} className="h-14 w-20 rounded-xl object-cover border border-[#E2E5F0] bg-[#F4F5FA] shrink-0" />
             </div>
             <div className="flex justify-between items-center border-t border-[#F3F4F6] pt-2.5">
-              <span className="font-bold text-[#C2410C]">Button: {b.ctaLabel}</span>
+              <span className="font-bold text-[#4B3ED4]">Button: {b.ctaLabel}</span>
               <div className="flex gap-2">
                 <NbButton size="sm" variant="secondary" onClick={() => onToggle(b.id, !b.isActive)}>
                   {b.isActive ? 'Hide Banner' : 'Activate'}
@@ -157,11 +157,11 @@ export function CategoriesPanel({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
-        <h2 className="font-display text-lg font-black text-[#111827] flex items-center gap-2">
-          <Layers className="h-5 w-5 text-[#C2410C]" /> Categories Management
+      <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs">
+        <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
+          <Layers className="h-5 w-5 text-[#4B3ED4]" /> Categories Management
         </h2>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <p className="text-xs text-[#646E88] mt-0.5">
           Add, organize, or pause storefront categories synced with product grouping.
         </p>
         <form
@@ -183,15 +183,15 @@ export function CategoriesPanel({
         >
           <div className="sm:col-span-2">
             <label className="block font-bold mb-1">Category Name</label>
-            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Energy Drinks" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Energy Drinks" className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
           </div>
           <div>
             <label className="block font-bold mb-1">Slug</label>
-            <input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="energy-drinks" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-mono" />
+            <input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="energy-drinks" className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-mono" />
           </div>
           <div>
             <label className="block font-bold mb-1">Sort Order</label>
-            <input type="number" min="0" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+            <input type="number" min="0" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
           </div>
           <NbButton type="submit" size="sm">
             <Plus className="h-3.5 w-3.5" /> Add Category
@@ -199,9 +199,9 @@ export function CategoriesPanel({
         </form>
       </div>
 
-      <div className="rounded-2xl border border-[#E5E7EB] bg-white overflow-x-auto text-xs shadow-xs">
+      <div className="rounded-2xl border border-[#E2E5F0] bg-white overflow-x-auto text-xs shadow-xs">
         <table className="w-full text-left">
-          <thead className="border-b bg-[#FAFAFC]">
+          <thead className="border-b bg-[#F8F9FC]">
             <tr>
               <th className="p-3">Category</th>
               <th className="p-3">Slug</th>
@@ -214,12 +214,12 @@ export function CategoriesPanel({
           <tbody className="divide-y">
             {categories.map((c) => (
               <tr key={c.id}>
-                <td className="p-3 font-extrabold text-[#111827]">{c.name}</td>
-                <td className="p-3 font-mono text-[#6B7280]">{c.slug}</td>
+                <td className="p-3 font-extrabold text-[#141D38]">{c.name}</td>
+                <td className="p-3 font-mono text-[#646E88]">{c.slug}</td>
                 <td className="p-3">{c.sortOrder}</td>
                 <td className="p-3 font-bold">{c.productCount ?? 0}</td>
                 <td className="p-3">
-                  <span className={`rounded px-2 py-0.5 text-[10px] font-black ${c.isActive ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#6B7280]'}`}>
+                  <span className={`rounded px-2 py-0.5 text-[10px] font-black ${c.isActive ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#646E88]'}`}>
                     {c.isActive ? 'ACTIVE' : 'PAUSED'}
                   </span>
                 </td>
@@ -258,11 +258,11 @@ export function RidersPanel({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
-        <h2 className="font-display text-lg font-black text-[#111827] flex items-center gap-2">
-          <UserCheck className="h-5 w-5 text-[#C2410C]" /> Delivery Staff &amp; Runners
+      <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs">
+        <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
+          <UserCheck className="h-5 w-5 text-[#4B3ED4]" /> Delivery Staff &amp; Runners
         </h2>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <p className="text-xs text-[#646E88] mt-0.5">
           Onboard hostel delivery runners, assign hostel coverage, and monitor on-duty availability.
         </p>
 
@@ -278,15 +278,15 @@ export function RidersPanel({
         >
           <div>
             <label className="block font-bold mb-1">Rider Name</label>
-            <input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Rohit Kumar" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+            <input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Rohit Kumar" className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
           </div>
           <div>
             <label className="block font-bold mb-1">Phone</label>
-            <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98..." className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+            <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98..." className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
           </div>
           <div>
             <label className="block font-bold mb-1">Mode</label>
-            <select value={vehicleType} onChange={(e) => setVehicleType(e.target.value as 'ON_FOOT' | 'BICYCLE' | 'SCOOTER')} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
+            <select value={vehicleType} onChange={(e) => setVehicleType(e.target.value as 'ON_FOOT' | 'BICYCLE' | 'SCOOTER')} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2">
               <option value="ON_FOOT">On Foot (Hostel Block)</option>
               <option value="BICYCLE">Bicycle</option>
               <option value="SCOOTER">Scooter / EV</option>
@@ -294,7 +294,7 @@ export function RidersPanel({
           </div>
           <div>
             <label className="block font-bold mb-1">Assigned Hostel</label>
-            <select value={assignedHostelCode} onChange={(e) => setAssignedHostelCode(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
+            <select value={assignedHostelCode} onChange={(e) => setAssignedHostelCode(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2">
               <option value="ALL">ALL HOSTELS</option>
               {hostelCodes.map((code) => (
                 <option key={code} value={code}>{code}</option>
@@ -307,9 +307,9 @@ export function RidersPanel({
         </form>
       </div>
 
-      <div className="rounded-2xl border border-[#E5E7EB] bg-white overflow-x-auto text-xs shadow-xs">
+      <div className="rounded-2xl border border-[#E2E5F0] bg-white overflow-x-auto text-xs shadow-xs">
         <table className="w-full text-left">
-          <thead className="border-b bg-[#FAFAFC]">
+          <thead className="border-b bg-[#F8F9FC]">
             <tr>
               <th className="p-3">Runner</th>
               <th className="p-3">Phone</th>
@@ -321,16 +321,16 @@ export function RidersPanel({
           </thead>
           <tbody className="divide-y">
             {riders.length === 0 ? (
-              <tr><td colSpan={6} className="p-5 text-center text-[#6B7280]">No delivery runners added yet.</td></tr>
+              <tr><td colSpan={6} className="p-5 text-center text-[#646E88]">No delivery runners added yet.</td></tr>
             ) : (
               riders.map((r) => (
                 <tr key={r.id}>
-                  <td className="p-3 font-extrabold text-[#111827]">{r.displayName}</td>
+                  <td className="p-3 font-extrabold text-[#141D38]">{r.displayName}</td>
                   <td className="p-3 font-mono">{r.phone}</td>
                   <td className="p-3">{r.vehicleType}</td>
                   <td className="p-3 font-bold">{r.assignedHostelCode}</td>
                   <td className="p-3">
-                    <span className={`rounded px-2 py-0.5 text-[10px] font-black ${r.isOnline ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#6B7280]'}`}>
+                    <span className={`rounded px-2 py-0.5 text-[10px] font-black ${r.isOnline ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#646E88]'}`}>
                       {r.isOnline ? 'ON DUTY' : 'OFFLINE'}
                     </span>
                   </td>
@@ -380,11 +380,11 @@ export function CouponsPanel({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
-        <h2 className="font-display text-lg font-black text-[#111827] flex items-center gap-2">
-          <Tag className="h-5 w-5 text-[#C2410C]" /> Promo Coupons &amp; Student Offers
+      <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs">
+        <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
+          <Tag className="h-5 w-5 text-[#4B3ED4]" /> Promo Coupons &amp; Student Offers
         </h2>
-        <p className="text-xs text-[#6B7280] mt-0.5">
+        <p className="text-xs text-[#646E88] mt-0.5">
           Server-verified coupons with no stacking abuse, enforced on both Web Checkout and NestJS Checkout API.
         </p>
 
@@ -413,25 +413,25 @@ export function CouponsPanel({
         >
           <div>
             <label className="block font-bold mb-1">Coupon Code</label>
-            <input required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="MIDNIGHT20" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-mono uppercase" />
+            <input required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="MIDNIGHT20" className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-mono uppercase" />
           </div>
           <div>
             <label className="block font-bold mb-1">Type</label>
-            <select value={discountType} onChange={(e) => setDiscountType(e.target.value as 'FLAT_PAISE' | 'PERCENT_BPS')} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
+            <select value={discountType} onChange={(e) => setDiscountType(e.target.value as 'FLAT_PAISE' | 'PERCENT_BPS')} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2">
               <option value="FLAT_PAISE">Flat ₹ Off</option>
               <option value="PERCENT_BPS">Percent % Off</option>
             </select>
           </div>
           <div>
             <label className="block font-bold mb-1">{discountType === 'FLAT_PAISE' ? 'Discount (₹)' : 'Percent (%)'}</label>
-            <input type="number" min="1" value={valueInput} onChange={(e) => setValueInput(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+            <input type="number" min="1" value={valueInput} onChange={(e) => setValueInput(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
           </div>
           <div>
             <label className="block font-bold mb-1">Min Order (₹)</label>
-            <input type="number" min="0" value={minOrderRupees} onChange={(e) => setMinOrderRupees(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+            <input type="number" min="0" value={minOrderRupees} onChange={(e) => setMinOrderRupees(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
           </div>
           <label className="flex items-center gap-2 font-bold py-2 cursor-pointer">
-            <input type="checkbox" checked={firstOrderOnly} onChange={(e) => setFirstOrderOnly(e.target.checked)} className="h-4 w-4 accent-[#C2410C]" />
+            <input type="checkbox" checked={firstOrderOnly} onChange={(e) => setFirstOrderOnly(e.target.checked)} className="h-4 w-4 accent-[#4B3ED4]" />
             <span>1st Order Only</span>
           </label>
           <NbButton type="submit" size="sm">
@@ -440,7 +440,7 @@ export function CouponsPanel({
           {discountType === 'PERCENT_BPS' && (
             <div className="sm:col-span-2">
               <label className="block font-bold mb-1">Max Discount Cap (₹)</label>
-              <input type="number" min="1" value={maxCapRupees} onChange={(e) => setMaxCapRupees(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" />
+              <input type="number" min="1" value={maxCapRupees} onChange={(e) => setMaxCapRupees(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
             </div>
           )}
         </form>
@@ -448,16 +448,16 @@ export function CouponsPanel({
 
       <div className="grid gap-3 md:grid-cols-2">
         {coupons.map((cp) => (
-          <div key={cp.id} className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs flex items-center justify-between gap-3 text-xs">
+          <div key={cp.id} className="rounded-2xl border border-[#E2E5F0] bg-white p-4 shadow-xs flex items-center justify-between gap-3 text-xs">
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-mono text-sm font-black text-[#111827]">{cp.code}</span>
-                <span className={`rounded px-2 py-0.5 text-[10px] font-black ${cp.isActive ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#6B7280]'}`}>
+                <span className="font-mono text-sm font-black text-[#141D38]">{cp.code}</span>
+                <span className={`rounded px-2 py-0.5 text-[10px] font-black ${cp.isActive ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#646E88]'}`}>
                   {cp.isActive ? 'ACTIVE' : 'PAUSED'}
                 </span>
-                {cp.firstOrderOnly && <span className="rounded bg-[#FFF7ED] px-2 py-0.5 text-[10px] font-bold text-[#C2410C]">1st Order</span>}
+                {cp.firstOrderOnly && <span className="rounded bg-[#EEEDFC] px-2 py-0.5 text-[10px] font-bold text-[#4B3ED4]">1st Order</span>}
               </div>
-              <p className="text-[#4B5563] mt-1 font-semibold">
+              <p className="text-[#475069] mt-1 font-semibold">
                 {cp.discountType === 'FLAT_PAISE'
                   ? `Flat ${formatInrPaise(cp.discountValue)} off`
                   : `${(cp.discountValue / 100).toFixed(0)}% off${cp.maxDiscountPaise ? ` (up to ${formatInrPaise(cp.maxDiscountPaise)})` : ''}`}{' '}
@@ -496,12 +496,12 @@ export function ReportsPanel({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs">
         <div>
-          <h2 className="font-display text-lg font-black text-[#111827] flex items-center gap-2">
-            <BarChart3 className="h-5 w-5 text-[#C2410C]" /> Operations &amp; Sales Reports
+          <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
+            <BarChart3 className="h-5 w-5 text-[#4B3ED4]" /> Operations &amp; Sales Reports
           </h2>
-          <p className="text-xs text-[#6B7280] mt-0.5">
+          <p className="text-xs text-[#646E88] mt-0.5">
             Live order metrics calculated exclusively from recorded NIGHTBITE orders (no fabricated statistics).
           </p>
         </div>
@@ -511,16 +511,16 @@ export function ReportsPanel({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-4 text-xs">
-        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Recorded Orders</p><p className="mt-1 text-xl font-black">{orders.length}</p></div>
-        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Delivered / Cancelled</p><p className="mt-1 text-xl font-black">{delivered} / <span className="text-[#DC2626]">{cancelled}</span></p></div>
-        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Recorded GMV</p><p className="mt-1 text-xl font-black text-[#15803D]">{formatInrPaise(totalGmv)}</p></div>
-        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Avg Order Value</p><p className="mt-1 text-xl font-black">{formatInrPaise(aov)}</p></div>
+        <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Recorded Orders</p><p className="mt-1 text-xl font-black">{orders.length}</p></div>
+        <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Delivered / Cancelled</p><p className="mt-1 text-xl font-black">{delivered} / <span className="text-[#DC2626]">{cancelled}</span></p></div>
+        <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Recorded GMV</p><p className="mt-1 text-xl font-black text-[#15803D]">{formatInrPaise(totalGmv)}</p></div>
+        <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Avg Order Value</p><p className="mt-1 text-xl font-black">{formatInrPaise(aov)}</p></div>
       </div>
 
-      <div className="rounded-2xl border border-[#E5E7EB] bg-white overflow-x-auto text-xs shadow-xs">
-        <div className="border-b px-4 py-3 font-extrabold text-[#111827]">Orders &amp; GMV by Hostel</div>
+      <div className="rounded-2xl border border-[#E2E5F0] bg-white overflow-x-auto text-xs shadow-xs">
+        <div className="border-b px-4 py-3 font-extrabold text-[#141D38]">Orders &amp; GMV by Hostel</div>
         <table className="w-full text-left">
-          <thead className="border-b bg-[#FAFAFC]">
+          <thead className="border-b bg-[#F8F9FC]">
             <tr>
               <th className="p-3">Hostel Code</th>
               <th className="p-3">Hostel Name</th>
@@ -557,29 +557,29 @@ export function AuditLogsPanel({
   );
 
   return (
-    <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-xs space-y-4 text-xs">
+    <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs space-y-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-display text-lg font-black text-[#111827] flex items-center gap-2">
-            <ClipboardList className="h-5 w-5 text-[#C2410C]" /> Audit Logs ({filtered.length})
+          <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
+            <ClipboardList className="h-5 w-5 text-[#4B3ED4]" /> Audit Logs ({filtered.length})
           </h2>
-          <p className="text-[#6B7280] mt-0.5">Immutable record of store status overrides, hours edits, fees, hostels, coupons, and product changes.</p>
+          <p className="text-[#646E88] mt-0.5">Immutable record of store status overrides, hours edits, fees, hostels, coupons, and product changes.</p>
         </div>
         <div className="flex items-center gap-2">
           <div className="relative">
-            <Search className="h-3.5 w-3.5 text-[#6B7280] absolute left-2.5 top-2" />
-            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter action..." className="rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] pl-8 pr-3 py-1.5" />
+            <Search className="h-3.5 w-3.5 text-[#646E88] absolute left-2.5 top-2" />
+            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter action..." className="rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] pl-8 pr-3 py-1.5" />
           </div>
           <NbButton size="sm" variant="secondary" onClick={onSync}>Sync DB Logs</NbButton>
         </div>
       </div>
 
       {filtered.length === 0 ? (
-        <p className="text-[#6B7280]">No matching audit entries recorded yet.</p>
+        <p className="text-[#646E88]">No matching audit entries recorded yet.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left">
-            <thead className="border-b bg-[#FAFAFC]">
+            <thead className="border-b bg-[#F8F9FC]">
               <tr>
                 <th className="p-2.5">Timestamp</th>
                 <th className="p-2.5">Action</th>
@@ -589,8 +589,8 @@ export function AuditLogsPanel({
             <tbody className="divide-y">
               {filtered.map((a) => (
                 <tr key={a.id}>
-                  <td className="p-2.5 text-[#6B7280] whitespace-nowrap">{new Date(a.timestamp).toLocaleString()}</td>
-                  <td className="p-2.5 font-mono font-extrabold text-[#111827]">{a.action}</td>
+                  <td className="p-2.5 text-[#646E88] whitespace-nowrap">{new Date(a.timestamp).toLocaleString()}</td>
+                  <td className="p-2.5 font-mono font-extrabold text-[#141D38]">{a.action}</td>
                   <td className="p-2.5 text-[#374151]">{a.detail}</td>
                 </tr>
               ))}

@@ -240,20 +240,20 @@ function GoogleLoginContent() {
   if (customerSession.isSignedIn) {
     return (
       <div className="mx-auto max-w-md px-4 py-12">
-        <div className="rounded-3xl border border-[#E5E7EB] bg-white p-7 space-y-5 shadow-sm text-center">
+        <div className="rounded-3xl border border-[#E2E5F0] bg-white p-7 space-y-5 shadow-sm text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#F0FDF4]">
             <UserCheck className="h-6 w-6 text-[#15803D]" />
           </div>
-          <h1 className="font-display text-2xl font-black text-[#111827]">Signed In with Google</h1>
-          <p className="text-xs text-[#4B5563]">
+          <h1 className="font-display text-2xl font-black text-[#141D38]">Signed In with Google</h1>
+          <p className="text-xs text-[#475069]">
             <strong>{customerSession.fullName}</strong> · {customerSession.email}
           </p>
-          <div className="rounded-2xl border border-[#E5E7EB] bg-[#F7F8FA] p-4 text-xs text-left space-y-1">
-            <p className="font-bold text-[#6B7280]">DELIVERY HOSTEL, BLOCK &amp; ROOM</p>
-            <p className="font-black text-sm text-[#111827]">
+          <div className="rounded-2xl border border-[#E2E5F0] bg-[#F4F5FA] p-4 text-xs text-left space-y-1">
+            <p className="font-bold text-[#646E88]">DELIVERY HOSTEL, BLOCK &amp; ROOM</p>
+            <p className="font-black text-sm text-[#141D38]">
               {roomAddress.hostelCode} · Block {roomAddress.blockCode} · Room {roomAddress.roomNumber || 'Pending'}
             </p>
-            <Link href="/account/locations" className="text-[#C2410C] font-bold hover:underline inline-block pt-1">
+            <Link href="/account/locations" className="text-[#4B3ED4] font-bold hover:underline inline-block pt-1">
               Edit Hostel / Room →
             </Link>
           </div>
@@ -281,16 +281,16 @@ function GoogleLoginContent() {
 
   return (
     <div className="mx-auto max-w-lg px-4 py-10">
-      <div className="rounded-3xl border border-[#E5E7EB] bg-white p-6 sm:p-8 space-y-6 shadow-sm">
-        <div className="text-center space-y-1.5">
-          <img src="/images/brand/nightbite-logo-compact.svg" alt="NIGHTBITE" className="mx-auto h-12 w-12 rounded-2xl shadow-xs" />
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF7ED] border border-[#FDBA74] px-2.5 py-0.5 text-[10px] font-extrabold text-[#C2410C]">
+      <div className="rounded-3xl border border-[#E2E5F0] bg-white p-6 sm:p-8 space-y-6 shadow-sm">
+        <div className="text-center space-y-2">
+          <img src="/images/brand/nightbite-logo-horizontal.svg" alt="Nightbite" className="mx-auto h-12 w-auto object-contain" />
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEEDFC] border border-[#C7C3F6] px-2.5 py-0.5 text-[10px] font-extrabold text-[#4B3ED4]">
             <Lock className="h-3 w-3" /> GOOGLE LOGIN REQUIRED TO PLACE ORDERS
           </span>
-          <h1 className="font-display text-2xl font-black tracking-tight text-[#111827] pt-1">
+          <h1 className="font-display text-2xl font-black tracking-tight text-[#141D38] pt-1">
             {oauthVerified ? 'Select Your Delivery Room' : 'Sign In with Google'}
           </h1>
-          <p className="text-xs font-semibold text-[#6B7280]">
+          <p className="text-xs font-semibold text-[#646E88]">
             {oauthVerified
               ? 'Choose your Hostel, Block, and Room Number for doorstep delivery.'
               : 'Sign in with your Google account first, then select your Hostel, Block & Room.'}
@@ -314,16 +314,16 @@ function GoogleLoginContent() {
                   if (!fullName.trim() || !googleEmail.trim()) return;
                   setOauthVerified(true);
                 }}
-                className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-[#FAFAFC] p-4 text-sm"
+                className="space-y-3 rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] p-4 text-sm"
               >
-                <p className="text-xs font-extrabold text-[#111827]">GOOGLE ACCOUNT DETAILS (PREVIEW FALLBACK)</p>
+                <p className="text-xs font-extrabold text-[#141D38]">GOOGLE ACCOUNT DETAILS (PREVIEW FALLBACK)</p>
                 <div>
-                  <label htmlFor="g-name" className="block text-xs font-bold text-[#111827] mb-1">Full Name *</label>
-                  <input id="g-name" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Aarav Sharma" className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5 text-sm" />
+                  <label htmlFor="g-name" className="block text-xs font-bold text-[#141D38] mb-1">Full Name *</label>
+                  <input id="g-name" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Aarav Sharma" className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2.5 text-sm" />
                 </div>
                 <div>
-                  <label htmlFor="g-email" className="block text-xs font-bold text-[#111827] mb-1">Google Email (@gmail.com) *</label>
-                  <input id="g-email" type="email" required value={googleEmail} onChange={(e) => setGoogleEmail(e.target.value)} placeholder="student@gmail.com" className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5 text-sm" />
+                  <label htmlFor="g-email" className="block text-xs font-bold text-[#141D38] mb-1">Google Email (@gmail.com) *</label>
+                  <input id="g-email" type="email" required value={googleEmail} onChange={(e) => setGoogleEmail(e.target.value)} placeholder="student@gmail.com" className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2.5 text-sm" />
                 </div>
                 <NbButton type="submit" size="lg" className="w-full">
                   Continue with Google
@@ -345,7 +345,7 @@ function GoogleLoginContent() {
                 <button
                   type="button"
                   onClick={launchAccountChooserRedirect}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4B5563] hover:text-[#111827] underline cursor-pointer pt-1"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#475069] hover:text-[#141D38] underline cursor-pointer pt-1"
                 >
                   <RefreshCw className="h-3.5 w-3.5" /> Switch or use another Google account
                 </button>
@@ -364,20 +364,20 @@ function GoogleLoginContent() {
                 <button
                   type="button"
                   onClick={launchAccountChooserRedirect}
-                  className="shrink-0 underline font-extrabold text-[#111827] cursor-pointer"
+                  className="shrink-0 underline font-extrabold text-[#141D38] cursor-pointer"
                 >
                   Switch Account
                 </button>
               )}
             </div>
 
-            <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFC] p-4 space-y-3">
-              <p className="text-xs font-extrabold text-[#111827] flex items-center gap-1.5">
-                <Building2 className="h-4 w-4 text-[#C2410C]" /> SELECT HOSTEL, BLOCK &amp; ROOM NO
+            <div className="rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] p-4 space-y-3">
+              <p className="text-xs font-extrabold text-[#141D38] flex items-center gap-1.5">
+                <Building2 className="h-4 w-4 text-[#4B3ED4]" /> SELECT HOSTEL, BLOCK &amp; ROOM NO
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="login-hostel" className="block text-xs font-bold text-[#111827] mb-1">Hostel *</label>
+                  <label htmlFor="login-hostel" className="block text-xs font-bold text-[#141D38] mb-1">Hostel *</label>
                   <select
                     id="login-hostel"
                     required
@@ -386,7 +386,7 @@ function GoogleLoginContent() {
                       setHostelId(e.target.value);
                       setBlockCode('');
                     }}
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5 text-xs font-bold"
+                    className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2.5 text-xs font-bold"
                   >
                     <option value="">— Select Hostel —</option>
                     {activeHostels.map((h) => (
@@ -397,14 +397,14 @@ function GoogleLoginContent() {
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="login-block" className="block text-xs font-bold text-[#111827] mb-1">Block *</label>
+                  <label htmlFor="login-block" className="block text-xs font-bold text-[#141D38] mb-1">Block *</label>
                   <select
                     id="login-block"
                     required
                     disabled={!selectedH}
                     value={blockCode}
                     onChange={(e) => setBlockCode(e.target.value)}
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5 text-xs font-bold disabled:opacity-50"
+                    className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2.5 text-xs font-bold disabled:opacity-50"
                   >
                     <option value="">{selectedH ? '— Select Block —' : 'Choose hostel first'}</option>
                     {activeBlocks.map((b) => (
@@ -415,9 +415,9 @@ function GoogleLoginContent() {
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="login-room" className="block text-xs font-bold text-[#111827] mb-1">Room Number *</label>
-                  <div className="flex items-center rounded-xl border border-[#E5E7EB] bg-white px-3">
-                    <DoorClosed className="h-3.5 w-3.5 text-[#6B7280] mr-2 shrink-0" />
+                  <label htmlFor="login-room" className="block text-xs font-bold text-[#141D38] mb-1">Room Number *</label>
+                  <div className="flex items-center rounded-xl border border-[#E2E5F0] bg-white px-3">
+                    <DoorClosed className="h-3.5 w-3.5 text-[#646E88] mr-2 shrink-0" />
                     <input
                       id="login-room"
                       required
@@ -430,13 +430,13 @@ function GoogleLoginContent() {
                   </div>
                 </div>
                 <div>
-                  <label htmlFor="login-drop" className="block text-xs font-bold text-[#111827] mb-1">Drop Preference *</label>
+                  <label htmlFor="login-drop" className="block text-xs font-bold text-[#141D38] mb-1">Drop Preference *</label>
                   <select
                     id="login-drop"
                     required
                     value={dropPreference}
                     onChange={(e) => setDropPreference(e.target.value as typeof dropPreference)}
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5 text-xs font-bold"
+                    className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2.5 text-xs font-bold"
                   >
                     <option value="">— Select Drop Option —</option>
                     <option value="ROOM_DOOR">Room Door Delivery</option>
@@ -453,7 +453,7 @@ function GoogleLoginContent() {
           </form>
         )}
 
-        <p className="text-center text-[11px] text-[#6B7280] pt-2 border-t border-[#E5E7EB]">
+        <p className="text-center text-[11px] text-[#646E88] pt-2 border-t border-[#E2E5F0]">
           Customer authentication uses Google Sign-In exclusively with Hostel, Block &amp; Room verification.
         </p>
       </div>

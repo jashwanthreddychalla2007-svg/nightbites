@@ -3,32 +3,32 @@
 @import "@nightbite/design-tokens/tokens.css";
 
 .nb-admin-dark {
-  background-color: #0b0f17;
-  color: #f3f4f6;
+  background-color: #0e1428;
+  color: #f4f5fa;
 }
 
 .nb-admin-dark .bg-white {
-  background-color: #141a24 !important;
-  color: #f3f4f6;
+  background-color: #161e38 !important;
+  color: #f4f5fa;
 }
 
-.nb-admin-dark .bg-\[\#FAFAFC\],
-.nb-admin-dark .bg-\[\#F7F8FA\] {
-  background-color: #1c2433 !important;
-  color: #e5e7eb;
+.nb-admin-dark .bg-\[\#F8F9FC\],
+.nb-admin-dark .bg-\[\#F4F5FA\] {
+  background-color: #1c2647 !important;
+  color: #e2e5f0;
 }
 
-.nb-admin-dark .border-\[\#E5E7EB\],
+.nb-admin-dark .border-\[\#E2E5F0\],
 .nb-admin-dark .border-\[\#F3F4F6\] {
-  border-color: #283246 !important;
+  border-color: #29355c !important;
 }
 
-.nb-admin-dark .text-\[\#111827\] {
-  color: #f9fafb !important;
+.nb-admin-dark .text-\[\#141D38\] {
+  color: #f8f9fc !important;
 }
 
-.nb-admin-dark .text-\[\#4B5563\],
-.nb-admin-dark .text-\[\#6B7280\],
+.nb-admin-dark .text-\[\#475069\],
+.nb-admin-dark .text-\[\#646E88\],
 .nb-admin-dark .text-\[\#374151\] {
-  color: #9ca3af !important;
+  color: #a6b0cc !important;
 }
