@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Metadata } from 'next';
+import { Analytics } from '@vercel/analytics/next';
 import './globals.css';
 import { StoreProvider } from '@/components/StoreContext';
 import { Shell } from '@/components/Shell';
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <StoreProvider>
           <Shell>{children}</Shell>
         </StoreProvider>
+        <Analytics />
       </body>
     </html>
   );

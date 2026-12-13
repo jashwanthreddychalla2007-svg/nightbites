@@ -6,9 +6,12 @@ export class DatabaseService implements OnModuleDestroy {
   private readonly pool: Pool;
 
   constructor() {
+    const connStr = process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/nightbite_dev';
+    const isLocal = connStr.includes('localhost') || connStr.includes('127.0.0.1');
     this.pool = new Pool({
-      connectionString: process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/nightbite_dev',
-      max: 20,
+      connectionString: connStr,
+      ssl: isLocal ? undefined : { rejectUnauthorized: false },
+      max: process.env.VERCEL ? 5 : 20,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
     });

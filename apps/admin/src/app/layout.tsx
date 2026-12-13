@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Metadata } from 'next';
+import { Analytics } from '@vercel/analytics/next';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -19,7 +20,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@700;800&display=swap"
         />
       </head>
-      <body className="min-h-screen bg-[#FAFAFC] text-[#111827] antialiased">{children}</body>
+      <body className="min-h-screen bg-[#FAFAFC] text-[#111827] antialiased">
+        {children}
+        <Analytics />
+      </body>
     </html>
   );
 }
