@@ -70,7 +70,9 @@ export class AuthController {
       throw new ForbiddenException({ code: 'MISSING_GOOGLE_TOKEN', message: 'Google id_token is required.' });
     }
 
-    const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+    const verifyRes = (await globalThis.fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+    )) as unknown as { ok: boolean; json: () => Promise<unknown> };
     if (!verifyRes.ok) {
       throw new ForbiddenException({ code: 'INVALID_GOOGLE_TOKEN', message: 'Google token verification failed.' });
     }
