@@ -22,6 +22,7 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md,sql,yml,yaml}\""
   },
   "devDependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "@typescript-eslint/eslint-plugin": "^8.24.0",
     "@typescript-eslint/parser": "^8.24.0",
     "eslint": "^9.20.0",
