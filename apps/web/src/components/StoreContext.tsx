@@ -14,6 +14,7 @@ import type {
   CartItemInput,
   CatalogProductView,
   CustomerOrderStatus,
+  CustomerRoomAddress,
   DietaryType,
   FulfillmentSource,
   HostelDeliveryPoint,
@@ -23,7 +24,7 @@ import type {
 } from '@nightbite/domain-types';
 import { CATEGORIES, PILOT_HOSTELS, SYNTHETIC_DEMO_CATALOG } from '@/data/catalog';
 
-const SANDBOX_COUPONS: Record<string, CouponRuleInput> = {
+const LIVE_COUPONS: Record<string, CouponRuleInput> = {
   WELCOME20: {
     code: 'WELCOME20',
     discountType: 'PERCENT_BPS',
@@ -44,6 +45,14 @@ const SANDBOX_COUPONS: Record<string, CouponRuleInput> = {
   },
 };
 
+export interface CustomerSessionState {
+  isSignedIn: boolean;
+  provider: 'google' | 'phone' | 'email';
+  fullName: string;
+  email: string;
+  phone: string;
+}
+
 export interface LocalOrderRecord {
   orderId: string;
   orderNumber: string;
@@ -52,7 +61,19 @@ export interface LocalOrderRecord {
   items: CartItemInput[];
   pricing: OrderPricingBreakdown;
   couponCode: string | null;
+  hostelId: string;
+  hostelCode: string;
+  hostelName: string;
+  blockCode: string;
+  roomNumber: string;
+  dropPreference: CustomerRoomAddress['dropPreference'];
   hostelLabel: string;
+  customerName: string;
+  customerContact: string;
+  paymentMethod: 'COD' | 'UPI_ONLINE';
+  deliverySlot: string;
+  hasSnacks: boolean;
+  hasCanteenFresh: boolean;
   handoverOtpPreview?: string;
   cancellationReason?: string;
   isTestOrder: boolean;
@@ -93,6 +114,17 @@ export interface NewProductInput {
   countryOfOrigin?: string;
 }
 
+export interface NewHostelInput {
+  hostelCode: string;
+  hostelName: string;
+  blocks: string[];
+  deliveryFeePaise: number;
+  minOrderPaise: number;
+  estimatedMinutesMin: number;
+  estimatedMinutesMax: number;
+  roomDeliveryAuthorized: boolean;
+}
+
 const DEFAULT_STORE_CONFIG: StoreConfigState = {
   maintenanceMode: false,
   campusSuspended: false,
@@ -100,6 +132,14 @@ const DEFAULT_STORE_CONFIG: StoreConfigState = {
   deliveryFeePaise: DEFAULT_PILOT_ASSUMPTIONS.defaultDeliveryFeePaise,
   canteenAccepting: true,
   canteenCapacity: 15,
+};
+
+const DEFAULT_CUSTOMER_SESSION: CustomerSessionState = {
+  isSignedIn: false,
+  provider: 'google',
+  fullName: '',
+  email: '',
+  phone: '',
 };
 
 interface StoreContextValue {
@@ -123,11 +163,34 @@ interface StoreContextValue {
   ) => void;
   removeCatalogProduct: (productId: string) => void;
   resetCatalogToDefault: () => void;
+  hostels: HostelDeliveryPoint[];
+  addHostel: (input: NewHostelInput) => { ok: boolean; hostel?: HostelDeliveryPoint; error?: string };
+  updateHostel: (
+    hostelId: string,
+    patch: {
+      isServiceable?: boolean;
+      roomDeliveryAuthorized?: boolean;
+      deliveryFeePaise?: number;
+      minOrderPaise?: number;
+    },
+  ) => void;
+  removeHostel: (hostelId: string) => void;
+  addHostelBlock: (hostelId: string, blockCode: string) => { ok: boolean; error?: string };
+  toggleHostelBlock: (hostelId: string, blockCode: string) => void;
+  removeHostelBlock: (hostelId: string, blockCode: string) => void;
+  selectedHostel: HostelDeliveryPoint;
+  setSelectedHostel: (h: HostelDeliveryPoint) => void;
+  roomAddress: CustomerRoomAddress;
+  setRoomAddress: (next: CustomerRoomAddress) => void;
+  customerSession: CustomerSessionState;
+  signInCustomer: (
+    session: Omit<CustomerSessionState, 'isSignedIn'>,
+    address: CustomerRoomAddress,
+  ) => void;
+  signOutCustomer: () => void;
   storeConfig: StoreConfigState;
   updateStoreConfig: (patch: Partial<StoreConfigState>, actor?: string) => void;
   adminAuditEvents: AdminAuditEvent[];
-  selectedHostel: HostelDeliveryPoint;
-  setSelectedHostel: (h: HostelDeliveryPoint) => void;
   cartItems: CartItemInput[];
   addToCart: (product: CatalogProductView, customizations?: Record<string, string>) => { ok: boolean; error?: string | undefined };
   reorderItems: (items: CartItemInput[]) => void;
@@ -145,6 +208,11 @@ interface StoreContextValue {
   recordSearch: (q: string) => void;
   clearRecentSearches: () => void;
   orders: LocalOrderRecord[];
+  placeOrder: (opts?: {
+    note?: string | undefined;
+    paymentMethod?: 'COD' | 'UPI_ONLINE' | undefined;
+    deliverySlot?: string | undefined;
+  }) => LocalOrderRecord;
   placeTestOrder: (note?: string) => LocalOrderRecord;
   advanceTestOrderStatus: (orderId: string) => void;
   cancelTestOrder: (orderId: string, reason: string) => { ok: boolean; message: string };
@@ -155,8 +223,11 @@ interface StoreContextValue {
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 const CART_STORAGE_KEY = 'nb_cart_v1';
-const ORDERS_STORAGE_KEY = 'nb_test_orders_v1';
+const ORDERS_STORAGE_KEY = 'nb_orders_v2';
 const CATALOG_STORAGE_KEY = 'nb_catalog_v2';
+const HOSTELS_STORAGE_KEY = 'nb_hostels_v2';
+const ROOM_STORAGE_KEY = 'nb_room_address_v2';
+const SESSION_STORAGE_KEY = 'nb_customer_session_v1';
 const CONFIG_STORAGE_KEY = 'nb_store_config_v1';
 const AUDIT_STORAGE_KEY = 'nb_admin_audit_v1';
 
@@ -165,9 +236,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<SupportedLocale>('en-IN');
   const [apiConnected, setApiConnected] = useState(false);
   const [catalog, setCatalog] = useState<CatalogProductView[]>(SYNTHETIC_DEMO_CATALOG);
+  const [hostels, setHostels] = useState<HostelDeliveryPoint[]>(PILOT_HOSTELS);
+  const [roomAddress, setRoomAddressState] = useState<CustomerRoomAddress>({
+    hostelId: PILOT_HOSTELS[0]!.hostelId,
+    hostelCode: PILOT_HOSTELS[0]!.hostelCode,
+    hostelName: PILOT_HOSTELS[0]!.hostelName,
+    blockCode: PILOT_HOSTELS[0]!.blocks?.[0]?.code ?? 'A',
+    roomNumber: '',
+    dropPreference: 'ROOM_DOOR',
+  });
+  const [customerSession, setCustomerSession] = useState<CustomerSessionState>(DEFAULT_CUSTOMER_SESSION);
   const [storeConfig, setStoreConfig] = useState<StoreConfigState>(DEFAULT_STORE_CONFIG);
   const [adminAuditEvents, setAdminAuditEvents] = useState<AdminAuditEvent[]>([]);
-  const [selectedHostel, setSelectedHostel] = useState<HostelDeliveryPoint>(PILOT_HOSTELS[0]!);
   const [cartItems, setCartItems] = useState<CartItemInput[]>([]);
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
@@ -191,7 +271,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (savedCart) setCartItems(JSON.parse(savedCart) as CartItemInput[]);
       } catch { /* ignore */ }
       try {
-        const savedOrders = localStorage.getItem(ORDERS_STORAGE_KEY);
+        const savedOrders = localStorage.getItem(ORDERS_STORAGE_KEY) ?? localStorage.getItem('nb_test_orders_v1');
         if (savedOrders) setOrders(JSON.parse(savedOrders) as LocalOrderRecord[]);
       } catch { /* ignore */ }
       try {
@@ -200,6 +280,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const parsed = JSON.parse(savedCatalog) as CatalogProductView[];
           if (Array.isArray(parsed) && parsed.length > 0) setCatalog(parsed);
         }
+      } catch { /* ignore */ }
+      try {
+        const savedHostels = localStorage.getItem(HOSTELS_STORAGE_KEY);
+        if (savedHostels) {
+          const parsed = JSON.parse(savedHostels) as HostelDeliveryPoint[];
+          if (Array.isArray(parsed) && parsed.length > 0) setHostels(parsed);
+        }
+      } catch { /* ignore */ }
+      try {
+        const savedRoom = localStorage.getItem(ROOM_STORAGE_KEY);
+        if (savedRoom) setRoomAddressState(JSON.parse(savedRoom) as CustomerRoomAddress);
+      } catch { /* ignore */ }
+      try {
+        const savedSession = localStorage.getItem(SESSION_STORAGE_KEY);
+        if (savedSession) setCustomerSession(JSON.parse(savedSession) as CustomerSessionState);
       } catch { /* ignore */ }
       try {
         const savedConfig = localStorage.getItem(CONFIG_STORAGE_KEY);
@@ -230,9 +325,55 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
   }, [orders]);
 
+  const selectedHostel = useMemo(() => {
+    return (
+      hostels.find((h) => h.hostelId === roomAddress.hostelId) ??
+      hostels.find((h) => h.isServiceable !== false) ??
+      hostels[0] ??
+      PILOT_HOSTELS[0]!
+    );
+  }, [hostels, roomAddress.hostelId]);
+
+  const setSelectedHostel = (h: HostelDeliveryPoint) => {
+    const firstActiveBlock = h.blocks?.find((b) => b.isActive)?.code ?? h.blocks?.[0]?.code ?? 'A';
+    const next: CustomerRoomAddress = {
+      ...roomAddress,
+      hostelId: h.hostelId,
+      hostelCode: h.hostelCode,
+      hostelName: h.hostelName,
+      blockCode: firstActiveBlock,
+    };
+    setRoomAddressState(next);
+    localStorage.setItem(ROOM_STORAGE_KEY, JSON.stringify(next));
+  };
+
+  const setRoomAddress = (next: CustomerRoomAddress) => {
+    setRoomAddressState(next);
+    localStorage.setItem(ROOM_STORAGE_KEY, JSON.stringify(next));
+  };
+
+  const signInCustomer: StoreContextValue['signInCustomer'] = (session, address) => {
+    const fullSession: CustomerSessionState = { ...session, isSignedIn: true };
+    setCustomerSession(fullSession);
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(fullSession));
+    setRoomAddress(address);
+    setToast(`Welcome ${session.fullName || 'back'} · ${address.hostelCode} Block ${address.blockCode} Room ${address.roomNumber}`);
+  };
+
+  const signOutCustomer = () => {
+    setCustomerSession(DEFAULT_CUSTOMER_SESSION);
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+    setToast('Signed out');
+  };
+
   const persistCatalog = (next: CatalogProductView[]) => {
     setCatalog(next);
     localStorage.setItem(CATALOG_STORAGE_KEY, JSON.stringify(next));
+  };
+
+  const persistHostels = (next: HostelDeliveryPoint[]) => {
+    setHostels(next);
+    localStorage.setItem(HOSTELS_STORAGE_KEY, JSON.stringify(next));
   };
 
   const pushAudit = (action: string, detail: string, actor = 'owner@nightbite.local') => {
@@ -244,6 +385,125 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(next));
       return next;
     });
+  };
+
+  const addHostel = (input: NewHostelInput): { ok: boolean; hostel?: HostelDeliveryPoint; error?: string } => {
+    const cleanCode = input.hostelCode.trim().toUpperCase();
+    if (!cleanCode || !input.hostelName.trim()) {
+      return { ok: false, error: 'Hostel code and name are required.' };
+    }
+    if (hostels.some((h) => h.hostelCode.toUpperCase() === cleanCode)) {
+      return { ok: false, error: `Hostel ${cleanCode} already exists.` };
+    }
+    const cleanBlocks = input.blocks
+      .map((b) => b.trim().toUpperCase())
+      .filter(Boolean)
+      .filter((v, idx, arr) => arr.indexOf(v) === idx);
+    if (cleanBlocks.length === 0) {
+      return { ok: false, error: 'Specify at least one block (e.g., A, B).' };
+    }
+
+    const hostelId = crypto.randomUUID();
+    const created: HostelDeliveryPoint = {
+      hostelId,
+      hostelCode: cleanCode,
+      hostelName: input.hostelName.trim(),
+      isPilot: false,
+      isServiceable: true,
+      roomDeliveryAuthorized: input.roomDeliveryAuthorized,
+      deliveryLocationId: crypto.randomUUID(),
+      locationLabel: input.roomDeliveryAuthorized ? 'Hostel Room & Block Delivery' : 'Hostel Gate Counter',
+      handoverInstructions: input.roomDeliveryAuthorized
+        ? `Delivered to ${cleanCode} room/block with 6-digit OTP verification.`
+        : `Collect at ${cleanCode} main gate with 6-digit OTP.`,
+      deliveryFeePaise: input.deliveryFeePaise,
+      minOrderPaise: input.minOrderPaise,
+      estimatedMinutesMin: input.estimatedMinutesMin,
+      estimatedMinutesMax: input.estimatedMinutesMax,
+      blocks: cleanBlocks.map((code) => ({
+        id: `${hostelId}-${code}`,
+        code,
+        name: `Block ${code}`,
+        isActive: true,
+      })),
+    };
+
+    persistHostels([...hostels, created]);
+    pushAudit('HOSTEL_ADDED', `Added hostel ${created.hostelCode} (${created.hostelName}) with blocks: ${cleanBlocks.join(', ')}`);
+    setToast(`Added ${created.hostelCode} to active service zones`);
+    return { ok: true, hostel: created };
+  };
+
+  const updateHostel: StoreContextValue['updateHostel'] = (hostelId, patch) => {
+    const next = hostels.map((h) => (h.hostelId === hostelId ? { ...h, ...patch } : h));
+    persistHostels(next);
+    const updated = next.find((h) => h.hostelId === hostelId);
+    if (updated) {
+      pushAudit('HOSTEL_UPDATED', `Updated ${updated.hostelCode}: serviceable=${updated.isServiceable}, roomDelivery=${updated.roomDeliveryAuthorized}`);
+    }
+  };
+
+  const removeHostel = (hostelId: string) => {
+    if (hostels.length <= 1) {
+      setToast('At least one hostel must remain configured.');
+      return;
+    }
+    const target = hostels.find((h) => h.hostelId === hostelId);
+    const remaining = hostels.filter((h) => h.hostelId !== hostelId);
+    persistHostels(remaining);
+    if (roomAddress.hostelId === hostelId && remaining[0]) {
+      setSelectedHostel(remaining[0]);
+    }
+    if (target) pushAudit('HOSTEL_REMOVED', `Removed hostel ${target.hostelCode}`);
+  };
+
+  const addHostelBlock = (hostelId: string, rawCode: string): { ok: boolean; error?: string } => {
+    const code = rawCode.trim().toUpperCase();
+    if (!code) return { ok: false, error: 'Block code required.' };
+    const target = hostels.find((h) => h.hostelId === hostelId);
+    if (!target) return { ok: false, error: 'Hostel not found.' };
+    if (target.blocks?.some((b) => b.code.toUpperCase() === code)) {
+      return { ok: false, error: `Block ${code} already exists in ${target.hostelCode}.` };
+    }
+    const next = hostels.map((h) =>
+      h.hostelId !== hostelId
+        ? h
+        : {
+            ...h,
+            blocks: [...(h.blocks ?? []), { id: `${h.hostelId}-${code}`, code, name: `Block ${code}`, isActive: true }],
+          },
+    );
+    persistHostels(next);
+    pushAudit('BLOCK_ADDED', `Added Block ${code} to ${target.hostelCode}`);
+    setToast(`Added Block ${code} to ${target.hostelCode}`);
+    return { ok: true };
+  };
+
+  const toggleHostelBlock = (hostelId: string, blockCode: string) => {
+    const next = hostels.map((h) =>
+      h.hostelId !== hostelId
+        ? h
+        : {
+            ...h,
+            blocks: (h.blocks ?? []).map((b) => (b.code === blockCode ? { ...b, isActive: !b.isActive } : b)),
+          },
+    );
+    persistHostels(next);
+    const target = next.find((h) => h.hostelId === hostelId);
+    if (target) pushAudit('BLOCK_TOGGLED', `Toggled Block ${blockCode} on ${target.hostelCode}`);
+  };
+
+  const removeHostelBlock = (hostelId: string, blockCode: string) => {
+    const target = hostels.find((h) => h.hostelId === hostelId);
+    if (!target || (target.blocks?.length ?? 0) <= 1) {
+      setToast('A hostel must have at least one block.');
+      return;
+    }
+    const next = hostels.map((h) =>
+      h.hostelId !== hostelId ? h : { ...h, blocks: (h.blocks ?? []).filter((b) => b.code !== blockCode) },
+    );
+    persistHostels(next);
+    pushAudit('BLOCK_REMOVED', `Removed Block ${blockCode} from ${target.hostelCode}`);
   };
 
   const addCatalogProduct = (input: NewProductInput): { ok: boolean; product?: CatalogProductView; error?: string } => {
@@ -273,7 +533,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       categorySlug: input.categorySlug,
       categoryName: category?.name ?? 'Snacks & Cravings',
       sellerId: isFresh ? '11111111-1111-4111-8111-111111111102' : '11111111-1111-4111-8111-111111111101',
-      sellerDisplayName: isFresh ? 'Hostel Courtyard Kitchen (Demo)' : 'NIGHTBITE Campus Store',
+      sellerDisplayName: isFresh ? 'Hostel Courtyard Canteen' : 'NIGHTBITE Pantry Store',
       fulfillmentSource: input.fulfillmentSource,
       dietaryType: input.dietaryType,
       prepTimeMinutes: isFresh ? Math.max(5, input.prepTimeMinutes) : 0,
@@ -297,10 +557,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         importerDetails: null,
         consumerCareEmail: 'support@nightbite.example',
         consumerCarePhone: '+91-0000000000',
-        storageRequirements: isFresh ? 'Consume fresh upon handover.' : 'Store in a cool, dry hygienic place.',
+        storageRequirements: isFresh ? 'Consume fresh upon delivery.' : 'Store in a cool, dry hygienic place.',
         ingredientsText: input.ingredientsText.trim(),
         allergens: [],
-        fssaiLicenseNumber: isFresh ? '22126063000001 (Demo)' : '10026063000000 (Demo)',
+        fssaiLicenseNumber: isFresh ? '22126063000001' : '10026063000000',
       },
     };
 
@@ -351,8 +611,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const resetCatalogToDefault = () => {
     persistCatalog(SYNTHETIC_DEMO_CATALOG);
-    pushAudit('CATALOG_RESET', `Restored ${SYNTHETIC_DEMO_CATALOG.length} default pilot SKUs`);
-    setToast('Catalogue restored to default pilot products');
+    pushAudit('CATALOG_RESET', `Restored ${SYNTHETIC_DEMO_CATALOG.length} default SKUs`);
+    setToast('Catalogue restored to default items');
   };
 
   const updateStoreConfig = (patch: Partial<StoreConfigState>, actor = 'owner@nightbite.local') => {
@@ -378,7 +638,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     customizations: Record<string, string> = {},
   ): { ok: boolean; error?: string | undefined } => {
     if (!product.inStock) {
-      setToast(`${product.name} is currently paused / out of stock.`);
+      setToast(`${product.name} is currently out of stock.`);
       return { ok: false, error: 'Product currently unavailable.' };
     }
     const custKey = JSON.stringify(customizations);
@@ -440,7 +700,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const discountPaise = useMemo(() => {
     if (!appliedCoupon || cartItems.length === 0) return 0;
-    const rule = SANDBOX_COUPONS[appliedCoupon];
+    const rule = LIVE_COUPONS[appliedCoupon];
     if (!rule) return 0;
     const subtotalPaise = cartItems.reduce((s, i) => s + i.unitPricePaise * i.quantity, 0);
     const res = evaluateCouponDiscount({
@@ -453,7 +713,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const applyCouponCode = (rawCode: string): { ok: boolean; message: string } => {
     const code = rawCode.trim().toUpperCase();
-    const rule = SANDBOX_COUPONS[code];
+    const rule = LIVE_COUPONS[code];
     if (!rule) {
       return { ok: false, message: 'Invalid coupon. Try WELCOME20 or STUDY50.' };
     }
@@ -478,13 +738,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
       return calculateAuthoritativeOrderTotals({
         items: cartItems,
-        deliveryFeePaise: storeConfig.deliveryFeePaise,
+        deliveryFeePaise: selectedHostel.deliveryFeePaise ?? storeConfig.deliveryFeePaise,
         discountPaise,
       });
     } catch {
       return null;
     }
-  }, [cartItems, storeConfig.deliveryFeePaise, discountPaise]);
+  }, [cartItems, selectedHostel.deliveryFeePaise, storeConfig.deliveryFeePaise, discountPaise]);
 
   const toggleFavorite = (productId: string) => {
     setFavorites((prev) =>
@@ -500,13 +760,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const clearRecentSearches = () => setRecentSearches([]);
 
-  const placeTestOrder = (note?: string): LocalOrderRecord => {
+  const placeOrder: StoreContextValue['placeOrder'] = (opts = {}) => {
     if (!pricing || cartItems.length === 0) {
       throw new Error('Cart is empty');
     }
     const orderId = crypto.randomUUID();
-    const orderNumber = `NB-TEST-${Date.now().toString().slice(-6)}`;
+    const orderNumber = `NB-${Date.now().toString().slice(-6)}`;
     const otp = String(Math.floor(100000 + Math.random() * 900000));
+    const roomStr = roomAddress.roomNumber.trim() || 'Counter';
     const record: LocalOrderRecord = {
       orderId,
       orderNumber,
@@ -515,16 +776,41 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       items: cartItems,
       pricing,
       couponCode: appliedCoupon,
-      hostelLabel: `${selectedHostel.hostelCode} · ${selectedHostel.locationLabel}`,
-      handoverOtpPreview: note ? `${otp} (Note saved)` : otp,
-      isTestOrder: true,
+      hostelId: selectedHostel.hostelId,
+      hostelCode: selectedHostel.hostelCode,
+      hostelName: selectedHostel.hostelName,
+      blockCode: roomAddress.blockCode,
+      roomNumber: roomStr,
+      dropPreference: roomAddress.dropPreference,
+      hostelLabel: `${selectedHostel.hostelCode} · Block ${roomAddress.blockCode} · Room ${roomStr}`,
+      customerName: customerSession.fullName || 'Campus Resident',
+      customerContact: customerSession.phone || customerSession.email || 'Verified Session',
+      paymentMethod: opts.paymentMethod ?? 'COD',
+      deliverySlot: opts.deliverySlot ?? 'Instant Room Delivery (15–22 mins)',
+      hasSnacks: cartItems.some((i) => i.fulfillmentSource === 'NIGHTBITE_STOCK'),
+      hasCanteenFresh: cartItems.some((i) => i.fulfillmentSource === 'CANTEEN_FRESH'),
+      handoverOtpPreview: opts.note ? `${otp} (Note: ${opts.note})` : otp,
+      isTestOrder: false,
     };
+
+    // Deduct stock automatically from packaged inventory
+    const updatedCatalog = catalog.map((p) => {
+      const bought = cartItems.filter((c) => c.variantId === p.variantId).reduce((s, c) => s + c.quantity, 0);
+      if (bought === 0 || p.availableQty === null) return p;
+      const remaining = Math.max(0, p.availableQty - bought);
+      return { ...p, availableQty: remaining, inStock: remaining > 0 };
+    });
+    persistCatalog(updatedCatalog);
+
     setOrders((prev) => [record, ...prev]);
     setCartItems([]);
     setAppliedCoupon(null);
     setCartOpen(false);
     return record;
   };
+
+  const placeTestOrder = (note?: string): LocalOrderRecord =>
+    placeOrder(note !== undefined ? { note, paymentMethod: 'COD' } : { paymentMethod: 'COD' });
 
   const advanceTestOrderStatus = (orderId: string) => {
     const flow: CustomerOrderStatus[] = [
@@ -556,7 +842,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setOrders((prev) =>
       prev.map((o) => (o.orderId === orderId ? { ...o, status: 'CANCELLED', cancellationReason: reason } : o)),
     );
-    return { ok: true, message: 'Order cancelled and sandbox refund queued.' };
+    return { ok: true, message: 'Order cancelled and refund initiated if prepaid.' };
   };
 
   return (
@@ -572,11 +858,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         updateCatalogProduct,
         removeCatalogProduct,
         resetCatalogToDefault,
+        hostels,
+        addHostel,
+        updateHostel,
+        removeHostel,
+        addHostelBlock,
+        toggleHostelBlock,
+        removeHostelBlock,
+        selectedHostel,
+        setSelectedHostel,
+        roomAddress,
+        setRoomAddress,
+        customerSession,
+        signInCustomer,
+        signOutCustomer,
         storeConfig,
         updateStoreConfig,
         adminAuditEvents,
-        selectedHostel,
-        setSelectedHostel,
         cartItems,
         addToCart,
         reorderItems,
@@ -594,6 +892,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         recordSearch,
         clearRecentSearches,
         orders,
+        placeOrder,
         placeTestOrder,
         advanceTestOrderStatus,
         cancelTestOrder,

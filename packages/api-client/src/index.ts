@@ -134,4 +134,22 @@ export class NightbiteApiClient {
       method: 'DELETE',
     });
   }
+
+  getAdminHostels() {
+    return this.request<{ hostels: HostelDeliveryPoint[] }>('/admin/hostels');
+  }
+
+  createAdminHostel(body: Record<string, unknown>) {
+    return this.request<{ created: boolean; hostelId: string; hostelCode: string }>('/admin/hostels', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  addAdminHostelBlock(hostelId: string, body: { code: string; name: string; isActive: boolean }) {
+    return this.request<{ added: boolean; blockId: string }>(`/admin/hostels/${hostelId}/blocks`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
 }

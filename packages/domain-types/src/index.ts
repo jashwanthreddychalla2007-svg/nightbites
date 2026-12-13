@@ -88,11 +88,19 @@ export interface CampusLocationSummary {
   emergencySuspended: boolean;
 }
 
+export interface HostelBlockInfo {
+  id: string;
+  code: string;
+  name: string;
+  isActive: boolean;
+}
+
 export interface HostelDeliveryPoint {
   hostelId: string;
   hostelCode: string;
   hostelName: string;
   isPilot: boolean;
+  isServiceable?: boolean;
   roomDeliveryAuthorized: boolean;
   deliveryLocationId: string;
   locationLabel: string;
@@ -101,6 +109,16 @@ export interface HostelDeliveryPoint {
   minOrderPaise: Paise;
   estimatedMinutesMin: number;
   estimatedMinutesMax: number;
+  blocks?: HostelBlockInfo[];
+}
+
+export interface CustomerRoomAddress {
+  hostelId: string;
+  hostelCode: string;
+  hostelName: string;
+  blockCode: string;
+  roomNumber: string;
+  dropPreference: 'ROOM_DOOR' | 'BLOCK_LOBBY' | 'CALL_ON_ARRIVAL';
 }
 
 export interface LegalMetrologyDisclosure {

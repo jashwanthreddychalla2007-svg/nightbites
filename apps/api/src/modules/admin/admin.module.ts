@@ -14,7 +14,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { adminCreateProductSchema, adminUpdateProductSchema } from '@nightbite/validation';
+import {
+  adminCreateHostelSchema,
+  adminCreateProductSchema,
+  adminManageBlockSchema,
+  adminUpdateProductSchema,
+} from '@nightbite/validation';
 import { DatabaseService } from '../../common/db/database.module.js';
 import { AuthGuard } from '../../common/guards/auth.guard.js';
 import { Roles, RolesGuard } from '../../common/guards/roles.guard.js';
@@ -349,6 +354,166 @@ export class AdminController {
       ],
     );
     return { updated: true };
+  }
+
+  @Get('hostels')
+  async listAdminHostels() {
+    const res = await this.db.query(
+      `SELECT h.id AS "hostelId", h.code AS "hostelCode", h.name AS "hostelName",
+              h.is_serviceable AS "isServiceable", h.room_delivery_authorized AS "roomDeliveryAuthorized",
+              COALESCE((
+                SELECT json_agg(json_build_object('id', hb.id, 'code', hb.code, 'name', hb.name, 'isActive', hb.is_active) ORDER BY hb.code)
+                FROM hostel_blocks hb WHERE hb.hostel_id = h.id
+              ), '[]'::json) AS blocks
+       FROM hostels h
+       ORDER BY h.code ASC`,
+    );
+    return { hostels: res.rows };
+  }
+
+  @Post('hostels')
+  @Roles('super_admin', 'campus_manager', 'operations_manager')
+  async createHostel(
+    @Req() req: Request,
+    @Body(new ZodValidationPipe(adminCreateHostelSchema))
+    body: {
+      hostelCode: string;
+      hostelName: string;
+      locationLabel?: string;
+      blocks: string[];
+      deliveryFeePaise: number;
+      minOrderPaise: number;
+      estimatedMinutesMin: number;
+      estimatedMinutesMax: number;
+      roomDeliveryAuthorized: boolean;
+    },
+  ) {
+    return this.db.withTransaction(async (client) => {
+      const campusRes = await client.query<{ id: string }>(`SELECT id FROM campuses WHERE is_active = TRUE LIMIT 1`);
+      const campusId = campusRes.rows[0]?.id;
+      if (!campusId) {
+        throw new BadRequestException({ code: 'NO_CAMPUS', message: 'No active campus configured.' });
+      }
+      const code = body.hostelCode.toUpperCase();
+      const hostelRes = await client.query<{ id: string }>(
+        `INSERT INTO hostels (campus_id, code, name, is_pilot, is_serviceable, room_delivery_authorized)
+         VALUES ($1, $2, $3, FALSE, TRUE, $4)
+         RETURNING id`,
+        [campusId, code, body.hostelName, body.roomDeliveryAuthorized],
+      );
+      const hostelId = hostelRes.rows[0]!.id;
+
+      for (const blk of body.blocks) {
+        const cleanCode = blk.trim().toUpperCase();
+        if (!cleanCode) continue;
+        await client.query(
+          `INSERT INTO hostel_blocks (hostel_id, code, name, is_active) VALUES ($1, $2, $3, TRUE) ON CONFLICT DO NOTHING`,
+          [hostelId, cleanCode, `Block ${cleanCode}`],
+        );
+      }
+
+      const zoneRes = await client.query<{ id: string }>(
+        `INSERT INTO service_zones (campus_id, code, name, delivery_fee_paise, min_order_paise, estimated_delivery_min_minutes, estimated_delivery_max_minutes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (campus_id, code) DO UPDATE SET delivery_fee_paise = EXCLUDED.delivery_fee_paise
+         RETURNING id`,
+        [
+          campusId,
+          `${code}-ZONE`,
+          `${body.hostelName} Zone`,
+          body.deliveryFeePaise,
+          body.minOrderPaise,
+          body.estimatedMinutesMin,
+          body.estimatedMinutesMax,
+        ],
+      );
+
+      await client.query(
+        `INSERT INTO delivery_locations (campus_id, hostel_id, service_zone_id, location_type, label, handover_instructions, is_approved, is_active)
+         VALUES ($1, $2, $3, 'APPROVED_BLOCK_LOBBY', $4, $5, TRUE, TRUE)`,
+        [
+          campusId,
+          hostelId,
+          zoneRes.rows[0]!.id,
+          body.locationLabel ?? `${code} Hostel Room & Lobby Delivery`,
+          `Deliver to ${code} student block/room with 6-digit NIGHTBITE OTP verification.`,
+        ],
+      );
+
+      await client.query(
+        `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+         VALUES ($1, 'HOSTEL_CREATED', 'hostel', $2, $3, $4::jsonb)`,
+        [
+          req.principal!.userId,
+          hostelId,
+          (req.headers['x-correlation-id'] as string) ?? 'none',
+          JSON.stringify({ code, blocks: body.blocks }),
+        ],
+      );
+
+      return { created: true, hostelId, hostelCode: code };
+    });
+  }
+
+  @Patch('hostels/:hostelId')
+  @Roles('super_admin', 'campus_manager', 'operations_manager')
+  async updateHostel(
+    @Req() req: Request,
+    @Param('hostelId') hostelId: string,
+    @Body() body: { isServiceable?: boolean; roomDeliveryAuthorized?: boolean },
+  ) {
+    await this.db.query(
+      `UPDATE hostels
+       SET is_serviceable = COALESCE($2, is_serviceable),
+           room_delivery_authorized = COALESCE($3, room_delivery_authorized),
+           updated_at = NOW()
+       WHERE id = $1`,
+      [hostelId, body.isServiceable ?? null, body.roomDeliveryAuthorized ?? null],
+    );
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'HOSTEL_UPDATED', 'hostel', $2, $3, $4::jsonb)`,
+      [req.principal!.userId, hostelId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+    );
+    return { updated: true };
+  }
+
+  @Post('hostels/:hostelId/blocks')
+  @Roles('super_admin', 'campus_manager', 'operations_manager')
+  async addHostelBlock(
+    @Param('hostelId') hostelId: string,
+    @Body(new ZodValidationPipe(adminManageBlockSchema)) body: { code: string; name: string; isActive: boolean },
+  ) {
+    const res = await this.db.query<{ id: string }>(
+      `INSERT INTO hostel_blocks (hostel_id, code, name, is_active)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (hostel_id, code) DO UPDATE SET name = EXCLUDED.name, is_active = EXCLUDED.is_active
+       RETURNING id`,
+      [hostelId, body.code.toUpperCase(), body.name, body.isActive],
+    );
+    return { added: true, blockId: res.rows[0]!.id };
+  }
+
+  @Patch('hostels/:hostelId/blocks/:blockId')
+  @Roles('super_admin', 'campus_manager', 'operations_manager')
+  async toggleBlock(
+    @Param('hostelId') hostelId: string,
+    @Param('blockId') blockId: string,
+    @Body() body: { isActive: boolean },
+  ) {
+    await this.db.query(`UPDATE hostel_blocks SET is_active = $3 WHERE id = $2 AND hostel_id = $1`, [
+      hostelId,
+      blockId,
+      Boolean(body.isActive),
+    ]);
+    return { updated: true };
+  }
+
+  @Delete('hostels/:hostelId/blocks/:blockId')
+  @Roles('super_admin', 'campus_manager')
+  async removeBlock(@Param('hostelId') hostelId: string, @Param('blockId') blockId: string) {
+    await this.db.query(`DELETE FROM hostel_blocks WHERE id = $2 AND hostel_id = $1`, [hostelId, blockId]);
+    return { removed: true };
   }
 }
 

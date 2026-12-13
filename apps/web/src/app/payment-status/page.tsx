@@ -14,18 +14,18 @@ function PaymentStatusContent() {
   const order = orders.find((o) => o.orderId === orderId);
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-12 text-center space-y-5">
-      <CheckCircle2 className="mx-auto h-14 w-14 text-[var(--nb-success)]" />
-      <h1 className="font-display text-2xl sm:text-3xl font-extrabold">Sandbox Payment Confirmed</h1>
-      <p className="text-sm text-[var(--nb-text-secondary)]">
+    <div className="mx-auto max-w-xl px-4 py-14 text-center space-y-5">
+      <CheckCircle2 className="mx-auto h-14 w-14 text-[#15803D]" />
+      <h1 className="font-display text-2xl sm:text-3xl font-black text-[#111827]">Order Confirmed</h1>
+      <p className="text-sm text-[#4B5563]">
         {order
-          ? `Test Order ${order.orderNumber} is confirmed for ${order.hostelLabel}.`
-          : 'Your sandbox order has been recorded.'}
+          ? `Order ${order.orderNumber} (${order.paymentMethod === 'COD' ? 'Pay at Room Door' : 'Paid Online'}) is confirmed for ${order.hostelLabel}.`
+          : 'Your order has been placed and queued for dispatch.'}
       </p>
       {order?.handoverOtpPreview && (
-        <div className="rounded-2xl border border-[var(--nb-primary)] bg-[var(--nb-surface)] p-4 text-sm">
-          <p className="text-xs text-[var(--nb-text-muted)]">Sandbox Delivery Handover OTP (share only at gate handover)</p>
-          <p className="mt-1 font-display text-2xl font-extrabold tracking-widest text-[var(--nb-primary)]">
+        <div className="rounded-2xl border border-[#FDBA74] bg-[#FFF7ED] p-5 text-sm">
+          <p className="text-xs font-bold text-[#C2410C]">Room Handover Verification OTP (Share at delivery)</p>
+          <p className="mt-1 font-display text-2xl font-black tracking-widest text-[#111827]">
             {order.handoverOtpPreview}
           </p>
         </div>
@@ -36,7 +36,7 @@ function PaymentStatusContent() {
             <NbButton size="lg">Track Order Status</NbButton>
           </Link>
         )}
-        <Link href="/orders"><NbButton variant="secondary" size="lg">Order History</NbButton></Link>
+        <Link href="/orders"><NbButton variant="secondary" size="lg">View All Orders</NbButton></Link>
       </div>
     </div>
   );
@@ -44,7 +44,7 @@ function PaymentStatusContent() {
 
 export default function PaymentStatusPage() {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-xl px-4 py-12 text-center text-sm">Loading payment status...</div>}>
+    <Suspense fallback={<div className="mx-auto max-w-xl px-4 py-12 text-center text-sm">Loading order status...</div>}>
       <PaymentStatusContent />
     </Suspense>
   );

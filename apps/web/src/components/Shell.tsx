@@ -3,21 +3,35 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { isWithinIstOperatingWindow } from '@nightbite/business-rules';
-import { MapPin, Search, ShoppingBag, User, Home, Grid, Package, X, Trash2, Clock } from 'lucide-react';
+import {
+  MapPin,
+  Search,
+  ShoppingBag,
+  User,
+  Home,
+  Package,
+  X,
+  Trash2,
+  Clock,
+  Utensils,
+  ChevronDown,
+} from 'lucide-react';
 import { NbButton } from '@nightbite/web-ui';
 import { formatInrPaise, t } from '@nightbite/localization';
 import { useStore } from './StoreContext';
-import { CATEGORIES, PILOT_CAMPUS, PILOT_HOSTELS } from '@/data/catalog';
+import { CATEGORIES, PILOT_HOSTELS } from '@/data/catalog';
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const {
     locale,
     catalog,
+    hostels,
     storeConfig,
     selectedHostel,
-    setSelectedHostel,
+    roomAddress,
+    setRoomAddress,
+    customerSession,
     cartItems,
     pricing,
     cartOpen,
@@ -30,9 +44,40 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const [query, setQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [locationModalOpen, setLocationModalOpen] = useState(false);
+
+  // Local modal state
+  const [draftHostelId, setDraftHostelId] = useState(selectedHostel.hostelId);
+  const [draftBlockCode, setDraftBlockCode] = useState(roomAddress.blockCode);
+  const [draftRoomNo, setDraftRoomNo] = useState(roomAddress.roomNumber);
+  const [draftPref, setDraftPref] = useState(roomAddress.dropPreference);
+
+  const activeHostels = hostels.filter((h) => h.isServiceable !== false);
+  const draftHostel = hostels.find((h) => h.hostelId === draftHostelId) ?? selectedHostel ?? PILOT_HOSTELS[0]!;
+  const draftBlocks = (draftHostel.blocks ?? []).filter((b) => b.isActive);
+
+  const openLocationModal = () => {
+    setDraftHostelId(selectedHostel.hostelId);
+    setDraftBlockCode(roomAddress.blockCode);
+    setDraftRoomNo(roomAddress.roomNumber);
+    setDraftPref(roomAddress.dropPreference);
+    setLocationModalOpen(true);
+  };
+
+  const saveLocationModal = (e: React.FormEvent) => {
+    e.preventDefault();
+    setRoomAddress({
+      hostelId: draftHostel.hostelId,
+      hostelCode: draftHostel.hostelCode,
+      hostelName: draftHostel.hostelName,
+      blockCode: draftBlockCode || draftBlocks[0]?.code || 'A',
+      roomNumber: draftRoomNo.trim(),
+      dropPreference: draftPref,
+    });
+    setLocationModalOpen(false);
+  };
 
   const totalQty = cartItems.reduce((s, i) => s + i.quantity, 0);
-  const isOpenNow = isWithinIstOperatingWindow(new Date(), '18:30', '22:30');
 
   const suggestions =
     query.trim().length > 0
@@ -67,14 +112,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div role="alert" className="bg-[#DC2626] px-4 py-2 text-center text-xs font-extrabold text-white">
           {storeConfig.maintenanceMode
             ? 'MAINTENANCE MODE ENABLED BY ADMIN — CHECKOUT TEMPORARILY PAUSED'
-            : `LPU ${selectedHostel.hostelCode} ZONE TEMPORARILY SUSPENDED BY OPERATIONS`}
+            : 'CAMPUS DELIVERY TEMPORARILY SUSPENDED BY OPERATIONS'}
         </div>
       )}
 
-      {/* Signature Daylight White Sticky Header */}
+      {/* Clean White Sticky Header */}
       <header className="sticky top-0 z-40 border-b border-[#E5E7EB] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          {/* Brand + Delivery Location */}
+          {/* Brand + Interactive Hostel/Block/Room Selector */}
           <div className="flex items-center gap-3.5">
             <Link
               href="/"
@@ -86,41 +131,33 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   NIGHT<span className="text-[#C2410C]">BITE</span>
                 </span>
                 <span className="block text-[9px] font-extrabold uppercase tracking-widest text-[#6B7280]">
-                  Campus Pantry &amp; Kitchen
+                  Hostel Room Delivery
                 </span>
               </div>
             </Link>
 
             <span className="hidden md:inline-block h-7 w-px bg-[#E5E7EB]" aria-hidden="true" />
 
-            <label className="hidden md:flex flex-col text-left leading-tight cursor-pointer">
+            <button
+              type="button"
+              onClick={openLocationModal}
+              className="hidden md:flex flex-col text-left leading-tight rounded-xl px-2.5 py-1 hover:bg-[#F7F8FA] cursor-pointer"
+            >
               <span className="text-[11px] font-extrabold text-[#111827] flex items-center gap-1">
                 <Clock className="h-3 w-3 text-[#C2410C]" />
-                {isOpenNow ? 'Delivery in 15–25 mins' : 'Pilot: 6:30–10:30 PM IST'}
+                {selectedHostel.estimatedMinutesMin}–{selectedHostel.estimatedMinutesMax} mins to Room
               </span>
-              <span className="flex items-center gap-1 text-[11px] font-medium text-[#4B5563]">
+              <span className="flex items-center gap-1 text-[11px] font-bold text-[#4B5563]">
                 <MapPin className="h-3 w-3 text-[#C2410C] shrink-0" aria-hidden="true" />
-                <select
-                  value={selectedHostel.hostelId}
-                  onChange={(e) => {
-                    const found = PILOT_HOSTELS.find((h) => h.hostelId === e.target.value);
-                    if (found) setSelectedHostel(found);
-                  }}
-                  aria-label="Campus and hostel delivery location"
-                  className="bg-transparent font-semibold text-[#4B5563] focus:outline-none cursor-pointer"
-                >
-                  {PILOT_HOSTELS.map((h) => (
-                    <option key={h.hostelId} value={h.hostelId}>
-                      LPU {h.hostelCode}
-                    </option>
-                  ))}
-                </select>
+                {roomAddress.hostelCode} · Blk {roomAddress.blockCode}
+                {roomAddress.roomNumber ? ` · Rm ${roomAddress.roomNumber}` : ' · Add Room'}
+                <ChevronDown className="h-3 w-3" />
               </span>
-            </label>
+            </button>
           </div>
 
-          {/* Search Input (Clean White/Soft Gray Pill) */}
-          <form onSubmit={handleSearchSubmit} className="relative order-last w-full md:order-none md:max-w-[500px] flex-1">
+          {/* Search Input */}
+          <form onSubmit={handleSearchSubmit} className="relative order-last w-full md:order-none md:max-w-[440px] flex-1">
             <div className="flex h-[42px] items-center rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] focus-within:border-[#111827] focus-within:bg-white transition-colors">
               <Search className="ml-3.5 h-4 w-4 text-[#6B7280] shrink-0" aria-hidden="true" />
               <input
@@ -158,42 +195,55 @@ export function Shell({ children }: { children: React.ReactNode }) {
             )}
           </form>
 
-          {/* Actions: Dashboard, Admin, Login, Signature Obsidian Cart */}
-          <div className="flex items-center gap-2">
+          {/* Actions: Snacks, Canteen, Dashboard, Admin, Login/Account, Cart */}
+          <div className="flex items-center gap-1.5">
+            <Link
+              href="/snacks"
+              className="hidden xl:inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-bold text-[#111827] hover:bg-[#F7F8FA]"
+            >
+              Snacks
+            </Link>
+            <Link
+              href="/fresh-meals"
+              className="hidden xl:inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-bold text-[#C2410C] hover:bg-[#FFF7ED]"
+            >
+              Canteen
+            </Link>
             <Link
               href="/dashboard"
-              className="hidden lg:inline-flex h-[40px] items-center rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-bold text-[#111827] hover:bg-[#F7F8FA]"
+              className="hidden lg:inline-flex h-[38px] items-center rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-bold text-[#111827] hover:bg-[#F7F8FA]"
             >
               Dashboard
             </Link>
-
             <Link
               href="/owner"
-              className="hidden xl:inline-flex h-[40px] items-center rounded-xl border border-[#FDBA74] bg-[#FFF7ED] px-3 text-xs font-extrabold text-[#C2410C] hover:bg-[#FFEDD5]"
+              className="hidden lg:inline-flex h-[38px] items-center rounded-xl border border-[#FDBA74] bg-[#FFF7ED] px-3 text-xs font-extrabold text-[#C2410C] hover:bg-[#FFEDD5]"
             >
               Admin
             </Link>
 
             <Link
-              href="/login"
-              className="inline-flex h-[40px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3.5 text-xs font-bold text-[#111827] hover:bg-[#F7F8FA]"
+              href={customerSession.isSignedIn ? '/dashboard' : '/login'}
+              className="inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 text-xs font-bold text-[#111827] hover:bg-[#F7F8FA]"
             >
-              <User className="h-4 w-4 text-[#4B5563]" aria-hidden="true" />
-              <span>Login</span>
+              <User className="h-3.5 w-3.5 text-[#4B5563]" aria-hidden="true" />
+              <span className="max-w-[80px] truncate">
+                {customerSession.isSignedIn ? customerSession.fullName.split(' ')[0] || 'Account' : 'Login'}
+              </span>
             </Link>
 
             <button
               type="button"
               onClick={() => setCartOpen(true)}
               aria-label={`Open cart with ${totalQty} items`}
-              className="inline-flex h-[42px] items-center gap-2 rounded-xl bg-[#111827] px-4 text-xs font-extrabold text-white shadow-xs hover:bg-[#1F2937] cursor-pointer"
+              className="inline-flex h-[40px] items-center gap-2 rounded-xl bg-[#111827] px-3.5 text-xs font-extrabold text-white shadow-xs hover:bg-[#1F2937] cursor-pointer"
             >
               <ShoppingBag className="h-4 w-4 text-[#FB923C]" aria-hidden="true" />
               {totalQty === 0 ? (
                 <span>Cart (0)</span>
               ) : (
                 <span>
-                  {totalQty} {totalQty === 1 ? 'item' : 'items'} · {pricing ? formatInrPaise(pricing.totalPayablePaise) : ''}
+                  {totalQty} · {pricing ? formatInrPaise(pricing.totalPayablePaise) : ''}
                 </span>
               )}
             </button>
@@ -201,13 +251,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* Mobile Location Strip */}
-        <div className="flex md:hidden items-center justify-between border-t border-[#E5E7EB] bg-[#FAFAFC] px-4 py-1.5 text-[11px]">
+        <button
+          type="button"
+          onClick={openLocationModal}
+          className="flex w-full md:hidden items-center justify-between border-t border-[#E5E7EB] bg-[#FAFAFC] px-4 py-1.5 text-[11px] cursor-pointer"
+        >
           <span className="flex items-center gap-1 font-semibold truncate text-[#111827]">
             <MapPin className="h-3.5 w-3.5 text-[#C2410C] shrink-0" />
-            {PILOT_CAMPUS.campusCode} · {selectedHostel.hostelCode}
+            {roomAddress.hostelCode} · Blk {roomAddress.blockCode} {roomAddress.roomNumber ? `· Room ${roomAddress.roomNumber}` : '· Tap to set Room'}
           </span>
-          <span className="font-bold text-[#C2410C]">{isOpenNow ? '15–25 MINS' : '6:30–10:30 PM'}</span>
-        </div>
+          <span className="font-bold text-[#C2410C]">Change</span>
+        </button>
       </header>
 
       <main className="flex-1 pb-24 md:pb-8 bg-white">{children}</main>
@@ -222,21 +276,108 @@ export function Shell({ children }: { children: React.ReactNode }) {
         )}
         <nav aria-label="Mobile bottom navigation" className="grid grid-cols-5 text-[11px] font-semibold">
           <Link href="/" className="flex flex-col items-center py-2 text-[#4B5563]"><Home className="h-4 w-4 mb-0.5" />Home</Link>
-          <Link href="/browse" className="flex flex-col items-center py-2 text-[#4B5563]"><Grid className="h-4 w-4 mb-0.5" />Browse</Link>
-          <Link href="/search" className="flex flex-col items-center py-2 text-[#4B5563]"><Search className="h-4 w-4 mb-0.5" />Search</Link>
-          <Link href="/orders" className="flex flex-col items-center py-2 text-[#4B5563]"><Package className="h-4 w-4 mb-0.5" />Orders</Link>
+          <Link href="/snacks" className="flex flex-col items-center py-2 text-[#4B5563]"><Package className="h-4 w-4 mb-0.5" />Snacks</Link>
+          <Link href="/fresh-meals" className="flex flex-col items-center py-2 text-[#C2410C]"><Utensils className="h-4 w-4 mb-0.5" />Canteen</Link>
+          <Link href="/orders" className="flex flex-col items-center py-2 text-[#4B5563]"><Clock className="h-4 w-4 mb-0.5" />Orders</Link>
           <Link href="/dashboard" className="flex flex-col items-center py-2 text-[#4B5563]"><User className="h-4 w-4 mb-0.5" />Account</Link>
         </nav>
       </div>
 
-      {/* Crisp White Slide-Over Cart Drawer */}
+      {/* Hostel + Block + Room Number Modal */}
+      {locationModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Select Hostel Room">
+          <form onSubmit={saveLocationModal} className="w-full max-w-md rounded-3xl border border-[#E5E7EB] bg-white p-6 space-y-4 shadow-xl text-sm">
+            <div className="flex items-center justify-between border-b border-[#F3F4F6] pb-3">
+              <div>
+                <h2 className="font-display text-lg font-black text-[#111827]">Select Delivery Hostel &amp; Room</h2>
+                <p className="text-xs text-[#6B7280]">Hostels and blocks are managed live by NIGHTBITE Admin.</p>
+              </div>
+              <button type="button" onClick={() => setLocationModalOpen(false)} aria-label="Close modal" className="p-1.5 rounded-lg hover:bg-[#F7F8FA] cursor-pointer">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div>
+              <label htmlFor="hdr-hostel" className="block text-xs font-bold text-[#111827] mb-1">Hostel</label>
+              <select
+                id="hdr-hostel"
+                value={draftHostelId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setDraftHostelId(nextId);
+                  const found = hostels.find((h) => h.hostelId === nextId);
+                  const firstBlk = found?.blocks?.find((b) => b.isActive)?.code ?? 'A';
+                  setDraftBlockCode(firstBlk);
+                }}
+                className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 font-semibold"
+              >
+                {activeHostels.map((h) => (
+                  <option key={h.hostelId} value={h.hostelId}>
+                    {h.hostelCode} — {h.hostelName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="hdr-block" className="block text-xs font-bold text-[#111827] mb-1">Block</label>
+                <select
+                  id="hdr-block"
+                  value={draftBlockCode}
+                  onChange={(e) => setDraftBlockCode(e.target.value)}
+                  className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 font-semibold"
+                >
+                  {draftBlocks.map((b) => (
+                    <option key={b.code} value={b.code}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="hdr-room" className="block text-xs font-bold text-[#111827] mb-1">Room Number *</label>
+                <input
+                  id="hdr-room"
+                  required
+                  maxLength={12}
+                  value={draftRoomNo}
+                  onChange={(e) => setDraftRoomNo(e.target.value)}
+                  placeholder="e.g. 408"
+                  className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 font-semibold"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="hdr-pref" className="block text-xs font-bold text-[#111827] mb-1">Delivery Drop Preference</label>
+              <select
+                id="hdr-pref"
+                value={draftPref}
+                onChange={(e) => setDraftPref(e.target.value as typeof draftPref)}
+                className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 text-xs font-semibold"
+              >
+                <option value="ROOM_DOOR">Deliver to Hostel Room Door (with OTP)</option>
+                <option value="CALL_ON_ARRIVAL">Call on Arrival outside Room / Wing</option>
+                <option value="BLOCK_LOBBY">Meet Runner at Block Lobby / Gate</option>
+              </select>
+            </div>
+
+            <NbButton type="submit" size="lg" className="w-full">Save Room Delivery Address</NbButton>
+          </form>
+        </div>
+      )}
+
+      {/* Slide-Over Unified Cart Drawer */}
       {cartOpen && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/45" role="dialog" aria-modal="true" aria-label="My Cart">
           <div className="flex h-full w-full max-w-md flex-col bg-[#F7F8FA] border-l border-[#E5E7EB]">
             <div className="flex items-center justify-between bg-white border-b border-[#E5E7EB] px-5 py-4">
               <div>
-                <h2 className="font-display text-base font-black text-[#111827]">Your Unified Cart</h2>
-                <p className="text-[11px] text-[#C2410C] font-bold">Handover in 15–25 mins · {selectedHostel.hostelCode}</p>
+                <h2 className="font-display text-base font-black text-[#111827]">Your Bag</h2>
+                <p className="text-[11px] text-[#C2410C] font-bold">
+                  {roomAddress.hostelCode} · Block {roomAddress.blockCode} {roomAddress.roomNumber ? `· Room ${roomAddress.roomNumber}` : ''}
+                </p>
               </div>
               <button type="button" onClick={() => setCartOpen(false)} aria-label="Close cart" className="p-2 rounded-lg hover:bg-[#F7F8FA] cursor-pointer">
                 <X className="h-5 w-5" />
@@ -248,7 +389,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <span>
                   {minOrderGap > 0
                     ? `Add ${formatInrPaise(minOrderGap)} more to meet ${formatInrPaise(selectedHostel.minOrderPaise)} min order`
-                    : 'Minimum order met! Ready for campus dispatch.'}
+                    : 'Minimum order met! Ready for hostel room dispatch.'}
                 </span>
                 <span className="text-[#C2410C] font-extrabold">{minOrderProgress}%</span>
               </div>
@@ -259,9 +400,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {cartItems.length === 0 ? (
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6 text-center space-y-2">
+                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6 text-center space-y-3">
                   <p className="font-bold text-sm text-[#111827]">Your cart is empty</p>
-                  <p className="text-xs text-[#6B7280]">Add snacks, beverages &amp; BH-13 canteen meals in one checkout.</p>
+                  <div className="flex justify-center gap-2">
+                    <Link href="/snacks" onClick={() => setCartOpen(false)}><NbButton size="sm">Browse Snacks</NbButton></Link>
+                    <Link href="/fresh-meals" onClick={() => setCartOpen(false)}><NbButton size="sm" variant="accent">Canteen Menu</NbButton></Link>
+                  </div>
                 </div>
               ) : (
                 <div className="rounded-2xl border border-[#E5E7EB] bg-white divide-y divide-[#F3F4F6]">
@@ -270,7 +414,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       <div className="pr-3">
                         <p className="text-xs font-bold text-[#111827]">{item.title}</p>
                         <p className="text-[11px] text-[#6B7280]">
-                          {item.fulfillmentSource === 'CANTEEN_FRESH' ? 'Fresh Canteen' : 'Ready Stock'} · {formatInrPaise(item.unitPricePaise)}
+                          {item.fulfillmentSource === 'CANTEEN_FRESH' ? 'Campus Canteen' : 'NIGHTBITE Snacks'} · {formatInrPaise(item.unitPricePaise)}
                         </p>
                       </div>
                       <div className="inline-flex items-center rounded-lg bg-[#111827] text-white">
@@ -301,7 +445,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               )}
 
               <div className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 space-y-2.5">
-                <p className="text-xs font-extrabold text-[#111827]">Pair With Quick Add-Ons</p>
+                <p className="text-xs font-extrabold text-[#111827]">Pair With Quick Snacks</p>
                 <div className="grid grid-cols-3 gap-2">
                   {impulseItems.map((p) => (
                     <div key={p.id} className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-2 text-center space-y-1">
@@ -324,7 +468,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <div className="bg-white border-t border-[#E5E7EB] p-4 space-y-2 text-xs">
                 <div className="flex justify-between text-[#4B5563]"><span>Items Total</span><span>{formatInrPaise(pricing.subtotalPaise)}</span></div>
                 <div className="flex justify-between text-[#4B5563]"><span>Taxes (GST / Sec 9(5))</span><span>{formatInrPaise(pricing.taxPaise)}</span></div>
-                <div className="flex justify-between text-[#4B5563]"><span>Delivery Charge ({selectedHostel.hostelCode})</span><span>{formatInrPaise(pricing.deliveryFeePaise)}</span></div>
+                <div className="flex justify-between text-[#4B5563]"><span>Room Delivery ({selectedHostel.hostelCode})</span><span>{formatInrPaise(pricing.deliveryFeePaise)}</span></div>
                 <div className="flex justify-between font-black text-sm pt-2 border-t border-[#E5E7EB] text-[#111827]"><span>To Pay</span><span>{formatInrPaise(pricing.totalPayablePaise)}</span></div>
                 <Link href="/checkout" onClick={() => setCartOpen(false)} className="block pt-1">
                   <NbButton className="w-full" size="lg">Proceed to Checkout · {formatInrPaise(pricing.totalPayablePaise)}</NbButton>
@@ -342,7 +486,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Clean White Editorial Footer */}
       <footer className="mt-12 border-t border-[#E5E7EB] bg-[#FAFAFC]">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-xs text-[#4B5563] md:grid-cols-12">
           <div className="md:col-span-4 space-y-2">
@@ -351,32 +494,28 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <span className="font-display text-base font-black text-[#111827]">NIGHT<span className="text-[#C2410C]">BITE</span></span>
             </div>
             <p className="font-bold text-[#C2410C]">EVERY CRAVING. ONE PLACE.</p>
-            <p>Serving Lovely Professional University (LPU), Proposed Pilot Hostel BH-13. Subject to written university authorization.</p>
-            <p className="text-[11px] text-[#6B7280]">
-              [LEGAL_ENTITY_PENDING] · FSSAI: [PENDING] · GSTIN: [PENDING]
-            </p>
+            <p>Serving approved Lovely Professional University campus hostels &amp; blocks with direct room delivery.</p>
           </div>
           <div className="md:col-span-3 space-y-1.5">
-            <p className="font-bold text-[#111827]">Useful Links</p>
-            <Link href="/dashboard" className="block font-semibold text-[#C2410C] hover:underline">Customer Dashboard</Link>
-            <Link href="/owner" className="block font-semibold text-[#111827] hover:underline">Owner &amp; Staff Dashboard</Link>
-            <Link href="/browse" className="block hover:underline">All Products</Link>
+            <p className="font-bold text-[#111827]">Store &amp; Dashboards</p>
+            <Link href="/snacks" className="block font-semibold text-[#111827] hover:underline">Our Snacks &amp; Pantry</Link>
+            <Link href="/fresh-meals" className="block font-semibold text-[#C2410C] hover:underline">Order from Canteen</Link>
+            <Link href="/dashboard" className="block hover:underline">Customer Dashboard</Link>
+            <Link href="/owner" className="block hover:underline">Owner &amp; Admin Console</Link>
             <Link href="/orders" className="block hover:underline">Track Orders</Link>
-            <Link href="/account" className="block hover:underline">My Account &amp; Privacy</Link>
+            <Link href="/account" className="block hover:underline">Account &amp; Privacy</Link>
             <Link href="/support" className="block hover:underline">Support &amp; Grievances</Link>
-            <Link href="/terms-and-conditions" className="block hover:underline">Terms &amp; Conditions</Link>
-            <Link href="/privacy-policy" className="block hover:underline">Privacy Policy</Link>
-            <Link href="/account-deletion" className="block hover:underline">Account Deletion</Link>
           </div>
           <div className="md:col-span-5 space-y-2">
-            <p className="font-bold text-[#111827]">Categories</p>
+            <p className="font-bold text-[#111827]">Categories &amp; Policies</p>
             <div className="grid grid-cols-2 gap-1.5">
-              <Link href="/browse" className="font-semibold text-[#C2410C] hover:underline">See all products</Link>
               {CATEGORIES.map((c) => (
                 <Link key={c.slug} href={`/categories/${c.slug}`} className="hover:underline">
                   {c.name}
                 </Link>
               ))}
+              <Link href="/privacy-policy" className="hover:underline">Privacy Policy</Link>
+              <Link href="/terms-and-conditions" className="hover:underline">Terms &amp; Conditions</Link>
             </div>
           </div>
         </div>

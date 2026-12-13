@@ -29,12 +29,18 @@ export class LocationsController {
   async listHostels(@Query('campusId') campusId?: string) {
     const result = await this.db.query(
       `SELECT h.id AS "hostelId", h.code AS "hostelCode", h.name AS "hostelName",
-              h.is_pilot AS "isPilot", h.room_delivery_authorized AS "roomDeliveryAuthorized",
+              h.is_pilot AS "isPilot", h.is_serviceable AS "isServiceable",
+              h.room_delivery_authorized AS "roomDeliveryAuthorized",
               dl.id AS "deliveryLocationId", dl.label AS "locationLabel",
               dl.handover_instructions AS "handoverInstructions",
               sz.delivery_fee_paise AS "deliveryFeePaise", sz.min_order_paise AS "minOrderPaise",
               sz.estimated_delivery_min_minutes AS "estimatedMinutesMin",
-              sz.estimated_delivery_max_minutes AS "estimatedMinutesMax"
+              sz.estimated_delivery_max_minutes AS "estimatedMinutesMax",
+              COALESCE((
+                SELECT json_agg(json_build_object('id', hb.id, 'code', hb.code, 'name', hb.name, 'isActive', hb.is_active) ORDER BY hb.code)
+                FROM hostel_blocks hb
+                WHERE hb.hostel_id = h.id AND hb.is_active = TRUE
+              ), '[]'::json) AS blocks
        FROM hostels h
        JOIN delivery_locations dl ON dl.hostel_id = h.id AND dl.is_approved = TRUE AND dl.is_active = TRUE
        JOIN service_zones sz ON sz.id = dl.service_zone_id AND sz.is_active = TRUE

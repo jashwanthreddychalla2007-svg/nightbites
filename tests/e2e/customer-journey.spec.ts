@@ -1,21 +1,23 @@
 /**
  * Playwright E2E + WCAG 2.2 AA Accessibility Spec
- * Covers: guest browsing, BH13 selection, search, unified cart, Quick-Commerce Light theme,
- * sandbox checkout, tracking, privacy & account deletion.
+ * Covers: split Snacks vs Canteen entry, Hostel/Block/Room selection, unified cart,
+ * white theme consistency, checkout, and tracking.
  */
 import { test, expect } from '@playwright/test';
 
-test('end-to-end campus shopping and sandbox checkout', async ({ page }) => {
+test('end-to-end campus snacks/canteen ordering with hostel room address', async ({ page }) => {
   await page.goto('http://localhost:3000/');
-  await expect(page.getByText('Campus Pantry')).toBeVisible();
+  await expect(page.getByText('Our Snacks & Drinks')).toBeVisible();
+  await expect(page.getByText('Order from Canteen')).toBeVisible();
 
-  // Add packaged snack or fresh canteen meal to unified cart
+  await page.getByText('Our Snacks & Drinks').click();
+  await expect(page).toHaveURL(/\/snacks/);
+
   await page.getByRole('button', { name: 'Add' }).first().click();
   await expect(page.getByLabel(/Open cart with 1 items/)).toBeVisible();
 
-  // Proceed to checkout
   await page.goto('http://localhost:3000/checkout');
-  await expect(page.getByText('SANDBOX TEST MODE')).toBeVisible();
-  await page.getByRole('button', { name: /Complete Sandbox Test Order/i }).click();
-  await expect(page.getByText('Sandbox Payment Confirmed')).toBeVisible();
+  await page.getByLabel('Room No *').fill('408');
+  await page.getByRole('button', { name: /Place Order/i }).click();
+  await expect(page.getByText('Order Confirmed')).toBeVisible();
 });

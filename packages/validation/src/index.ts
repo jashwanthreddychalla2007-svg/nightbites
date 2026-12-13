@@ -175,3 +175,34 @@ export const adminUpdateProductSchema = z
     publicationStatus: z.enum(['DRAFT', 'PUBLISHED', 'RECALLED', 'ARCHIVED']).optional(),
   })
   .strict();
+
+export const adminCreateHostelSchema = z
+  .object({
+    hostelCode: z.string().trim().min(2).max(20),
+    hostelName: z.string().trim().min(2).max(120),
+    locationLabel: z.string().trim().min(3).max(120).optional(),
+    blocks: z.array(z.string().trim().min(1).max(24)).min(1).max(20),
+    deliveryFeePaise: z.number().int().min(0).max(50000).default(1500),
+    minOrderPaise: z.number().int().min(0).max(100000).default(7900),
+    estimatedMinutesMin: z.number().int().min(5).max(120).default(12),
+    estimatedMinutesMax: z.number().int().min(5).max(120).default(22),
+    roomDeliveryAuthorized: z.boolean().default(true),
+  })
+  .strict();
+
+export const adminManageBlockSchema = z
+  .object({
+    code: z.string().trim().min(1).max(24),
+    name: z.string().trim().min(1).max(60),
+    isActive: z.boolean().default(true),
+  })
+  .strict();
+
+export const customerRoomAddressSchema = z
+  .object({
+    hostelId: z.string().min(1).max(80),
+    blockCode: z.string().trim().min(1).max(24),
+    roomNumber: z.string().trim().min(1).max(16),
+    dropPreference: z.enum(['ROOM_DOOR', 'BLOCK_LOBBY', 'CALL_ON_ARRIVAL']).default('ROOM_DOOR'),
+  })
+  .strict();

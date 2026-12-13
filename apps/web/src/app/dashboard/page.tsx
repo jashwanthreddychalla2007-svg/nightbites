@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import {
+  ChefHat,
   Clock,
   Heart,
   MapPin,
@@ -22,7 +23,8 @@ import { PILOT_CAMPUS } from '@/data/catalog';
 export default function CustomerDashboardPage() {
   const {
     catalog,
-    selectedHostel,
+    roomAddress,
+    customerSession,
     cartItems,
     pricing,
     orders,
@@ -43,22 +45,23 @@ export default function CustomerDashboardPage() {
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E7EB] pb-5">
         <div>
           <span className="inline-flex items-center gap-1 rounded-md bg-[#FFF7ED] border border-[#FDBA74] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#C2410C]">
-            Customer Hub · Member Experience
+            Customer Hub · {customerSession.isSignedIn ? `Signed in (${customerSession.provider})` : 'Campus Resident'}
           </span>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-[#111827] mt-1">
-            Your NIGHTBITE Dashboard
+            {customerSession.isSignedIn ? `Welcome back, ${customerSession.fullName}` : 'Your NIGHTBITE Dashboard'}
           </h1>
           <p className="text-xs text-[#6B7280] mt-0.5">
-            {PILOT_CAMPUS.campusName} · {selectedHostel.hostelName}
+            {PILOT_CAMPUS.campusName} · {roomAddress.hostelCode} · Block {roomAddress.blockCode} {roomAddress.roomNumber ? `· Room ${roomAddress.roomNumber}` : ''}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/browse"><NbButton size="sm">Shop Storefront</NbButton></Link>
-          <Link href="/account"><NbButton size="sm" variant="secondary"><User className="h-3.5 w-3.5" /> Account &amp; Privacy</NbButton></Link>
+          <Link href="/snacks"><NbButton size="sm"><Package className="h-3.5 w-3.5" /> Our Snacks</NbButton></Link>
+          <Link href="/fresh-meals"><NbButton size="sm" variant="accent"><ChefHat className="h-3.5 w-3.5" /> Canteen Meals</NbButton></Link>
+          <Link href="/account"><NbButton size="sm" variant="secondary"><User className="h-3.5 w-3.5" /> Account</NbButton></Link>
         </div>
       </header>
 
-      {/* Active Order Live Banner */}
+      {/* Active Order Banner */}
       {activeOrder && (
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#FDBA74] bg-[#FFF7ED] p-5">
           <div className="space-y-1">
@@ -66,11 +69,11 @@ export default function CustomerDashboardPage() {
               <Clock className="h-4 w-4" /> LIVE ORDER IN PROGRESS · {activeOrder.status}
             </span>
             <p className="font-display text-lg font-black text-[#111827]">
-              {activeOrder.orderNumber} · {formatInrPaise(activeOrder.pricing.totalPayablePaise)}
+              {activeOrder.orderNumber} · {formatInrPaise(activeOrder.pricing.totalPayablePaise)} ({activeOrder.hostelLabel})
             </p>
             {activeOrder.handoverOtpPreview && (
               <p className="text-xs font-bold text-[#111827]">
-                Handover OTP: <span className="rounded bg-[#111827] px-2 py-0.5 font-mono text-white">{activeOrder.handoverOtpPreview}</span>
+                Room Handover OTP: <span className="rounded bg-[#111827] px-2 py-0.5 font-mono text-white">{activeOrder.handoverOtpPreview}</span>
               </p>
             )}
           </div>
@@ -80,7 +83,7 @@ export default function CustomerDashboardPage() {
         </section>
       )}
 
-      {/* Clean White KPI Grid */}
+      {/* KPI Grid */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
         <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-1.5 shadow-xs">
           <p className="flex items-center gap-1.5 font-bold text-[#6B7280]"><Package className="h-4 w-4 text-[#C2410C]" /> Total Orders</p>
@@ -89,7 +92,7 @@ export default function CustomerDashboardPage() {
         </div>
 
         <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-1.5 shadow-xs">
-          <p className="flex items-center gap-1.5 font-bold text-[#6B7280]"><ShoppingBag className="h-4 w-4 text-[#111827]" /> Current Cart</p>
+          <p className="flex items-center gap-1.5 font-bold text-[#6B7280]"><ShoppingBag className="h-4 w-4 text-[#111827]" /> Active Bag</p>
           <p className="text-2xl font-black text-[#111827]">{cartItems.reduce((s, i) => s + i.quantity, 0)} items</p>
           <button
             type="button"
@@ -101,9 +104,11 @@ export default function CustomerDashboardPage() {
         </div>
 
         <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-1.5 shadow-xs">
-          <p className="flex items-center gap-1.5 font-bold text-[#6B7280]"><MapPin className="h-4 w-4 text-[#C2410C]" /> Delivery Gate</p>
-          <p className="text-sm font-black text-[#111827]">{selectedHostel.hostelCode}</p>
-          <Link href="/account/locations" className="text-[#C2410C] font-extrabold hover:underline inline-block">Change Gate →</Link>
+          <p className="flex items-center gap-1.5 font-bold text-[#6B7280]"><MapPin className="h-4 w-4 text-[#C2410C]" /> Hostel Room</p>
+          <p className="text-sm font-black text-[#111827]">
+            {roomAddress.hostelCode} · Blk {roomAddress.blockCode} {roomAddress.roomNumber ? `· Rm ${roomAddress.roomNumber}` : ''}
+          </p>
+          <Link href="/account/locations" className="text-[#C2410C] font-extrabold hover:underline inline-block">Edit Room / Block →</Link>
         </div>
 
         <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-1.5 shadow-xs">
@@ -117,26 +122,28 @@ export default function CustomerDashboardPage() {
       </section>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Orders + Quick Reorder */}
         <section className="lg:col-span-7 rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-4 shadow-xs">
           <div className="flex items-center justify-between border-b border-[#F3F4F6] pb-3">
-            <h2 className="font-display text-lg font-black text-[#111827]">Recent Orders &amp; Instant Reorder</h2>
+            <h2 className="font-display text-lg font-black text-[#111827]">Recent Orders &amp; Quick Reorder</h2>
             <Link href="/orders" className="text-xs font-extrabold text-[#C2410C] hover:underline">See All</Link>
           </div>
 
           {orders.length === 0 ? (
             <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-8 text-center space-y-3">
               <p className="text-sm font-bold text-[#111827]">No orders placed yet</p>
-              <p className="text-xs text-[#6B7280]">Order snacks or fresh BH-13 canteen wraps to track stages &amp; OTPs here.</p>
-              <Link href="/browse"><NbButton size="sm">Explore Menu</NbButton></Link>
+              <p className="text-xs text-[#6B7280]">Order snacks from NIGHTBITE Pantry or fresh meals from Canteen.</p>
+              <div className="flex justify-center gap-2">
+                <Link href="/snacks"><NbButton size="sm">Our Snacks</NbButton></Link>
+                <Link href="/fresh-meals"><NbButton size="sm" variant="accent">Canteen Menu</NbButton></Link>
+              </div>
             </div>
           ) : (
             <div className="space-y-3">
               {orders.slice(0, 5).map((o) => (
                 <div key={o.orderId} className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-extrabold text-[#111827]">{o.orderNumber}</p>
-                    <p className="text-xs text-[#6B7280]">{o.hostelLabel} · {formatInrPaise(o.pricing.totalPayablePaise)}</p>
+                    <p className="text-sm font-extrabold text-[#111827]">{o.orderNumber} · {o.hostelCode} Blk {o.blockCode} Rm {o.roomNumber}</p>
+                    <p className="text-xs text-[#6B7280]">{o.paymentMethod} · {formatInrPaise(o.pricing.totalPayablePaise)}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="rounded-lg bg-[#F0FDF4] px-2.5 py-1 text-[11px] font-extrabold text-[#15803D]">
@@ -153,7 +160,6 @@ export default function CustomerDashboardPage() {
           )}
         </section>
 
-        {/* Favorites, Coupons & Quick Controls */}
         <section className="lg:col-span-5 space-y-4">
           <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-3 shadow-xs">
             <h2 className="font-display text-lg font-black text-[#111827] flex items-center gap-2">
@@ -193,19 +199,11 @@ export default function CustomerDashboardPage() {
               <Tag className="h-4 w-4 text-[#C2410C]" /> Campus Promo Vault
             </h2>
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => applyCouponCode('WELCOME20')}
-                className="rounded-xl border border-dashed border-[#C2410C] bg-[#FFF7ED] p-2.5 text-left cursor-pointer hover:bg-[#FFEDD5]"
-              >
+              <button type="button" onClick={() => applyCouponCode('WELCOME20')} className="rounded-xl border border-dashed border-[#C2410C] bg-[#FFF7ED] p-2.5 text-left cursor-pointer hover:bg-[#FFEDD5]">
                 <p className="font-black text-[#C2410C]">WELCOME20</p>
                 <p className="text-[11px] text-[#4B5563]">20% off ₹99+ (1st order)</p>
               </button>
-              <button
-                type="button"
-                onClick={() => applyCouponCode('STUDY50')}
-                className="rounded-xl border border-dashed border-[#111827] bg-[#F7F8FA] p-2.5 text-left cursor-pointer hover:bg-[#EFF1F5]"
-              >
+              <button type="button" onClick={() => applyCouponCode('STUDY50')} className="rounded-xl border border-dashed border-[#111827] bg-[#F7F8FA] p-2.5 text-left cursor-pointer hover:bg-[#EFF1F5]">
                 <p className="font-black text-[#111827]">STUDY50</p>
                 <p className="text-[11px] text-[#4B5563]">Flat ₹25 off ₹149+</p>
               </button>
@@ -218,7 +216,7 @@ export default function CustomerDashboardPage() {
             </h2>
             <div className="grid grid-cols-2 gap-2 pt-1">
               <Link href="/support/tickets" className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-3 font-bold hover:border-[#111827]">Support Ticket</Link>
-              <Link href="/account/appearance" className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-3 font-bold hover:border-[#111827]">Language Settings</Link>
+              <Link href="/account/locations" className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-3 font-bold hover:border-[#111827]">Hostel &amp; Room</Link>
               <Link href="/account/privacy" className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-3 font-bold hover:border-[#111827]">Export DPDP Data</Link>
               <Link href="/account/delete" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 font-bold text-[#DC2626]">Delete Account</Link>
             </div>

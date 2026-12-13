@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Module, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Module, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { createHmac } from 'node:crypto';
 import { loginSchema, registerSchema, updateProfileSchema } from '@nightbite/validation';
@@ -37,6 +37,17 @@ export class AuthController {
       accepted: true,
       message: 'If this email is eligible, verification instructions have been sent.',
     };
+  }
+
+  @Get('google-url')
+  getGoogleOAuthUrl(@Query('redirectTo') redirectTo?: string) {
+    const supabaseUrl = process.env.SUPABASE_URL;
+    const safeRedirect = redirectTo ?? process.env.WEB_APP_URL ?? 'http://localhost:3000/login';
+    if (!supabaseUrl) {
+      return { configured: false, url: null, provider: 'google' };
+    }
+    const url = `${supabaseUrl.replace(/\/$/, '')}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(safeRedirect)}`;
+    return { configured: true, url, provider: 'google' };
   }
 
   @Post('login')
