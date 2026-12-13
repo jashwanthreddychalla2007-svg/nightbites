@@ -1,9 +1,10 @@
 'use client';
 
 import React, { use, useState } from 'react';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Heart, ShieldAlert } from 'lucide-react';
-import { NbButton } from '@nightbite/web-ui';
+import { NbButton, NbProductCard } from '@nightbite/web-ui';
 import { computeCompliantDiscountBadge } from '@nightbite/business-rules';
 import { formatInrPaise } from '@nightbite/localization';
 import { SYNTHETIC_DEMO_CATALOG } from '@/data/catalog';
@@ -14,7 +15,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
   const product = SYNTHETIC_DEMO_CATALOG.find((p) => p.slug === slug);
   if (!product) notFound();
 
-  const { addToCart, favorites, toggleFavorite, setCartOpen } = useStore();
+  const { cartItems, addToCart, decrementFromCart, favorites, toggleFavorite, setCartOpen } = useStore();
   const [spiceLevel, setSpiceLevel] = useState<'Mild' | 'Medium' | 'Spicy'>('Medium');
   const [cutlery, setCutlery] = useState<'No Cutlery (Eco)' | 'Include Spoon/Napkin'>('No Cutlery (Eco)');
 
@@ -24,17 +25,27 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
     product.disclosure.prior30dLowestPaise,
   );
   const isFresh = product.fulfillmentSource === 'CANTEEN_FRESH';
+  const similarProducts = SYNTHETIC_DEMO_CATALOG.filter((p) => p.id !== product.id).slice(0, 4);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 space-y-8">
+    <div className="mx-auto max-w-6xl px-4 py-8 space-y-10">
+      {/* Breadcrumb */}
+      <nav aria-label="Breadcrumb" className="text-xs text-[var(--nb-text-muted)] flex items-center gap-1.5">
+        <Link href="/" className="hover:underline">Home</Link>
+        <span>/</span>
+        <Link href={`/categories/${product.categorySlug}`} className="hover:underline">{product.categoryName}</Link>
+        <span>/</span>
+        <span className="font-semibold text-[var(--nb-text)]">{product.name}</span>
+      </nav>
+
       <div className="grid gap-8 md:grid-cols-2">
-        <div className="flex items-center justify-center rounded-3xl border border-[var(--nb-border)] bg-[var(--nb-surface)] p-8">
-          <img src={product.imageUrl} alt={product.name} className="h-64 w-64 object-contain" />
+        <div className="flex items-center justify-center rounded-3xl border border-[var(--nb-border)] bg-[var(--nb-surface)] p-8 aspect-square max-h-[480px] w-full">
+          <img src={product.imageUrl} alt={product.name} className="h-full w-full max-h-72 object-contain" />
         </div>
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <span className="rounded-lg bg-[var(--nb-accent)] px-2.5 py-1 text-xs font-bold text-[var(--nb-on-accent)]">
-              {isFresh ? `Freshly Prepared · ~${product.prepTimeMinutes} min` : 'Ready from Stock'}
+              {isFresh ? `Freshly Prepared · ~${product.prepTimeMinutes} min` : 'Ready from Stock · 15 mins'}
             </span>
             <button
               type="button"
@@ -46,19 +57,25 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
             </button>
           </div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold">{product.name}</h1>
-          <p className="text-sm text-[var(--nb-text-secondary)]">
-            Sold by <strong className="text-[var(--nb-text)]">{product.sellerDisplayName}</strong> · FSSAI: {product.disclosure.fssaiLicenseNumber}
-          </p>
-          <div className="flex items-baseline gap-3">
-            <span className="text-3xl font-extrabold">{formatInrPaise(product.disclosure.sellingPricePaise)}</span>
-            <span className="text-sm text-[var(--nb-text-muted)]">
-              MRP {formatInrPaise(product.disclosure.mrpPaise)} (Incl. of all taxes)
-            </span>
-          </div>
           <p className="text-xs text-[var(--nb-text-muted)]">
-            {product.disclosure.packQuantity} · Unit Price: {product.disclosure.unitPriceDisplay}
-            {discount.hasGenuineReduction && ` · Lowest 30-day prior price: ${formatInrPaise(discount.referencePriorPricePaise)}`}
+            SKU: {product.sku} · Sold by <strong className="text-[var(--nb-text)]">{product.sellerDisplayName}</strong> · FSSAI: {product.disclosure.fssaiLicenseNumber}
           </p>
+
+          <div className="rounded-2xl border border-[var(--nb-border)] bg-[var(--nb-surface)] p-4 space-y-1">
+            <div className="flex items-baseline gap-3">
+              <span className="text-3xl font-black">{formatInrPaise(product.disclosure.sellingPricePaise)}</span>
+              <span className="text-xs text-[var(--nb-text-muted)]">
+                MRP {formatInrPaise(product.disclosure.mrpPaise)} (Incl. of all taxes)
+              </span>
+            </div>
+            <p className="text-xs text-[var(--nb-text-muted)]">
+              {product.disclosure.packQuantity} · Unit Price: {product.disclosure.unitPriceDisplay}
+              {discount.hasGenuineReduction && ` · Lowest 30-day prior price: ${formatInrPaise(discount.referencePriorPricePaise)}`}
+            </p>
+            <p className="text-xs font-bold text-[var(--nb-success)] pt-1">
+              {product.availableQty !== null ? `In stock (${product.availableQty} available)` : 'Prepared fresh to order'}
+            </p>
+          </div>
 
           {isFresh && (
             <div className="space-y-3 rounded-2xl border border-[var(--nb-border)] bg-[var(--nb-surface)] p-4 text-xs">
@@ -99,20 +116,20 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
             </div>
           )}
 
-          <div className="flex gap-3 pt-2">
-            <NbButton
-              size="lg"
-              onClick={() => {
-                const res = addToCart(product, isFresh ? { spiceLevel, cutlery } : {});
-                if (res.ok) setCartOpen(true);
-              }}
-            >
-              Add to Unified Cart
-            </NbButton>
-          </div>
+          <NbButton
+            size="lg"
+            className="w-full"
+            onClick={() => {
+              const res = addToCart(product, isFresh ? { spiceLevel, cutlery } : {});
+              if (res.ok) setCartOpen(true);
+            }}
+          >
+            Add to Unified Cart
+          </NbButton>
         </div>
       </div>
 
+      {/* Mandatory Legal Metrology & Food Safety Disclosures */}
       <section className="rounded-2xl border border-[var(--nb-border)] bg-[var(--nb-surface)] p-6 space-y-3 text-sm">
         <h2 className="font-display text-lg font-bold">Product, Legal Metrology &amp; Food Safety Information</h2>
         <dl className="grid gap-3 sm:grid-cols-2 text-xs">
@@ -133,6 +150,23 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
             <span>Allergen Information: Contains {product.disclosure.allergens.join(', ')}</span>
           </div>
         )}
+      </section>
+
+      {/* Similar Products */}
+      <section className="space-y-4">
+        <h2 className="font-display text-lg font-extrabold">Similar Products</h2>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {similarProducts.map((p) => (
+            <NbProductCard
+              key={p.variantId}
+              product={p}
+              quantityInCart={cartItems.find((i) => i.variantId === p.variantId)?.quantity ?? 0}
+              onAdd={addToCart}
+              onDecrement={decrementFromCart}
+              href={`/products/${p.slug}`}
+            />
+          ))}
+        </div>
       </section>
     </div>
   );

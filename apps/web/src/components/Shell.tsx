@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { isWithinIstOperatingWindow } from '@nightbite/business-rules';
 import { MapPin, Search, ShoppingBag, User, Home, Grid, Package, X, Trash2 } from 'lucide-react';
 import { NbButton, NbThemeSwitcher } from '@nightbite/web-ui';
 import { formatInrPaise, t } from '@nightbite/localization';
@@ -31,13 +32,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   const totalQty = cartItems.reduce((s, i) => s + i.quantity, 0);
+  const isOpenNow = isWithinIstOperatingWindow(new Date(), '18:30', '22:30');
 
-  const suggestions = query.trim().length > 0
-    ? SYNTHETIC_DEMO_CATALOG.filter((p) =>
-        p.name.toLowerCase().includes(query.toLowerCase()) ||
-        p.categoryName.toLowerCase().includes(query.toLowerCase()),
-      ).slice(0, 5)
-    : [];
+  const suggestions =
+    query.trim().length > 0
+      ? SYNTHETIC_DEMO_CATALOG.filter(
+          (p) =>
+            p.name.toLowerCase().includes(query.toLowerCase()) ||
+            p.categoryName.toLowerCase().includes(query.toLowerCase()),
+        ).slice(0, 5)
+      : [];
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,54 +51,52 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--nb-bg)] text-[var(--nb-text)]">
-      {/* 1. Service Availability Announcement */}
-      <div className="border-b border-[var(--nb-border)] bg-[var(--nb-surface)] px-4 py-1.5 text-center text-xs text-[var(--nb-text-secondary)]">
-        <span className="font-semibold text-[var(--nb-primary-link)]">PILOT PREVIEW · </span>
-        {t(locale, 'pilotNotice')}
-      </div>
-
-      {/* 2. Sticky Header */}
+      {/* Sticky Single-Row Desktop / Clean Responsive Header */}
       <header className="sticky top-0 z-40 border-b border-[var(--nb-border)] bg-[var(--nb-bg)]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="flex items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-[var(--nb-focus-ring)] rounded-lg">
-              <img src="/images/brand/nightbite-logo-compact.svg" alt="NIGHTBITE logo" className="h-9 w-9 rounded-lg" />
-              <div className="leading-none">
-                <span className="font-display text-lg font-extrabold tracking-tight text-[var(--nb-text)]">
-                  NIGHT<span className="text-[var(--nb-primary)]">BITE</span>
-                </span>
-                <span className="block text-[10px] font-semibold tracking-widest text-[var(--nb-text-muted)]">
-                  EVERY CRAVING. ONE PLACE.
-                </span>
-              </div>
+          {/* Brand + Location Selector */}
+          <div className="flex items-center gap-3">
+            <Link
+              href="/"
+              className="flex items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--nb-focus-ring)]"
+            >
+              <img src="/images/brand/nightbite-logo-compact.svg" alt="NIGHTBITE" className="h-8 w-8 rounded-lg" />
+              <span className="font-display text-lg font-extrabold tracking-tight">
+                NIGHT<span className="text-[var(--nb-primary)]">BITE</span>
+              </span>
             </Link>
 
-            {/* 3. Manual Campus & Hostel Selector (No mandatory GPS) */}
-            <label className="hidden md:flex items-center gap-2 rounded-xl border border-[var(--nb-border)] bg-[var(--nb-surface)] px-3 py-1.5 text-xs">
-              <MapPin className="h-4 w-4 text-[var(--nb-primary)]" aria-hidden="true" />
-              <span className="sr-only">Select hostel handover location</span>
-              <select
-                value={selectedHostel.hostelId}
-                onChange={(e) => {
-                  const found = PILOT_HOSTELS.find((h) => h.hostelId === e.target.value);
-                  if (found) setSelectedHostel(found);
-                }}
-                className="bg-transparent font-semibold text-[var(--nb-text)] focus:outline-none cursor-pointer"
-                aria-label="Hostel delivery point"
-              >
-                {PILOT_HOSTELS.map((h) => (
-                  <option key={h.hostelId} value={h.hostelId} className="bg-[var(--nb-bg)] text-[var(--nb-text)]">
-                    {PILOT_CAMPUS.campusCode} · {h.hostelCode} Gate
-                  </option>
-                ))}
-              </select>
+            <span className="hidden md:inline-block h-6 w-px bg-[var(--nb-border)]" aria-hidden="true" />
+
+            <label className="hidden md:flex flex-col text-left leading-tight cursor-pointer">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-[var(--nb-text-muted)]">
+                {isOpenNow ? 'Open · 15–25 mins' : 'Pilot · 6:30–10:30 PM IST'}
+              </span>
+              <span className="flex items-center gap-1 text-xs font-bold text-[var(--nb-text)]">
+                <MapPin className="h-3.5 w-3.5 text-[var(--nb-primary)] shrink-0" aria-hidden="true" />
+                <select
+                  value={selectedHostel.hostelId}
+                  onChange={(e) => {
+                    const found = PILOT_HOSTELS.find((h) => h.hostelId === e.target.value);
+                    if (found) setSelectedHostel(found);
+                  }}
+                  aria-label="Campus and hostel delivery location"
+                  className="bg-transparent font-bold focus:outline-none cursor-pointer"
+                >
+                  {PILOT_HOSTELS.map((h) => (
+                    <option key={h.hostelId} value={h.hostelId} className="bg-[var(--nb-bg)] text-[var(--nb-text)]">
+                      LPU {h.hostelCode}
+                    </option>
+                  ))}
+                </select>
+              </span>
             </label>
           </div>
 
-          {/* 4. Intelligent Search Bar with Explicit Submit Button (Baymard compliance) */}
-          <form onSubmit={handleSearchSubmit} className="relative order-last w-full md:order-none md:max-w-md lg:max-w-lg flex-1">
-            <div className="flex items-center rounded-xl border border-[var(--nb-border)] bg-[var(--nb-surface)] focus-within:border-[var(--nb-primary)]">
-              <Search className="ml-3 h-4 w-4 text-[var(--nb-text-muted)]" aria-hidden="true" />
+          {/* Search Bar (512px max on desktop) */}
+          <form onSubmit={handleSearchSubmit} className="relative order-last w-full md:order-none md:max-w-[512px] flex-1">
+            <div className="flex h-[42px] items-center rounded-xl border border-[var(--nb-border)] bg-[var(--nb-surface)] focus-within:border-[var(--nb-primary)]">
+              <Search className="ml-3 h-4 w-4 text-[var(--nb-text-muted)] shrink-0" aria-hidden="true" />
               <input
                 type="search"
                 value={query}
@@ -102,26 +104,26 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t(locale, 'searchPlaceholder')}
-                aria-label="Search snacks, beverages, and fresh canteen meals"
-                className="w-full bg-transparent px-3 py-2.5 text-sm text-[var(--nb-text)] placeholder:text-[var(--nb-text-muted)] focus:outline-none"
+                aria-label="Search chips, cold brew, Maggi, wraps"
+                className="w-full bg-transparent px-3 text-sm text-[var(--nb-text)] placeholder:text-[var(--nb-text-muted)] focus:outline-none"
               />
               <button
                 type="submit"
-                className="mr-1.5 min-h-[34px] rounded-lg bg-[var(--nb-primary)] px-3 text-xs font-bold text-[var(--nb-on-primary)] cursor-pointer"
+                className="mr-1.5 min-h-[30px] rounded-lg bg-[var(--nb-primary)] px-3 text-xs font-bold text-[var(--nb-on-primary)] cursor-pointer"
               >
                 {t(locale, 'searchSubmit')}
               </button>
             </div>
             {showSuggestions && suggestions.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl border border-[var(--nb-border)] bg-[var(--nb-bg-elevated)] p-2 shadow-xl z-50">
+              <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl border border-[var(--nb-border)] bg-[var(--nb-bg)] p-2 shadow-xl z-50">
                 {suggestions.map((s) => (
                   <Link
                     key={s.id}
                     href={`/products/${s.slug}`}
                     className="flex items-center justify-between rounded-lg px-3 py-2 text-sm hover:bg-[var(--nb-surface)]"
                   >
-                    <span>{s.name}</span>
-                    <span className="text-xs font-bold text-[var(--nb-primary-link)]">
+                    <span className="truncate">{s.name}</span>
+                    <span className="text-xs font-bold text-[var(--nb-primary-link)] shrink-0 ml-2">
                       {formatInrPaise(s.disclosure.sellingPricePaise)}
                     </span>
                   </Link>
@@ -130,57 +132,54 @@ export function Shell({ children }: { children: React.ReactNode }) {
             )}
           </form>
 
-          {/* 5. Theme Switcher, Account & Cart */}
+          {/* Status Pill, Theme Toggle, Login & My Cart */}
           <div className="flex items-center gap-2">
+            <span
+              role="status"
+              title={isOpenNow ? 'Open for LPU BH-13 pilot orders' : 'Proposed hours: 6:30 PM – 10:30 PM IST (Sandbox active)'}
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-[var(--nb-border)] bg-[var(--nb-surface)] px-2.5 py-1 text-[11px] font-bold"
+            >
+              <span className={`h-2 w-2 rounded-full ${isOpenNow ? 'bg-[var(--nb-success)]' : 'bg-[var(--nb-warning)]'}`} />
+              {isOpenNow ? 'OPEN' : 'PILOT SANDBOX'}
+            </span>
+
             <div className="hidden sm:block">
               <NbThemeSwitcher theme={theme} onChange={setTheme} />
             </div>
+
             <Link
-              href="/account"
-              aria-label="Account and settings"
-              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--nb-border)] bg-[var(--nb-surface)] px-3 text-xs font-semibold hover:bg-[var(--nb-surface-hover)]"
+              href="/login"
+              className="inline-flex h-[40px] items-center gap-1.5 rounded-xl border border-[var(--nb-border)] bg-[var(--nb-bg)] px-3.5 text-xs font-bold hover:bg-[var(--nb-surface)]"
             >
               <User className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden lg:inline">Account</span>
+              <span>Login</span>
             </Link>
+
             <button
               type="button"
               onClick={() => setCartOpen(true)}
-              aria-label={`Open cart with ${totalQty} items`}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[var(--nb-primary)] px-3.5 text-xs font-extrabold text-[var(--nb-on-primary)] cursor-pointer"
+              aria-label={`My Cart (${totalQty} items)`}
+              className="inline-flex h-[40px] items-center gap-2 rounded-xl bg-[var(--nb-primary)] px-3.5 text-xs font-extrabold text-[var(--nb-on-primary)] shadow-xs cursor-pointer"
             >
               <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-              <span>{totalQty}</span>
-              {pricing && <span className="hidden sm:inline">· {formatInrPaise(pricing.totalPayablePaise)}</span>}
+              <span>My Cart{totalQty > 0 ? ` (${totalQty})` : ''}</span>
             </button>
           </div>
         </div>
 
-        {/* 6. Horizontal Category Bar */}
-        <nav aria-label="Product categories" className="border-t border-[var(--nb-border)]/70 bg-[var(--nb-bg-elevated)]">
-          <div className="mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto px-4 py-2 text-xs">
-            <Link href="/browse" className="shrink-0 rounded-lg bg-[var(--nb-surface)] px-3 py-1.5 font-semibold hover:text-[var(--nb-primary-link)]">
-              View All
-            </Link>
-            {CATEGORIES.map((c) => (
-              <Link
-                key={c.slug}
-                href={`/categories/${c.slug}`}
-                className="shrink-0 rounded-lg px-3 py-1.5 font-medium text-[var(--nb-text-secondary)] hover:bg-[var(--nb-surface)] hover:text-[var(--nb-text)]"
-              >
-                {c.name}
-              </Link>
-            ))}
-            <Link href="/offers" className="shrink-0 rounded-lg px-3 py-1.5 font-semibold text-[var(--nb-primary-link)] hover:bg-[var(--nb-surface)]">
-              Offers
-            </Link>
-          </div>
-        </nav>
+        {/* Mobile Location Strip */}
+        <div className="flex md:hidden items-center justify-between border-t border-[var(--nb-border)] bg-[var(--nb-surface)] px-4 py-1.5 text-[11px]">
+          <span className="flex items-center gap-1 font-semibold truncate">
+            <MapPin className="h-3.5 w-3.5 text-[var(--nb-primary)] shrink-0" />
+            {PILOT_CAMPUS.campusCode} · {selectedHostel.hostelCode}
+          </span>
+          <span className="font-bold text-[var(--nb-primary-link)]">{isOpenNow ? 'OPEN' : '6:30–10:30 PM IST'}</span>
+        </div>
       </header>
 
-      <main className="flex-1 pb-24 md:pb-12">{children}</main>
+      <main className="flex-1 pb-24 md:pb-8">{children}</main>
 
-      {/* Mobile Sticky Cart Summary & Bottom Navigation */}
+      {/* Mobile Sticky Cart Summary & Bottom Nav */}
       <div className="fixed bottom-0 left-0 right-0 z-40 md:hidden border-t border-[var(--nb-border)] bg-[var(--nb-bg)]/95 backdrop-blur-md">
         {totalQty > 0 && pricing && (
           <div className="flex items-center justify-between bg-[var(--nb-primary)] px-4 py-2 text-xs font-extrabold text-[var(--nb-on-primary)]">
@@ -199,7 +198,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
       {/* Cart Drawer */}
       {cartOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/60" role="dialog" aria-modal="true" aria-label="Shopping cart">
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/60" role="dialog" aria-modal="true" aria-label="My Cart">
           <div className="flex h-full w-full max-w-md flex-col bg-[var(--nb-bg)] border-l border-[var(--nb-border)] p-5">
             <div className="flex items-center justify-between border-b border-[var(--nb-border)] pb-3">
               <h2 className="font-display text-lg font-extrabold">Your Unified Cart</h2>
@@ -209,7 +208,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </div>
             <div className="flex-1 overflow-y-auto py-4 space-y-3">
               {cartItems.length === 0 ? (
-                <p className="text-sm text-[var(--nb-text-muted)]">Your cart is empty. Add snacks or fresh canteen meals to begin.</p>
+                <div className="rounded-2xl border border-[var(--nb-border)] bg-[var(--nb-surface)] p-6 text-center space-y-2">
+                  <p className="font-bold text-sm">Your cart is empty</p>
+                  <p className="text-xs text-[var(--nb-text-muted)]">Add snacks, cold drinks, &amp; BH-13 canteen meals in one cart.</p>
+                </div>
               ) : (
                 cartItems.map((item) => (
                   <div key={item.variantId} className="flex items-center justify-between rounded-xl border border-[var(--nb-border)] bg-[var(--nb-surface)] p-3">
@@ -267,38 +269,40 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* 20. Legal & Compliance Footer */}
-      <footer className="border-t border-[var(--nb-border)] bg-[var(--nb-surface)] px-4 py-10 text-xs text-[var(--nb-text-secondary)]">
-        <div className="mx-auto grid max-w-7xl gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <p className="font-display text-base font-extrabold text-[var(--nb-text)]">NIGHTBITE</p>
-            <p className="mt-1">EVERY CRAVING. ONE PLACE.</p>
-            <p className="mt-3 text-[var(--nb-text-muted)]">
-              Entity: [LEGAL_ENTITY_PENDING_INCORPORATION] · FSSAI Central: [FSSAI_PENDING] · GSTIN: [GSTIN_PENDING]
+      {/* Clean 12-Column Footer */}
+      <footer className="mt-16 border-t border-[var(--nb-border)] bg-[var(--nb-surface)]">
+        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-xs text-[var(--nb-text-secondary)] md:grid-cols-12">
+          <div className="md:col-span-4 space-y-2">
+            <div className="flex items-center gap-2">
+              <img src="/images/brand/nightbite-logo-compact.svg" alt="NIGHTBITE" className="h-7 w-7 rounded-md" />
+              <span className="font-display text-base font-extrabold text-[var(--nb-text)]">NIGHTBITE</span>
+            </div>
+            <p className="font-bold text-[var(--nb-primary-link)]">EVERY CRAVING. ONE PLACE.</p>
+            <p>Serving Lovely Professional University (LPU), Proposed Pilot Hostel BH-13. Subject to written university authorization.</p>
+            <p className="text-[11px] text-[var(--nb-text-muted)]">
+              [LEGAL_ENTITY_PENDING] · FSSAI: [PENDING] · GSTIN: [PENDING]
             </p>
           </div>
-          <div className="space-y-1.5">
-            <p className="font-bold text-[var(--nb-text)]">Marketplace</p>
-            <Link href="/about" className="block hover:underline">About NIGHTBITE</Link>
-            <Link href="/service-areas" className="block hover:underline">Service Areas (LPU Pilot)</Link>
-            <Link href="/partner-registration" className="block hover:underline">Partner With Us</Link>
-            <Link href="/support" className="block hover:underline">Customer Support &amp; Grievances</Link>
-            <Link href="/faq" className="block hover:underline">FAQ</Link>
-          </div>
-          <div className="space-y-1.5">
-            <p className="font-bold text-[var(--nb-text)]">Policies</p>
-            <Link href="/privacy-policy" className="block hover:underline">Privacy Policy</Link>
+          <div className="md:col-span-3 space-y-1.5">
+            <p className="font-bold text-[var(--nb-text)]">Useful Links</p>
+            <Link href="/browse" className="block hover:underline">All Products</Link>
+            <Link href="/orders" className="block hover:underline">Track Orders</Link>
+            <Link href="/account" className="block hover:underline">My Account &amp; Privacy</Link>
+            <Link href="/support" className="block hover:underline">Support &amp; Grievances</Link>
             <Link href="/terms-and-conditions" className="block hover:underline">Terms &amp; Conditions</Link>
-            <Link href="/refund-policy" className="block hover:underline">Refund Policy</Link>
-            <Link href="/cancellation-policy" className="block hover:underline">Cancellation Policy</Link>
-            <Link href="/delivery-policy" className="block hover:underline">Delivery Policy</Link>
-            <Link href="/cookie-policy" className="block hover:underline">Cookie Policy</Link>
+            <Link href="/privacy-policy" className="block hover:underline">Privacy Policy</Link>
+            <Link href="/account-deletion" className="block hover:underline">Account Deletion</Link>
           </div>
-          <div className="space-y-1.5">
-            <p className="font-bold text-[var(--nb-text)]">Rights &amp; Accessibility</p>
-            <Link href="/account-deletion" className="block hover:underline">External Account Deletion</Link>
-            <Link href="/accessibility" className="block hover:underline">Accessibility Statement (WCAG 2.2 AA)</Link>
-            <Link href="/contact" className="block hover:underline">Contact &amp; Grievance Officer</Link>
+          <div className="md:col-span-5 space-y-2">
+            <p className="font-bold text-[var(--nb-text)]">Categories</p>
+            <div className="grid grid-cols-2 gap-1.5">
+              <Link href="/browse" className="font-semibold text-[var(--nb-primary-link)] hover:underline">See all products</Link>
+              {CATEGORIES.map((c) => (
+                <Link key={c.slug} href={`/categories/${c.slug}`} className="hover:underline">
+                  {c.name}
+                </Link>
+              ))}
+            </div>
           </div>
         </div>
       </footer>

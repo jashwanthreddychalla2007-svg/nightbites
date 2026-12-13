@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 200" fill="none">
+  <rect x="40" y="48" width="160" height="104" rx="18" fill="#22C55E"/>
+  <rect x="52" y="60" width="136" height="80" rx="12" fill="#101010"/>
+  <text x="120" y="96" text-anchor="middle" fill="#FFC857" font-family="sans-serif" font-weight="800" font-size="15">STUDY COMBO</text>
+  <text x="120" y="118" text-anchor="middle" fill="#FFFFFF" font-family="sans-serif" font-weight="600" font-size="12">CHIPS + COLD BREW</text>
+</svg>
