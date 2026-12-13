@@ -19,6 +19,7 @@ export default function CheckoutPage() {
   const router = useRouter();
   const {
     hostels,
+    customerSession,
     cartItems,
     pricing,
     storeConfig,
@@ -50,6 +51,29 @@ export default function CheckoutPage() {
         <div className="flex justify-center gap-3">
           <Link href="/snacks"><NbButton>Explore Snacks</NbButton></Link>
           <Link href="/fresh-meals"><NbButton variant="accent">Order from Canteen</NbButton></Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!customerSession.isSignedIn) {
+    return (
+      <div className="mx-auto max-w-lg px-4 py-14">
+        <div className="rounded-3xl border border-[#E5E7EB] bg-white p-7 text-center space-y-5 shadow-sm">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111827]">
+            <Lock className="h-6 w-6 text-[#FB923C]" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="font-display text-2xl font-black text-[#111827]">Google Sign-In Required to Order</h1>
+            <p className="text-xs text-[#4B5563]">
+              Your {cartItems.reduce((s, i) => s + i.quantity, 0)} cart item(s) ({formatInrPaise(pricing.totalPayablePaise)}) are saved safely. Sign in with Google and confirm your Hostel, Block &amp; Room Number to place your order.
+            </p>
+          </div>
+          <Link href="/login?next=/checkout" className="block">
+            <NbButton size="lg" className="w-full">
+              Continue with Google &amp; Finish Order →
+            </NbButton>
+          </Link>
         </div>
       </div>
     );

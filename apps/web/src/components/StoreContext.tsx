@@ -761,6 +761,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const clearRecentSearches = () => setRecentSearches([]);
 
   const placeOrder: StoreContextValue['placeOrder'] = (opts = {}) => {
+    if (!customerSession.isSignedIn) {
+      throw new Error('Please sign in with Google before placing an order.');
+    }
     if (!pricing || cartItems.length === 0) {
       throw new Error('Cart is empty');
     }

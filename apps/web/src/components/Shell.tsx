@@ -470,8 +470,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <div className="flex justify-between text-[#4B5563]"><span>Taxes (GST / Sec 9(5))</span><span>{formatInrPaise(pricing.taxPaise)}</span></div>
                 <div className="flex justify-between text-[#4B5563]"><span>Room Delivery ({selectedHostel.hostelCode})</span><span>{formatInrPaise(pricing.deliveryFeePaise)}</span></div>
                 <div className="flex justify-between font-black text-sm pt-2 border-t border-[#E5E7EB] text-[#111827]"><span>To Pay</span><span>{formatInrPaise(pricing.totalPayablePaise)}</span></div>
-                <Link href="/checkout" onClick={() => setCartOpen(false)} className="block pt-1">
-                  <NbButton className="w-full" size="lg">Proceed to Checkout · {formatInrPaise(pricing.totalPayablePaise)}</NbButton>
+                <Link
+                  href={customerSession.isSignedIn ? '/checkout' : '/login?next=/checkout'}
+                  onClick={() => setCartOpen(false)}
+                  className="block pt-1"
+                >
+                  <NbButton className="w-full" size="lg">
+                    {customerSession.isSignedIn
+                      ? `Proceed to Checkout · ${formatInrPaise(pricing.totalPayablePaise)}`
+                      : 'Sign in with Google to Order →'}
+                  </NbButton>
                 </Link>
               </div>
             )}
