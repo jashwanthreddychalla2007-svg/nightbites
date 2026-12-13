@@ -49,7 +49,7 @@ function GoogleLoginContent() {
   const nextParam = searchParams.get('next');
   const nextPath = nextParam || '/';
 
-  const { hostels, roomAddress, customerSession, signInCustomer, signOutCustomer } = useStore();
+  const { hostels, roomAddress, customerSession, siteMedia, signInCustomer, signOutCustomer } = useStore();
   const activeHostels = hostels.filter((h) => h.isServiceable !== false);
 
   const [fullName, setFullName] = useState(customerSession.fullName || '');
@@ -283,7 +283,7 @@ function GoogleLoginContent() {
     <div className="mx-auto max-w-lg px-4 py-10">
       <div className="rounded-3xl border border-[#E2E5F0] bg-white p-6 sm:p-8 space-y-6 shadow-sm">
         <div className="text-center space-y-2">
-          <img src="/images/brand/nightbite-logo-horizontal.svg" alt="Nightbite" className="mx-auto h-12 w-auto object-contain" />
+          <img src={siteMedia.horizontalLogoUrl} alt="Nightbite" className="mx-auto h-12 w-auto object-contain" />
           <span className="inline-flex items-center gap-1 rounded-full bg-[#EEEDFC] border border-[#C7C3F6] px-2.5 py-0.5 text-[10px] font-extrabold text-[#4B3ED4]">
             <Lock className="h-3 w-3" /> GOOGLE LOGIN REQUIRED TO PLACE ORDERS
           </span>
@@ -303,8 +303,6 @@ function GoogleLoginContent() {
             <span>{oauthError}</span>
           </div>
         )}
-
-        {/* STAGE 1: Single Google Sign-In Button + Switch Account Option */}
         {!oauthVerified ? (
           <div className="space-y-4">
             {!isGoogleOAuthLinked ? (

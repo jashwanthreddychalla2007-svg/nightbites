@@ -6,6 +6,7 @@ import {
   Bell,
   Boxes,
   Building2,
+  Camera,
   CheckCircle2,
   ChefHat,
   ClipboardList,
@@ -31,6 +32,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { ProductPhotoEditor } from '../components/ProductPhotoEditor';
+import { SiteMediaPanel } from '../components/SiteMediaPanel';
 import { StoreSettingsSection, type AdminThemePreference } from '../components/StoreSettingsSection';
 import {
   AuditLogsPanel,
@@ -59,6 +61,7 @@ import type {
   DietaryType,
   FulfillmentSource,
   HostelDeliveryPoint,
+  SiteMediaConfig,
   StoreAvailabilityMode,
   WeeklyOperatingDay,
 } from '@nightbite/domain-types';
@@ -70,6 +73,7 @@ type AdminTab =
   | 'banners'
   | 'products'
   | 'categories'
+  | 'media'
   | 'stock'
   | 'partners'
   | 'inventory'
@@ -80,6 +84,21 @@ type AdminTab =
   | 'finance'
   | 'settings'
   | 'audit';
+
+const DEFAULT_SITE_MEDIA: SiteMediaConfig = {
+  compactLogoUrl: '/images/brand/nightbite-logo-compact.svg',
+  horizontalLogoUrl: '/images/brand/nightbite-logo-horizontal.svg',
+  snacksPortalImageUrl: '/images/products/chips.svg',
+  canteenPortalImageUrl: '/images/products/wrap.svg',
+  categoryImages: {
+    'chips-crisps': '/images/products/chips.svg',
+    'cold-beverages': '/images/products/coldbrew.svg',
+    'instant-meals': '/images/products/noodles.svg',
+    'chocolates-sweets': '/images/products/chocolate.svg',
+    'fresh-meals': '/images/products/wrap.svg',
+    'study-combos': '/images/products/combo.svg',
+  },
+};
 
 const DEFAULT_WEEKLY_HOURS: WeeklyOperatingDay[] = [
   { dayOfWeek: 1, dayName: 'Monday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
@@ -406,6 +425,7 @@ export default function AdminPortalPage() {
   );
   const [coupons, setCoupons] = useState<AdminCouponView[]>(INITIAL_COUPONS);
   const [riders, setRiders] = useState<AdminRiderView[]>([]);
+  const [siteMedia, setSiteMedia] = useState<SiteMediaConfig>(DEFAULT_SITE_MEDIA);
   const [adminTheme, setAdminTheme] = useState<AdminThemePreference>('light');
   const [pollIntervalSec, setPollIntervalSec] = useState(30);
   const [soundAlertsEnabled, setSoundAlertsEnabled] = useState(true);
@@ -663,6 +683,15 @@ export default function AdminPortalPage() {
         const pc = JSON.parse(savedCoupons) as AdminCouponView[];
         if (Array.isArray(pc) && pc.length > 0) setCoupons(pc);
       }
+      const savedMedia = localStorage.getItem('nb_site_media_v1');
+      if (savedMedia) {
+        const pm = JSON.parse(savedMedia) as Partial<SiteMediaConfig>;
+        setSiteMedia((prev) => ({
+          ...prev,
+          ...pm,
+          categoryImages: { ...prev.categoryImages, ...(pm.categoryImages ?? {}) },
+        }));
+      }
     } catch { /* ignore */ }
 
     apiClient
@@ -670,7 +699,7 @@ export default function AdminPortalPage() {
       .then(async () => {
         setApiConnected(true);
         try {
-          const [hRes, pRes, cfgRes, oRes, tRes, bRes, cRes, cpRes, rRes] = await Promise.all([
+          const [hRes, pRes, cfgRes, oRes, tRes, bRes, cRes, cpRes, rRes, smRes] = await Promise.all([
             apiClient.getAdminHostels(),
             apiClient.getAdminProducts(),
             apiClient.getStoreConfig().catch(() => null),
@@ -680,6 +709,7 @@ export default function AdminPortalPage() {
             apiClient.getAdminCategories().catch(() => null),
             apiClient.getAdminCoupons().catch(() => null),
             apiClient.getAdminRiders().catch(() => null),
+            apiClient.getSiteMedia().catch(() => null),
           ]);
           if (hRes.hostels.length > 0) setHostels(hRes.hostels);
           if (pRes.products.length > 0) setProducts(pRes.products as unknown as CatalogProductView[]);
@@ -689,6 +719,13 @@ export default function AdminPortalPage() {
           if (cRes && Array.isArray(cRes.categories) && cRes.categories.length > 0) setCategories(cRes.categories);
           if (cpRes && Array.isArray(cpRes.coupons) && cpRes.coupons.length > 0) setCoupons(cpRes.coupons);
           if (rRes && Array.isArray(rRes.riders)) setRiders(rRes.riders);
+          if (smRes?.siteMedia) {
+            setSiteMedia((prev) => ({
+              ...prev,
+              ...smRes.siteMedia,
+              categoryImages: { ...prev.categoryImages, ...(smRes.siteMedia.categoryImages ?? {}) },
+            }));
+          }
           if (cfgRes) {
             setDeliveryFeePaise(cfgRes.deliveryFeePaise);
             setProcessingFeePaise(cfgRes.processingFeePaise);
@@ -808,7 +845,7 @@ export default function AdminPortalPage() {
       <div className="mx-auto max-w-md px-4 py-16">
         <div className="rounded-3xl border border-[#E2E5F0] bg-white p-7 space-y-5 shadow-sm">
           <div className="text-center space-y-2">
-            <img src="/images/brand/nightbite-logo-horizontal.svg" alt="Nightbite" className="mx-auto h-12 w-auto object-contain" />
+            <img src={siteMedia.horizontalLogoUrl} alt="Nightbite" className="mx-auto h-12 w-auto object-contain" />
             <span className="inline-flex items-center gap-1 rounded-full bg-[#EEEDFC] border border-[#C7C3F6] px-2.5 py-0.5 text-[10px] font-extrabold text-[#4B3ED4] mt-1">
               <ShieldAlert className="h-3 w-3" /> DEDICATED ADMIN WEBSITE · SEPARATE FROM STOREFRONT
             </span>
@@ -870,6 +907,7 @@ export default function AdminPortalPage() {
     { id: 'orders', label: `Orders (${orders.length})`, icon: <Truck className="h-4 w-4" /> },
     { id: 'hostels', label: `Hostels & Blocks (${hostels.length})`, icon: <Building2 className="h-4 w-4" /> },
     { id: 'banners', label: `Homepage Banners (${banners.length})`, icon: <ImageIcon className="h-4 w-4" /> },
+    { id: 'media', label: 'Site Media & Photos', icon: <Camera className="h-4 w-4" /> },
     { id: 'products', label: `Products (${products.length})`, icon: <PackagePlus className="h-4 w-4" /> },
     { id: 'categories', label: `Categories (${categories.length})`, icon: <Layers className="h-4 w-4" /> },
     { id: 'stock', label: `Inventory Stock (${outOfStockCount > 0 ? `${outOfStockCount} Out` : 'OK'})`, icon: <PackageCheck className="h-4 w-4" /> },
@@ -887,10 +925,9 @@ export default function AdminPortalPage() {
   return (
     <div className={`min-h-screen transition-colors ${isDarkUi ? 'nb-admin-dark' : ''}`}>
     <div className="mx-auto max-w-7xl px-4 py-6 space-y-6">
-      {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs">
         <div className="flex items-start gap-3">
-          <img src="/images/brand/nightbite-logo-compact.svg" alt="Nightbite" className="h-11 w-11 object-contain shrink-0 mt-0.5" />
+          <img src={siteMedia.compactLogoUrl} alt="Nightbite" className="h-11 w-11 object-contain shrink-0 mt-0.5" />
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded bg-[#141D38] px-2 py-0.5 text-[10px] font-black text-[#F9BA3E]">SUPER_ADMIN</span>
@@ -1024,7 +1061,6 @@ export default function AdminPortalPage() {
         </aside>
 
         <div className="lg:col-span-9 space-y-5">
-          {/* HOSTELS & BLOCKS */}
           {activeTab === 'hostels' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-white p-4 shadow-xs">
@@ -1251,8 +1287,6 @@ export default function AdminPortalPage() {
               </div>
             </div>
           )}
-
-          {/* ORDERS BY HOSTEL */}
           {activeTab === 'orders' && (
             <section className="space-y-4">
               <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4 space-y-3 shadow-xs">
@@ -1371,8 +1405,6 @@ export default function AdminPortalPage() {
               )}
             </section>
           )}
-
-          {/* ADD / REMOVE PRODUCTS (FULL DETAILS + PHOTO UPLOAD & ADJUSTMENT) */}
           {activeTab === 'products' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-white p-4 shadow-xs">
@@ -1561,8 +1593,6 @@ export default function AdminPortalPage() {
                       Close
                     </button>
                   </div>
-
-                  {/* Interactive Photo Upload & Framing Studio */}
                   <ProductPhotoEditor value={newImageUrl} onChange={setNewImageUrl} />
 
                   <div className="grid gap-3 sm:grid-cols-4">
@@ -1725,8 +1755,6 @@ export default function AdminPortalPage() {
               </div>
             </div>
           )}
-
-          {/* SEPARATE DEDICATED STOCK MANAGEMENT */}
           {activeTab === 'stock' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-white p-4 shadow-xs">
@@ -1916,8 +1944,6 @@ export default function AdminPortalPage() {
               </div>
             </div>
           )}
-
-          {/* OVERVIEW & STORE CONFIG */}
           {activeTab === 'overview' && (
             <div className="space-y-5">
               <section className="grid gap-4 sm:grid-cols-4 text-xs">
@@ -2246,6 +2272,16 @@ export default function AdminPortalPage() {
                   apiClient.updateAdminBanner(id, { isActive }).catch((err) => handleApiError('Update banner', err));
                 }
               }}
+              onUpdateImage={(id, imageUrl) => {
+                const next = banners.map((b) => (b.id === id ? { ...b, imageUrl } : b));
+                setBanners(next);
+                try { localStorage.setItem('nb_banners_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                addAudit('BANNER_PHOTO_UPDATED', id);
+                showNotice('success', 'Banner photo updated.');
+                if (apiConnected) {
+                  apiClient.updateAdminBanner(id, { imageUrl }).catch((err) => handleApiError('Update banner photo', err));
+                }
+              }}
               onDelete={(id) => {
                 const next = banners.filter((b) => b.id !== id);
                 setBanners(next);
@@ -2253,6 +2289,42 @@ export default function AdminPortalPage() {
                 addAudit('BANNER_DELETED', id);
                 if (apiConnected) {
                   apiClient.deleteAdminBanner(id).catch((err) => handleApiError('Delete banner', err));
+                }
+              }}
+            />
+          )}
+
+          {activeTab === 'media' && (
+            <SiteMediaPanel
+              siteMedia={siteMedia}
+              categories={categories}
+              banners={banners}
+              products={products}
+              onSaveSiteMedia={(next) => {
+                setSiteMedia(next);
+                try { localStorage.setItem('nb_site_media_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                addAudit('SITE_MEDIA_UPDATED', 'Updated site photos & logos');
+                showNotice('success', 'Website photos saved and synced.');
+                if (apiConnected) {
+                  apiClient.updateAdminSiteMedia(next).catch((err) => handleApiError('Save site media', err));
+                }
+              }}
+              onUpdateBannerImage={(bannerId, imageUrl) => {
+                const next = banners.map((b) => (b.id === bannerId ? { ...b, imageUrl } : b));
+                setBanners(next);
+                try { localStorage.setItem('nb_banners_v1', JSON.stringify(next)); } catch { /* ignore */ }
+                addAudit('BANNER_PHOTO_UPDATED', bannerId);
+                showNotice('success', 'Banner photo updated.');
+                if (apiConnected) {
+                  apiClient.updateAdminBanner(bannerId, { imageUrl }).catch((err) => handleApiError('Update banner photo', err));
+                }
+              }}
+              onUpdateProductImage={(productId, imageUrl) => {
+                persistAdminProducts(products.map((p) => (p.id === productId ? { ...p, imageUrl } : p)));
+                addAudit('PRODUCT_PHOTO_UPDATED', productId);
+                showNotice('success', 'Product photo updated.');
+                if (apiConnected) {
+                  apiClient.updateAdminProduct(productId, { imageUrl }).catch((err) => handleApiError('Update product photo', err));
                 }
               }}
             />

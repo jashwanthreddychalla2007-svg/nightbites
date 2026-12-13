@@ -11,6 +11,23 @@ export class LocationsController {
     return loadStoreConfigSnapshot(this.db, campusId);
   }
 
+  @Get('site-media')
+  async getSiteMedia() {
+    const res = await this.db.query<{ value_json: Record<string, unknown> }>(
+      `SELECT value_json FROM application_settings WHERE key = 'site.media' LIMIT 1`,
+    );
+    const raw = res.rows[0]?.value_json ?? {};
+    return {
+      siteMedia: {
+        compactLogoUrl: String(raw.compactLogoUrl ?? '/images/brand/nightbite-logo-compact.svg'),
+        horizontalLogoUrl: String(raw.horizontalLogoUrl ?? '/images/brand/nightbite-logo-horizontal.svg'),
+        snacksPortalImageUrl: String(raw.snacksPortalImageUrl ?? '/images/products/chips.svg'),
+        canteenPortalImageUrl: String(raw.canteenPortalImageUrl ?? '/images/products/wrap.svg'),
+        categoryImages: (raw.categoryImages as Record<string, string> | undefined) ?? {},
+      },
+    };
+  }
+
   @Get('campuses')
   async listCampuses() {
     const result = await this.db.query(

@@ -23,6 +23,7 @@ export default function CheckoutPage() {
     cartItems,
     pricing,
     storeConfig,
+    activeCoupons,
     selectedHostel,
     roomAddress,
     setRoomAddress,
@@ -38,6 +39,7 @@ export default function CheckoutPage() {
   const [splitCount, setSplitCount] = useState(1);
   const [couponInput, setCouponInput] = useState('');
   const [couponFeedback, setCouponFeedback] = useState<string | null>(null);
+  const [orderError, setOrderError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const activeHostels = hostels.filter((h) => h.isServiceable !== false);
@@ -79,7 +81,7 @@ export default function CheckoutPage() {
     );
   }
 
-  const checkoutBlocked = storeConfig.maintenanceMode || storeConfig.campusSuspended;
+  const checkoutBlocked = storeConfig.maintenanceMode || storeConfig.campusSuspended || !storeConfig.isOpenNow;
   const totalMrpPaise = cartItems.reduce((s, i) => s + i.mrpPaise * i.quantity, 0);
   const mrpSavingsPaise = Math.max(0, totalMrpPaise - pricing.subtotalPaise);
   const roomNumberMissing = !roomAddress.roomNumber.trim();
@@ -92,16 +94,31 @@ export default function CheckoutPage() {
   const handleConfirmOrder = (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting || checkoutBlocked || roomNumberMissing) return;
+    setOrderError(null);
     setSubmitting(true);
-    const created = placeOrder({ note, paymentMethod, deliverySlot });
-    router.push(`/payment-status?orderId=${encodeURIComponent(created.orderId)}`);
+    try {
+      const created = placeOrder({ note, paymentMethod, deliverySlot });
+      router.push(`/payment-status?orderId=${encodeURIComponent(created.orderId)}`);
+    } catch (err) {
+      setOrderError(err instanceof Error ? err.message : 'Unable to place order right now.');
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 space-y-6">
       {checkoutBlocked && (
         <div role="alert" className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs font-bold text-[#DC2626]">
-          Ordering is temporarily paused by Operations ({storeConfig.maintenanceMode ? 'Maintenance Mode' : 'Zone Suspended'}).
+          {storeConfig.maintenanceMode
+            ? 'Ordering is temporarily paused for system maintenance.'
+            : storeConfig.campusSuspended
+            ? 'Campus delivery is temporarily suspended by operations.'
+            : `Store is currently closed: ${storeConfig.statusLabel} (Operating hours: ${storeConfig.activeWindowLabel} IST).`}
+        </div>
+      )}
+      {orderError && (
+        <div role="alert" className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs font-bold text-[#DC2626]">
+          {orderError}
         </div>
       )}
 
@@ -117,7 +134,6 @@ export default function CheckoutPage() {
 
       <form onSubmit={handleConfirmOrder} className="grid gap-6 md:grid-cols-12">
         <div className="md:col-span-7 space-y-4">
-          {/* 1. Hostel, Block & Room Selector */}
           <section className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-3 shadow-xs">
             <h2 className="font-display text-base font-extrabold flex items-center gap-2 text-[#141D38]">
               <MapPin className="h-4 w-4 text-[#4B3ED4]" /> 1. Hostel, Block &amp; Room Details
@@ -183,8 +199,6 @@ export default function CheckoutPage() {
               </select>
             </div>
           </section>
-
-          {/* 2. Delivery Slot */}
           <section className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-3 shadow-xs">
             <h2 className="font-display text-base font-extrabold flex items-center gap-2 text-[#141D38]">
               <Clock className="h-4 w-4 text-[#4B3ED4]" /> 2. Delivery Time Window
@@ -204,8 +218,6 @@ export default function CheckoutPage() {
               ))}
             </div>
           </section>
-
-          {/* 3. Order Items */}
           <section className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-3 shadow-xs">
             <h2 className="font-display text-base font-extrabold text-[#141D38]">3. Items ({cartItems.length})</h2>
             <ul className="divide-y divide-[#F3F4F6] text-sm">
@@ -240,8 +252,6 @@ export default function CheckoutPage() {
               />
             </div>
           </section>
-
-          {/* 4. Payment Method + Coupon */}
           <section className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-4 shadow-xs">
             <h2 className="font-display text-sm font-extrabold flex items-center gap-1.5 text-[#141D38]">
               <Tag className="h-4 w-4 text-[#4B3ED4]" /> 4. Payment Method &amp; Coupon
@@ -277,14 +287,27 @@ export default function CheckoutPage() {
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-2 text-xs pt-1">
-              <button type="button" onClick={() => { setCouponInput('WELCOME20'); handleApplyCoupon('WELCOME20'); }} className="rounded-lg border border-dashed border-[#4B3ED4] bg-[#EEEDFC] px-3 py-1 font-extrabold text-[#4B3ED4] cursor-pointer">
-                WELCOME20 (20% off)
-              </button>
-              <button type="button" onClick={() => { setCouponInput('STUDY50'); handleApplyCoupon('STUDY50'); }} className="rounded-lg border border-dashed border-[#141D38] bg-[#F4F5FA] px-3 py-1 font-extrabold text-[#141D38] cursor-pointer">
-                STUDY50 (₹25 off ₹149+)
-              </button>
-            </div>
+            {activeCoupons.length > 0 && (
+              <div className="flex flex-wrap gap-2 text-xs pt-1">
+                {activeCoupons.map((cp) => (
+                  <button
+                    key={cp.code}
+                    type="button"
+                    onClick={() => {
+                      setCouponInput(cp.code);
+                      handleApplyCoupon(cp.code);
+                    }}
+                    className="rounded-lg border border-dashed border-[#4B3ED4] bg-[#EEEDFC] px-3 py-1 font-extrabold text-[#4B3ED4] cursor-pointer hover:bg-[#E0DEFA]"
+                  >
+                    {cp.code} (
+                    {cp.discountType === 'FLAT_PAISE'
+                      ? `₹${(cp.discountValue / 100).toFixed(0)} off`
+                      : `${(cp.discountValue / 100).toFixed(0)}% off`}
+                    )
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="flex gap-2">
               <input value={couponInput} onChange={(e) => setCouponInput(e.target.value)} placeholder="Enter coupon code" aria-label="Coupon code" className="flex-1 rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 text-sm uppercase" />
               {appliedCoupon ? (
@@ -296,8 +319,6 @@ export default function CheckoutPage() {
             {couponFeedback && <p className="text-xs font-semibold text-[#15803D]">{couponFeedback}</p>}
           </section>
         </div>
-
-        {/* Bill Summary + Roommate Split */}
         <aside className="md:col-span-5 rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-4 h-fit shadow-xs sticky top-24">
           <h2 className="font-display text-lg font-black text-[#141D38]">Bill Details</h2>
           {mrpSavingsPaise + pricing.discountPaise > 0 && (
@@ -316,8 +337,6 @@ export default function CheckoutPage() {
               <span>Payable Total</span><span>{formatInrPaise(pricing.totalPayablePaise)}</span>
             </div>
           </div>
-
-          {/* Roommate Bill Split Calculator */}
           <div className="rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] p-3 text-xs space-y-2">
             <div className="flex items-center justify-between">
               <span className="font-bold text-[#141D38] flex items-center gap-1.5"><Users className="h-3.5 w-3.5 text-[#4B3ED4]" /> Split with Roommates</span>

@@ -6,6 +6,7 @@ import type {
   CampusLocationSummary,
   CatalogProductView,
   HostelDeliveryPoint,
+  SiteMediaConfig,
   StoreAvailabilityMode,
   StoreConfigResponse,
   WeeklyOperatingDay,
@@ -319,6 +320,17 @@ export class NightbiteApiClient {
     return this.request<{ updated: boolean }>(`/admin/settings/${encodeURIComponent(key)}`, {
       method: 'PUT',
       body: JSON.stringify({ value }),
+    });
+  }
+
+  getSiteMedia() {
+    return this.request<{ siteMedia: SiteMediaConfig }>('/site-media');
+  }
+
+  updateAdminSiteMedia(body: SiteMediaConfig) {
+    return this.request<{ updated: boolean; siteMedia: SiteMediaConfig }>('/admin/site-media', {
+      method: 'PUT',
+      body: JSON.stringify(body),
     });
   }
 

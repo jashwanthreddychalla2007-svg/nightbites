@@ -23,6 +23,7 @@ import {
   adminCreateProductSchema,
   adminManageBlockSchema,
   adminRiderSchema,
+  adminSiteMediaSchema,
   adminUpdateProductSchema,
   adminUpdateStoreAvailabilitySchema,
   adminUpdateWeeklyHoursSchema,
@@ -588,16 +589,28 @@ export class AdminController {
   async updateBanner(
     @Req() req: Request,
     @Param('bannerId') bannerId: string,
-    @Body() body: { isActive?: boolean; title?: string; subtitle?: string; sortOrder?: number },
+    @Body() body: { isActive?: boolean; title?: string; subtitle?: string; ctaLabel?: string; ctaHref?: string; imageUrl?: string; sortOrder?: number },
   ) {
     await this.db.query(
       `UPDATE banners
        SET is_active = COALESCE($2, is_active),
            title = COALESCE($3, title),
            subtitle = COALESCE($4, subtitle),
-           sort_order = COALESCE($5, sort_order)
+           cta_label = COALESCE($5, cta_label),
+           cta_href = COALESCE($6, cta_href),
+           image_url = COALESCE($7, image_url),
+           sort_order = COALESCE($8, sort_order)
        WHERE id = $1`,
-      [bannerId, body.isActive ?? null, body.title ?? null, body.subtitle ?? null, body.sortOrder ?? null],
+      [
+        bannerId,
+        body.isActive ?? null,
+        body.title ?? null,
+        body.subtitle ?? null,
+        body.ctaLabel ?? null,
+        body.ctaHref ?? null,
+        body.imageUrl ?? null,
+        body.sortOrder ?? null,
+      ],
     );
     await this.db.query(
       `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
@@ -605,6 +618,27 @@ export class AdminController {
       [req.principal!.userId, bannerId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
     );
     return { updated: true };
+  }
+
+  @Put('site-media')
+  @Roles('super_admin', 'operations_manager', 'campus_manager')
+  async updateSiteMedia(
+    @Req() req: Request,
+    @Body(new ZodValidationPipe(adminSiteMediaSchema)) body: ReturnType<typeof adminSiteMediaSchema.parse>,
+  ) {
+    await this.db.query(
+      `INSERT INTO application_settings (key, value_json, description, is_public, updated_by, updated_at)
+       VALUES ('site.media', $1::jsonb, 'Configurable brand logos, portal illustrations, and category photos', TRUE, $2, NOW())
+       ON CONFLICT (key) DO UPDATE
+       SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+      [JSON.stringify(body), req.principal!.userId],
+    );
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'SITE_MEDIA_UPDATED', 'site_media', 'site.media', $2, $3::jsonb)`,
+      [req.principal!.userId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify({ updatedKeys: Object.keys(body) })],
+    );
+    return { updated: true, siteMedia: body };
   }
 
   @Delete('banners/:bannerId')

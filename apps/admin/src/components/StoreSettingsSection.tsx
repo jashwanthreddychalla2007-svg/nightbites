@@ -107,8 +107,6 @@ export function StoreSettingsSection(props: StoreSettingsSectionProps) {
           Manage store LIVE/CLOSED availability, operating hours (IST), checkout charges, and dashboard appearance.
         </p>
       </div>
-
-      {/* Card 1: Store Availability & Operating Hours */}
       <section className="rounded-2xl border border-[#E2E5F0] bg-white p-6 shadow-xs space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
@@ -136,8 +134,6 @@ export function StoreSettingsSection(props: StoreSettingsSectionProps) {
             <RefreshCw className="h-3.5 w-3.5" /> Refresh Status
           </button>
         </div>
-
-        {/* Manual / Automatic Override Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
@@ -188,8 +184,6 @@ export function StoreSettingsSection(props: StoreSettingsSectionProps) {
             className="flex-1 min-w-[220px] rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-1.5 text-xs text-[#141D38]"
           />
         </div>
-
-        {/* Emergency Toggles */}
         <div className="grid gap-3 sm:grid-cols-2 border-t border-[#F3F4F6] pt-4 text-xs">
           <div className="flex items-center justify-between rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] px-4 py-2.5">
             <div>
@@ -210,8 +204,6 @@ export function StoreSettingsSection(props: StoreSettingsSectionProps) {
             </NbButton>
           </div>
         </div>
-
-        {/* Weekly Operating Hours (12-Hour IST Display) */}
         <div className="space-y-3 border-t border-[#F3F4F6] pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -258,7 +250,6 @@ export function StoreSettingsSection(props: StoreSettingsSectionProps) {
                   </label>
 
                   <div className="flex flex-wrap items-center gap-3 flex-1">
-                    {/* Open Time Picker */}
                     <div className="flex items-center gap-1">
                       <span className="text-[11px] font-bold text-[#646E88] mr-1">Open</span>
                       <select
@@ -304,8 +295,6 @@ export function StoreSettingsSection(props: StoreSettingsSectionProps) {
                         <option value="PM">PM</option>
                       </select>
                     </div>
-
-                    {/* Close Time Picker */}
                     <div className="flex items-center gap-1">
                       <span className="text-[11px] font-bold text-[#646E88] mr-1">Close</span>
                       <select
@@ -385,8 +374,6 @@ export function StoreSettingsSection(props: StoreSettingsSectionProps) {
           </div>
         </div>
       </section>
-
-      {/* Card 2: Checkout Charges Settings (No Taxes) */}
       <section className="rounded-2xl border border-[#E2E5F0] bg-white p-6 shadow-xs space-y-4 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -469,8 +456,6 @@ export function StoreSettingsSection(props: StoreSettingsSectionProps) {
           </NbButton>
         </div>
       </section>
-
-      {/* Card 3: Dashboard Appearance & Live Alerts */}
       <section className="rounded-2xl border border-[#E2E5F0] bg-white p-6 shadow-xs space-y-4 text-xs">
         <div>
           <h3 className="font-display text-lg font-black text-[#141D38]">Dashboard Appearance &amp; Live Alerts</h3>

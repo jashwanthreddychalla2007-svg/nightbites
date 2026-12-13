@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ImagePlus, RotateCw, Sliders, Sparkles, Upload } from 'lucide-react';
 import { NbButton } from '@nightbite/web-ui';
 
-const PRESET_IMAGES = [
+const DEFAULT_PRODUCT_PRESETS = [
   { label: 'Chips', url: '/images/products/chips.svg' },
   { label: 'Cold Brew', url: '/images/products/coldbrew.svg' },
   { label: 'Maggi', url: '/images/products/maggi.svg' },
@@ -15,23 +15,46 @@ const PRESET_IMAGES = [
   { label: 'Drink', url: '/images/products/drink.svg' },
 ];
 
+export const BANNER_PRESETS = [
+  { label: 'Nightbite Banner 1', url: '/images/banners/banner-1.svg' },
+  { label: 'Nightbite Banner 2', url: '/images/banners/banner-2.svg' },
+  { label: 'Nightbite Banner 3', url: '/images/banners/banner-3.svg' },
+];
+
+export const BRAND_PRESETS = [
+  { label: 'Compact Icon', url: '/images/brand/nightbite-logo-compact.svg' },
+  { label: 'Horizontal Logo', url: '/images/brand/nightbite-logo-horizontal.svg' },
+  { label: 'Primary Badge', url: '/images/brand/nightbite-logo-primary.svg' },
+  { label: 'Original Logo JPG', url: '/images/brand/nightbite-logo.jpg' },
+];
+
 export interface ProductPhotoEditorProps {
   value: string;
   onChange: (nextImageUrl: string) => void;
+  aspectPreset?: 'square' | 'banner' | 'wide';
+  title?: string;
+  presets?: Array<{ label: string; url: string }>;
 }
 
 /**
- * Interactive product photo uploader & crop/zoom/pan/rotation adjuster.
- * Bakes adjustments to a crisp 512x512 WebP/PNG data URL matching storefront product cards.
+ * Interactive photo uploader & framing adjuster (zoom, pan X/Y, rotation, fit, background).
+ * Outputs crisp WebP/PNG data URLs sized to either 1:1 (512x512) or 5:1 Banner (1200x240) / 3:1 Wide (900x300).
  */
-export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps) {
-  const [sourceUrl, setSourceUrl] = useState(value || '/images/products/chips.svg');
+export function ProductPhotoEditor({
+  value,
+  onChange,
+  aspectPreset = 'square',
+  title = 'Photo Upload & Framing Adjuster',
+  presets = DEFAULT_PRODUCT_PRESETS,
+}: ProductPhotoEditorProps) {
+  const defaultAsset = presets[0]?.url ?? '/images/products/chips.svg';
+  const [sourceUrl, setSourceUrl] = useState(value || defaultAsset);
   const [zoom, setZoom] = useState(1);
   const [offsetX, setOffsetX] = useState(0);
   const [offsetY, setOffsetY] = useState(0);
   const [rotation, setRotation] = useState(0);
-  const [fitMode, setFitMode] = useState<'contain' | 'cover'>('contain');
-  const [bgColor, setBgColor] = useState<'#F4F5FA' | '#FFFFFF' | '#EEEDFC'>('#F4F5FA');
+  const [fitMode, setFitMode] = useState<'contain' | 'cover'>(aspectPreset === 'banner' ? 'cover' : 'contain');
+  const [bgColor, setBgColor] = useState<'#F4F5FA' | '#FFFFFF' | '#EEEDFC' | '#141D38'>('#F4F5FA');
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -41,23 +64,26 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
     }
   }, [value, sourceUrl]);
 
+  const outW = aspectPreset === 'banner' ? 1200 : aspectPreset === 'wide' ? 900 : 512;
+  const outH = aspectPreset === 'banner' ? 240 : aspectPreset === 'wide' ? 300 : 512;
+  const aspectLabel = aspectPreset === 'banner' ? '5:1 Banner' : aspectPreset === 'wide' ? '3:1 Wide' : '1:1 Square';
+
   const bakeAdjustedPhoto = (
     imgSrc = sourceUrl,
     opts = { zoom, offsetX, offsetY, rotation, fitMode, bgColor },
   ) => {
     if (typeof window === 'undefined' || !imgSrc) return;
-    const isUnmodifiedPreset =
+    const isUnmodifiedLocal =
       imgSrc.startsWith('/images/') &&
       opts.zoom === 1 &&
       opts.offsetX === 0 &&
       opts.offsetY === 0 &&
       opts.rotation === 0 &&
-      opts.fitMode === 'contain' &&
       opts.bgColor === '#F4F5FA';
 
-    if (isUnmodifiedPreset) {
+    if (isUnmodifiedLocal) {
       onChange(imgSrc);
-      setStatusNote('Using default crisp store asset.');
+      setStatusNote('Default store asset active.');
       return;
     }
 
@@ -65,25 +91,24 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
-        const size = 512;
         const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
+        canvas.width = outW;
+        canvas.height = outH;
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
         ctx.fillStyle = opts.bgColor;
-        ctx.fillRect(0, 0, size, size);
+        ctx.fillRect(0, 0, outW, outH);
 
-        const iw = img.naturalWidth || size;
-        const ih = img.naturalHeight || size;
+        const iw = img.naturalWidth || outW;
+        const ih = img.naturalHeight || outH;
         const baseScale =
-          opts.fitMode === 'cover' ? Math.max(size / iw, size / ih) : Math.min((size * 0.86) / iw, (size * 0.86) / ih);
+          opts.fitMode === 'cover' ? Math.max(outW / iw, outH / ih) : Math.min((outW * 0.88) / iw, (outH * 0.88) / ih);
         const drawW = iw * baseScale * opts.zoom;
         const drawH = ih * baseScale * opts.zoom;
 
         ctx.save();
-        ctx.translate(size / 2 + (opts.offsetX / 100) * (size / 2), size / 2 + (opts.offsetY / 100) * (size / 2));
+        ctx.translate(outW / 2 + (opts.offsetX / 100) * (outW / 2), outH / 2 + (opts.offsetY / 100) * (outH / 2));
         ctx.rotate((opts.rotation * Math.PI) / 180);
         ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
         ctx.restore();
@@ -91,15 +116,15 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
         const webp = canvas.toDataURL('image/webp', 0.86);
         const finalUrl = webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png');
         onChange(finalUrl);
-        setStatusNote('Adjusted 1:1 photo applied to product.');
+        setStatusNote(`Adjusted ${aspectLabel} photo applied.`);
       } catch {
         onChange(imgSrc);
-        setStatusNote('Saved image URL directly (external host restricts pixel crop).');
+        setStatusNote('Saved URL directly.');
       }
     };
     img.onerror = () => {
       onChange(imgSrc);
-      setStatusNote('Image URL set (preview failed to load from source).');
+      setStatusNote('Image URL saved.');
     };
     img.src = imgSrc;
   };
@@ -121,18 +146,19 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
   };
 
   const resetAdjustments = () => {
+    const baseFit = aspectPreset === 'banner' ? 'cover' : 'contain';
     setZoom(1);
     setOffsetX(0);
     setOffsetY(0);
     setRotation(0);
-    setFitMode('contain');
+    setFitMode(baseFit);
     setBgColor('#F4F5FA');
     bakeAdjustedPhoto(sourceUrl, {
       zoom: 1,
       offsetX: 0,
       offsetY: 0,
       rotation: 0,
-      fitMode: 'contain',
+      fitMode: baseFit,
       bgColor: '#F4F5FA',
     });
   };
@@ -143,8 +169,8 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
         <div className="flex items-center gap-2">
           <ImagePlus className="h-4 w-4 text-[#4B3ED4]" />
           <div>
-            <p className="font-extrabold text-[#141D38] text-xs">Product Photo Upload &amp; Framing Adjuster</p>
-            <p className="text-[11px] text-[#646E88]">Upload photo or URL, adjust zoom/position/rotation, then apply to card.</p>
+            <p className="font-extrabold text-[#141D38] text-xs">{title}</p>
+            <p className="text-[11px] text-[#646E88]">Upload or paste URL, adjust zoom/position/rotation, and apply.</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -165,15 +191,20 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
       </div>
 
       <div className="grid gap-4 md:grid-cols-12 items-start">
-        {/* Live 1:1 Store Card Preview */}
-        <div className="md:col-span-4 space-y-2">
+        <div className={aspectPreset === 'banner' ? 'md:col-span-5 space-y-2' : 'md:col-span-4 space-y-2'}>
           <div
-            className="relative aspect-square w-full max-w-[210px] mx-auto overflow-hidden rounded-2xl border border-[#E2E5F0] flex items-center justify-center shadow-xs"
+            className={`relative mx-auto overflow-hidden rounded-2xl border border-[#E2E5F0] flex items-center justify-center shadow-xs ${
+              aspectPreset === 'banner'
+                ? 'aspect-[5/1] w-full'
+                : aspectPreset === 'wide'
+                ? 'aspect-[3/1] w-full'
+                : 'aspect-square w-full max-w-[200px]'
+            }`}
             style={{ backgroundColor: bgColor }}
           >
             <img
               src={sourceUrl}
-              alt="Product photo preview"
+              alt="Adjusted preview"
               className={`max-h-full max-w-full transition-transform duration-100 select-none ${
                 fitMode === 'cover' ? 'h-full w-full object-cover' : 'h-[86%] w-[86%] object-contain'
               }`}
@@ -182,17 +213,13 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
               }}
             />
           </div>
-          <p className="text-center text-[10px] font-semibold text-[#646E88]">Live Storefront Card Preview (1:1)</p>
+          <p className="text-center text-[10px] font-semibold text-[#646E88]">Live Preview ({aspectLabel})</p>
         </div>
 
-        {/* Sliders & Presets */}
-        <div className="md:col-span-8 space-y-3 text-xs">
+        <div className={aspectPreset === 'banner' ? 'md:col-span-7 space-y-3 text-xs' : 'md:col-span-8 space-y-3 text-xs'}>
           <div>
-            <label htmlFor="photo-url-input" className="block font-bold mb-1 text-[#141D38]">
-              Photo URL or Data URI
-            </label>
+            <label className="block font-bold mb-1 text-[#141D38]">Photo URL or Data URI</label>
             <input
-              id="photo-url-input"
               value={sourceUrl.startsWith('data:') ? '(Uploaded Local Photo Ready)' : sourceUrl}
               onChange={(e) => {
                 const v = e.target.value;
@@ -200,13 +227,13 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
                 setSourceUrl(v);
                 onChange(v);
               }}
-              placeholder="https://... or /images/products/chips.svg"
+              placeholder="https://... or /images/..."
               className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2 font-mono text-[11px]"
             />
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {PRESET_IMAGES.map((preset) => (
+            {presets.map((preset) => (
               <button
                 key={preset.url}
                 type="button"
@@ -222,7 +249,7 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
                 className={`rounded-lg border px-2 py-1 text-[10px] font-bold cursor-pointer ${
                   sourceUrl === preset.url
                     ? 'border-[#141D38] bg-[#141D38] text-white'
-                    : 'border-[#E2E5F0] bg-white text-[#475069] hover:border-[#141D38]'
+                    : 'border-[#E2E5F0] bg-white text-[#475069] hover:border-[#4B3ED4]'
                 }`}
               >
                 {preset.label}
@@ -238,17 +265,17 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
               </div>
               <input
                 type="range"
-                min="0.7"
+                min="0.6"
                 max="2.5"
                 step="0.05"
                 value={zoom}
                 onChange={(e) => setZoom(Number(e.target.value))}
-                className="w-full accent-[#FF6B00]"
+                className="w-full accent-[#4B3ED4]"
               />
             </div>
             <div>
               <div className="flex justify-between font-bold mb-1">
-                <span>Move Left / Right</span>
+                <span>Move X</span>
                 <span>{offsetX}%</span>
               </div>
               <input
@@ -258,12 +285,12 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
                 step="2"
                 value={offsetX}
                 onChange={(e) => setOffsetX(Number(e.target.value))}
-                className="w-full accent-[#FF6B00]"
+                className="w-full accent-[#4B3ED4]"
               />
             </div>
             <div>
               <div className="flex justify-between font-bold mb-1">
-                <span>Move Up / Down</span>
+                <span>Move Y</span>
                 <span>{offsetY}%</span>
               </div>
               <input
@@ -273,7 +300,7 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
                 step="2"
                 value={offsetY}
                 onChange={(e) => setOffsetY(Number(e.target.value))}
-                className="w-full accent-[#FF6B00]"
+                className="w-full accent-[#4B3ED4]"
               />
             </div>
           </div>
@@ -291,16 +318,16 @@ export function ProductPhotoEditor({ value, onChange }: ProductPhotoEditorProps)
               onClick={() => setFitMode((m) => (m === 'contain' ? 'cover' : 'contain'))}
               className="rounded-lg border border-[#E2E5F0] bg-white px-2.5 py-1.5 font-bold cursor-pointer hover:bg-[#F4F5FA]"
             >
-              Fit: {fitMode === 'contain' ? 'Whole Item' : 'Fill Frame'}
+              Fit: {fitMode === 'contain' ? 'Contain' : 'Fill Frame'}
             </button>
-            {(['#F4F5FA', '#FFFFFF', '#EEEDFC'] as const).map((hex) => (
+            {(['#F4F5FA', '#FFFFFF', '#EEEDFC', '#141D38'] as const).map((hex) => (
               <button
                 key={hex}
                 type="button"
                 aria-label={`Background ${hex}`}
                 onClick={() => setBgColor(hex)}
                 className={`h-6 w-6 rounded-full border cursor-pointer ${
-                  bgColor === hex ? 'ring-2 ring-[#FF6B00] border-[#141D38]' : 'border-[#D1D5DB]'
+                  bgColor === hex ? 'ring-2 ring-[#4B3ED4] border-[#141D38]' : 'border-[#D1D5DB]'
                 }`}
                 style={{ backgroundColor: hex }}
               />

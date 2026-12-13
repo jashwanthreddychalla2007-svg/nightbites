@@ -28,6 +28,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     catalog,
     hostels,
     storeConfig,
+    categories,
+    siteMedia,
     selectedHostel,
     roomAddress,
     setRoomAddress,
@@ -125,16 +127,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Clean White Sticky Header */}
       <header className="sticky top-0 z-40 border-b border-[#E2E5F0] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          {/* Brand + Interactive Hostel/Block/Room Selector */}
           <div className="flex items-center gap-3.5">
             <Link
               href="/"
               className="flex items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-[#4B3ED4]"
             >
-              <img src="/images/brand/nightbite-logo-compact.svg" alt="Nightbite" className="h-10 w-10 object-contain shrink-0" />
+              <img src={siteMedia.compactLogoUrl} alt="Nightbite" className="h-10 w-10 object-contain shrink-0" />
               <div className="leading-none">
                 <span className="font-display text-[22px] italic font-black tracking-tight text-[#141D38]">
                   Night<span className="text-[#4B3ED4]">bite</span>
@@ -164,8 +164,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </span>
             </button>
           </div>
-
-          {/* Search Input */}
           <form onSubmit={handleSearchSubmit} className="relative order-last w-full min-w-0 lg:order-none lg:max-w-[440px] lg:flex-1">
             <div className="flex h-[42px] items-center rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] focus-within:border-[#4B3ED4] focus-within:bg-white transition-colors">
               <Search className="ml-3.5 h-4 w-4 text-[#646E88] shrink-0" aria-hidden="true" />
@@ -203,8 +201,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </div>
             )}
           </form>
-
-          {/* Actions */}
           <div className="flex items-center gap-1.5">
             <Link
               href="/snacks"
@@ -252,8 +248,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         </div>
-
-        {/* Mobile Location Strip */}
         <button
           type="button"
           onClick={openLocationModal}
@@ -268,8 +262,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </header>
 
       <main className="flex-1 pb-24 md:pb-8 bg-white">{children}</main>
-
-      {/* Mobile Sticky Bottom Bar + Navigation */}
       <div className="fixed bottom-0 left-0 right-0 z-40 md:hidden border-t border-[#E2E5F0] bg-white">
         {totalQty > 0 && pricing && (
           <div className="flex items-center justify-between bg-[#141D38] px-4 py-2.5 text-xs font-extrabold text-white">
@@ -285,8 +277,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <Link href="/dashboard" className="flex flex-col items-center py-2 text-[#475069]"><User className="h-4 w-4 mb-0.5" />Account</Link>
         </nav>
       </div>
-
-      {/* Hostel + Block + Room Number Modal */}
       {locationModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Select Hostel Room">
           <form onSubmit={saveLocationModal} className="w-full max-w-md rounded-3xl border border-[#E2E5F0] bg-white p-6 space-y-4 shadow-xl text-sm">
@@ -370,8 +360,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </form>
         </div>
       )}
-
-      {/* Slide-Over Unified Cart Drawer */}
       {cartOpen && (
         <div className="fixed inset-0 z-50 flex justify-end bg-[#141D38]/45" role="dialog" aria-modal="true" aria-label="My Cart">
           <div className="flex h-full w-full max-w-md flex-col bg-[#F4F5FA] border-l border-[#E2E5F0]">
@@ -504,7 +492,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-xs text-[#475069] md:grid-cols-12">
           <div className="md:col-span-4 space-y-2">
             <div className="flex items-center gap-2">
-              <img src="/images/brand/nightbite-logo-compact.svg" alt="Nightbite" className="h-8 w-8 object-contain" />
+              <img src={siteMedia.compactLogoUrl} alt="Nightbite" className="h-8 w-8 object-contain" />
               <span className="font-display text-lg italic font-black text-[#141D38]">Night<span className="text-[#4B3ED4]">bite</span></span>
             </div>
             <p className="font-extrabold text-[#4B3ED4]">EVERY CRAVING. ONE PLACE.</p>
@@ -522,7 +510,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <div className="md:col-span-5 space-y-2">
             <p className="font-bold text-[#141D38]">Categories &amp; Policies</p>
             <div className="grid grid-cols-2 gap-1.5">
-              {CATEGORIES.map((c) => (
+              {(categories.length > 0 ? categories : CATEGORIES).map((c) => (
                 <Link key={c.slug} href={`/categories/${c.slug}`} className="hover:underline">
                   {c.name}
                 </Link>

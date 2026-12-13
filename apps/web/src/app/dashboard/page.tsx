@@ -29,6 +29,7 @@ export default function CustomerDashboardPage() {
     pricing,
     orders,
     favorites,
+    activeCoupons,
     addToCart,
     decrementFromCart,
     reorderItems,
@@ -41,14 +42,13 @@ export default function CustomerDashboardPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 space-y-7">
-      {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E5F0] pb-5">
         <div>
           <span className="inline-flex items-center gap-1 rounded-md bg-[#EEEDFC] border border-[#C7C3F6] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#4B3ED4]">
             Customer Hub · {customerSession.isSignedIn ? `Signed in (${customerSession.provider})` : 'Campus Resident'}
           </span>
           <h1 className="font-display text-2xl sm:text-3xl font-black text-[#141D38] mt-1">
-            {customerSession.isSignedIn ? `Welcome back, ${customerSession.fullName}` : 'Your NIGHTBITE Dashboard'}
+            {customerSession.isSignedIn ? `Welcome back, ${customerSession.fullName}` : 'Your Nightbite Dashboard'}
           </h1>
           <p className="text-xs text-[#646E88] mt-0.5">
             {PILOT_CAMPUS.campusName} · {roomAddress.hostelCode} · Block {roomAddress.blockCode} {roomAddress.roomNumber ? `· Room ${roomAddress.roomNumber}` : ''}
@@ -60,8 +60,6 @@ export default function CustomerDashboardPage() {
           <Link href="/account"><NbButton size="sm" variant="secondary"><User className="h-3.5 w-3.5" /> Account</NbButton></Link>
         </div>
       </header>
-
-      {/* Active Order Banner */}
       {activeOrder && (
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#C7C3F6] bg-[#EEEDFC] p-5">
           <div className="space-y-1">
@@ -82,8 +80,6 @@ export default function CustomerDashboardPage() {
           </Link>
         </section>
       )}
-
-      {/* KPI Grid */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
         <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-1.5 shadow-xs">
           <p className="flex items-center gap-1.5 font-bold text-[#646E88]"><Package className="h-4 w-4 text-[#4B3ED4]" /> Total Orders</p>
@@ -198,16 +194,28 @@ export default function CustomerDashboardPage() {
             <h2 className="font-display text-sm font-black text-[#141D38] flex items-center gap-2">
               <Tag className="h-4 w-4 text-[#4B3ED4]" /> Campus Promo Vault
             </h2>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => applyCouponCode('WELCOME20')} className="rounded-xl border border-dashed border-[#4B3ED4] bg-[#EEEDFC] p-2.5 text-left cursor-pointer hover:bg-[#E0DEFA]">
-                <p className="font-black text-[#4B3ED4]">WELCOME20</p>
-                <p className="text-[11px] text-[#475069]">20% off ₹99+ (1st order)</p>
-              </button>
-              <button type="button" onClick={() => applyCouponCode('STUDY50')} className="rounded-xl border border-dashed border-[#141D38] bg-[#F4F5FA] p-2.5 text-left cursor-pointer hover:bg-[#EFF1F5]">
-                <p className="font-black text-[#141D38]">STUDY50</p>
-                <p className="text-[11px] text-[#475069]">Flat ₹25 off ₹149+</p>
-              </button>
-            </div>
+            {activeCoupons.length === 0 ? (
+              <p className="text-[#646E88]">No active promo codes at the moment.</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                {activeCoupons.map((cp) => (
+                  <button
+                    key={cp.code}
+                    type="button"
+                    onClick={() => applyCouponCode(cp.code)}
+                    className="rounded-xl border border-dashed border-[#4B3ED4] bg-[#EEEDFC] p-2.5 text-left cursor-pointer hover:bg-[#E0DEFA]"
+                  >
+                    <p className="font-black text-[#4B3ED4]">{cp.code}</p>
+                    <p className="text-[11px] text-[#475069]">
+                      {cp.discountType === 'FLAT_PAISE'
+                        ? `Flat ₹${(cp.discountValue / 100).toFixed(0)} off`
+                        : `${(cp.discountValue / 100).toFixed(0)}% off`}{' '}
+                      ₹{Math.round(cp.minOrderPaise / 100)}+
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-2 text-xs shadow-xs">

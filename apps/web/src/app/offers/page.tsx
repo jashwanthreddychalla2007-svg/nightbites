@@ -7,12 +7,12 @@ import { useStore } from '@/components/StoreContext';
 export default function OffersPage() {
   const { catalog } = useStore();
   const discounted = catalog.filter(
-    (p) => p.disclosure.sellingPricePaise < p.disclosure.prior30dLowestPaise,
+    (p) => p.disclosure.sellingPricePaise < Math.max(p.disclosure.prior30dLowestPaise, p.disclosure.mrpPaise),
   );
   return (
     <CatalogGridView
-      title="Verified Offers & Prior-Price Reductions"
-      subtitle="Discounts shown strictly against the lowest 30-day prior price."
+      title="Campus Offers & Savings"
+      subtitle="Live savings compared against MRP and prior 30-day prices."
       products={discounted}
     />
   );

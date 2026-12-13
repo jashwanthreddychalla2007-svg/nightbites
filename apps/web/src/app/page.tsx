@@ -85,8 +85,24 @@ function CategoryCarouselRow({
 }
 
 export default function HomePage() {
-  const { catalog, roomAddress, customerSession, storeConfig, banners } = useStore();
+  const { catalog, roomAddress, customerSession, storeConfig, banners, categories, siteMedia } = useStore();
   const [slideIdx, setSlideIdx] = useState(0);
+
+  const categoryCards =
+    categories.length > 0
+      ? categories.map((c) => {
+          const fallback = CATEGORIES.find((x) => x.slug === c.slug);
+          return {
+            slug: c.slug,
+            name: c.name,
+            badge: fallback?.badge ?? 'Campus Pick',
+            imageUrl: siteMedia.categoryImages[c.slug] ?? fallback?.imageUrl ?? '/images/products/chips.svg',
+          };
+        })
+      : CATEGORIES.map((c) => ({
+          ...c,
+          imageUrl: siteMedia.categoryImages[c.slug] ?? c.imageUrl,
+        }));
 
   const carouselSlides = banners.length > 0
     ? banners.map((b) => ({
@@ -102,7 +118,6 @@ export default function HomePage() {
 
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 pt-5 pb-12">
-      {/* 1. Room Address Onboarding & Status Strip */}
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] px-4 py-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <MapPin className="h-4 w-4 text-[#4B3ED4]" />
@@ -128,8 +143,6 @@ export default function HomePage() {
           <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5 text-[#4B3ED4]" /> Cash on Delivery &amp; UPI</span>
         </div>
       </section>
-
-      {/* 2. Separate Entry Portal Cards: Our Snacks vs Order from Canteen */}
       <section aria-label="Choose Storefront" className="grid gap-4 md:grid-cols-2">
         <Link
           href="/snacks"
@@ -147,7 +160,7 @@ export default function HomePage() {
                 Chips, cold brew coffee, chocolates, cup noodles &amp; biscuits stocked in our campus pantry. Ready for instant room drop in 10–15 mins.
               </p>
             </div>
-            <img src="/images/products/chips.svg" alt="" className="h-20 w-20 sm:h-24 sm:w-24 object-contain shrink-0 transition-transform group-hover:scale-105" />
+            <img src={siteMedia.snacksPortalImageUrl} alt="Our Snacks and Drinks" className="h-20 w-20 sm:h-24 sm:w-24 object-contain shrink-0 transition-transform group-hover:scale-105" />
           </div>
           <div className="mt-5 flex items-center justify-between border-t border-[#ECEEF6] pt-4 text-xs font-extrabold text-[#141D38]">
             <span className="text-[#15803D]">In Stock · Instant Dispatch</span>
@@ -173,7 +186,7 @@ export default function HomePage() {
                 Hot paneer wraps, double-cheese masala Maggi &amp; freshly prepared hostel canteen meals cooked on order with spice choices.
               </p>
             </div>
-            <img src="/images/products/wrap.svg" alt="" className="h-20 w-20 sm:h-24 sm:w-24 object-contain shrink-0 transition-transform group-hover:scale-105" />
+            <img src={siteMedia.canteenPortalImageUrl} alt="Campus Canteen Fresh Meals" className="h-20 w-20 sm:h-24 sm:w-24 object-contain shrink-0 transition-transform group-hover:scale-105" />
           </div>
           <div className="mt-5 flex items-center justify-between border-t border-[#C7C3F6]/50 pt-4 text-xs font-extrabold">
             <span className={storeConfig.canteenAccepting ? 'text-[#15803D]' : 'text-[#DC2626]'}>
@@ -185,8 +198,6 @@ export default function HomePage() {
           </div>
         </Link>
       </section>
-
-      {/* 3. White Editorial Promo Banner Carousel */}
       <section aria-label="Campus highlights" className="relative overflow-hidden rounded-2xl border border-[#E2E5F0] bg-white shadow-xs">
         <Link href={activeBanner.href} className="block aspect-[5/1] min-h-[110px] w-full">
           <img src={activeBanner.imageUrl} alt={activeBanner.alt} className="h-full w-full object-cover" />
@@ -208,8 +219,6 @@ export default function HomePage() {
           <ChevronRight className="h-4 w-4" />
         </button>
       </section>
-
-      {/* 4. Browse by Category */}
       <section aria-labelledby="cat-heading" className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 id="cat-heading" className="font-display text-lg sm:text-xl font-extrabold text-[#141D38]">Browse by Category</h2>
@@ -218,7 +227,7 @@ export default function HomePage() {
           </Link>
         </div>
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
-          {CATEGORIES.map((cat) => (
+          {categoryCards.map((cat) => (
             <Link
               key={cat.slug}
               href={cat.slug === 'fresh-meals' ? '/fresh-meals' : `/categories/${cat.slug}`}
@@ -234,7 +243,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 5. Separated Shelves: Pantry Snacks vs Campus Canteen */}
       <div className="space-y-8 pt-2">
         <CategoryCarouselRow title="OUR SNACKS & BEVERAGES (NIGHTBITE PANTRY)" seeAllHref="/snacks" products={ourSnacks} />
         <CategoryCarouselRow title="ORDER FROM CAMPUS CANTEEN (COOKED FRESH)" seeAllHref="/fresh-meals" products={canteenMeals} />

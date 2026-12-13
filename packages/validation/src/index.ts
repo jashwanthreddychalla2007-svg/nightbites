@@ -288,3 +288,13 @@ export const adminRiderSchema = z
     isOnline: z.boolean().default(false),
   })
   .strict();
+
+export const adminSiteMediaSchema = z
+  .object({
+    compactLogoUrl: z.string().trim().min(1).max(600000),
+    horizontalLogoUrl: z.string().trim().min(1).max(600000),
+    snacksPortalImageUrl: z.string().trim().min(1).max(600000),
+    canteenPortalImageUrl: z.string().trim().min(1).max(600000),
+    categoryImages: z.record(z.string().min(1).max(60), z.string().min(1).max(600000)),
+  })
+  .strict();

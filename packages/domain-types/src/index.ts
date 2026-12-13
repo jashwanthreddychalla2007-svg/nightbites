@@ -272,3 +272,11 @@ export interface AdminRiderView {
   isOnline: boolean;
   activeDeliveriesCount: number;
 }
+
+export interface SiteMediaConfig {
+  compactLogoUrl: string;
+  horizontalLogoUrl: string;
+  snacksPortalImageUrl: string;
+  canteenPortalImageUrl: string;
+  categoryImages: Record<string, string>;
+}

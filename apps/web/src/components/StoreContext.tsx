@@ -13,6 +13,7 @@ import {
 import { NightbiteApiClient } from '@nightbite/api-client';
 import type {
   AdminBannerView,
+  AdminCategoryView,
   AdminCouponView,
   CartItemInput,
   CatalogProductView,
@@ -22,6 +23,7 @@ import type {
   FulfillmentSource,
   HostelDeliveryPoint,
   OrderPricingBreakdown,
+  SiteMediaConfig,
   StoreAvailabilityMode,
   SupportedLocale,
   ThemeMode,
@@ -160,6 +162,21 @@ const DEFAULT_WEEKLY_HOURS: WeeklyOperatingDay[] = [
   { dayOfWeek: 0, dayName: 'Sunday', isActive: true, opensAt: '18:30', closesAt: '22:30' },
 ];
 
+const DEFAULT_SITE_MEDIA: SiteMediaConfig = {
+  compactLogoUrl: '/images/brand/nightbite-logo-compact.svg',
+  horizontalLogoUrl: '/images/brand/nightbite-logo-horizontal.svg',
+  snacksPortalImageUrl: '/images/products/chips.svg',
+  canteenPortalImageUrl: '/images/products/wrap.svg',
+  categoryImages: {
+    'chips-crisps': '/images/products/chips.svg',
+    'cold-beverages': '/images/products/coldbrew.svg',
+    'instant-meals': '/images/products/noodles.svg',
+    'chocolates-sweets': '/images/products/chocolate.svg',
+    'fresh-meals': '/images/products/wrap.svg',
+    'study-combos': '/images/products/combo.svg',
+  },
+};
+
 const DEFAULT_STORE_CONFIG: StoreConfigState = {
   maintenanceMode: false,
   campusSuspended: false,
@@ -232,6 +249,9 @@ interface StoreContextValue {
   signOutCustomer: () => void;
   storeConfig: StoreConfigState;
   banners: AdminBannerView[];
+  categories: AdminCategoryView[];
+  activeCoupons: CouponRuleInput[];
+  siteMedia: SiteMediaConfig;
   updateStoreConfig: (patch: Partial<StoreConfigState>, actor?: string) => void;
   adminAuditEvents: AdminAuditEvent[];
   cartItems: CartItemInput[];
@@ -295,7 +315,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [customerSession, setCustomerSession] = useState<CustomerSessionState>(DEFAULT_CUSTOMER_SESSION);
   const [storeConfig, setStoreConfig] = useState<StoreConfigState>(DEFAULT_STORE_CONFIG);
   const [banners, setBanners] = useState<AdminBannerView[]>([]);
+  const [categories, setCategories] = useState<AdminCategoryView[]>(
+    CATEGORIES.map((c, idx) => ({ id: c.slug, slug: c.slug, name: c.name, iconName: 'tag', sortOrder: idx + 1, isActive: true })),
+  );
   const [dynamicCoupons, setDynamicCoupons] = useState<Record<string, CouponRuleInput>>(LIVE_COUPONS);
+  const [siteMedia, setSiteMedia] = useState<SiteMediaConfig>(DEFAULT_SITE_MEDIA);
   const [adminAuditEvents, setAdminAuditEvents] = useState<AdminAuditEvent[]>([]);
   const [cartItems, setCartItems] = useState<CartItemInput[]>([]);
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
@@ -390,6 +414,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }
       } catch { /* ignore */ }
       try {
+        const savedMedia = localStorage.getItem('nb_site_media_v1');
+        if (savedMedia) {
+          const pm = JSON.parse(savedMedia) as Partial<SiteMediaConfig>;
+          setSiteMedia((prev) => ({
+            ...prev,
+            ...pm,
+            categoryImages: { ...prev.categoryImages, ...(pm.categoryImages ?? {}) },
+          }));
+        }
+      } catch { /* ignore */ }
+      try {
         const savedAudit = localStorage.getItem(AUDIT_STORAGE_KEY);
         if (savedAudit) setAdminAuditEvents(JSON.parse(savedAudit) as AdminAuditEvent[]);
       } catch { /* ignore */ }
@@ -408,12 +443,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setApiConnected(true);
         const campusId = cmpRes.campuses[0]?.campusId;
         try {
-          const [hRes, pRes, cfgRes, bRes, cpRes] = await Promise.all([
+          const [hRes, pRes, cfgRes, bRes, cpRes, catRes, smRes] = await Promise.all([
             apiClient.getHostels(campusId),
             apiClient.getProducts(campusId ? { campusId } : {}),
             apiClient.getStoreConfig().catch(() => null),
             apiClient.getBanners().catch(() => null),
             apiClient.getActiveCoupons().catch(() => null),
+            apiClient.getCategories().catch(() => null),
+            apiClient.getSiteMedia().catch(() => null),
           ]);
           if (hRes.hostels.length > 0 && !localStorage.getItem(HOSTELS_STORAGE_KEY)) {
             setHostels(hRes.hostels);
@@ -423,6 +460,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           }
           if (bRes && Array.isArray(bRes.banners) && bRes.banners.length > 0) {
             setBanners(bRes.banners.filter((b) => b.isActive));
+          }
+          if (catRes && Array.isArray(catRes.categories) && catRes.categories.length > 0) {
+            setCategories(catRes.categories.filter((c) => c.isActive));
+          }
+          if (smRes?.siteMedia) {
+            setSiteMedia((prev) => ({
+              ...prev,
+              ...smRes.siteMedia,
+              categoryImages: { ...prev.categoryImages, ...(smRes.siteMedia.categoryImages ?? {}) },
+            }));
           }
           if (cpRes && Array.isArray(cpRes.coupons) && cpRes.coupons.length > 0) {
             const map: Record<string, CouponRuleInput> = {};
@@ -456,7 +503,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }));
           }
         } catch {
-          // Keep resilient local state if optional catalog fetch isn't populated yet
+          /* ignore */
         }
       })
       .catch(() => setApiConnected(false));
@@ -1065,6 +1112,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         signOutCustomer,
         storeConfig,
         banners,
+        categories,
+        activeCoupons: Object.values(dynamicCoupons).filter((c) => c.isActive),
+        siteMedia,
         updateStoreConfig,
         adminAuditEvents,
         cartItems,

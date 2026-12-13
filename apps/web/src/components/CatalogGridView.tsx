@@ -17,7 +17,7 @@ export function CatalogGridView({
   subtitle?: string;
   products: CatalogProductView[];
 }) {
-  const { cartItems, addToCart, decrementFromCart } = useStore();
+  const { categories, cartItems, addToCart, decrementFromCart } = useStore();
   const [dietary, setDietary] = useState<'ALL' | 'VEG' | 'VEGAN'>('ALL');
   const [source, setSource] = useState<'ALL' | 'NIGHTBITE_STOCK' | 'CANTEEN_FRESH'>('ALL');
   const [sortBy, setSortBy] = useState<'relevance' | 'price_asc' | 'price_desc' | 'prep_asc'>('relevance');
@@ -49,7 +49,7 @@ export function CatalogGridView({
           <Link href="/browse" className="rounded-full border border-[#E2E5F0] bg-white px-3 py-1.5 font-bold text-[#141D38] hover:border-[#4B3ED4]">
             All
           </Link>
-          {CATEGORIES.map((c) => (
+          {(categories.length > 0 ? categories : CATEGORIES).map((c) => (
             <Link
               key={c.slug}
               href={`/categories/${c.slug}`}
