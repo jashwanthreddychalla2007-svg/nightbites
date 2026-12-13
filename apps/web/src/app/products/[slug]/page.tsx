@@ -32,6 +32,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
     product.disclosure.prior30dLowestPaise,
   );
   const isFresh = product.fulfillmentSource === 'CANTEEN_FRESH';
+  const isOutOfStock = !product.inStock || (product.availableQty !== null && product.availableQty <= 0);
   const qtyInCart = cartItems.find((i) => i.variantId === product.variantId)?.quantity ?? 0;
   const similarProducts = catalog.filter((p) => p.id !== product.id).slice(0, 5);
 
@@ -52,7 +53,16 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
               {discount.percentOff}% OFF
             </span>
           )}
-          <img src={product.imageUrl} alt={product.name} className="h-full w-full max-h-72 object-contain" />
+          <img
+            src={product.imageUrl}
+            alt={product.name}
+            className={`h-full w-full max-h-72 object-contain ${isOutOfStock ? 'opacity-50 grayscale-[35%]' : ''}`}
+          />
+          {isOutOfStock && (
+            <span className="absolute bottom-5 rounded-xl bg-[#111827]/90 px-4 py-1.5 text-xs font-black tracking-wider text-white">
+              OUT OF STOCK
+            </span>
+          )}
         </div>
 
         <div className="md:col-span-6 space-y-5">
@@ -96,9 +106,9 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
               Unit Price: {product.disclosure.unitPriceDisplay}
               {discount.hasGenuineReduction && ` · Lowest 30d prior price: ${formatInrPaise(discount.referencePriorPricePaise)}`}
             </p>
-            <p className={`text-xs font-extrabold pt-1 ${product.inStock ? 'text-[#15803D]' : 'text-[#DC2626]'}`}>
-              {!product.inStock
-                ? 'Currently paused / out of stock'
+            <p className={`text-xs font-extrabold pt-1 ${!isOutOfStock ? 'text-[#15803D]' : 'text-[#DC2626]'}`}>
+              {isOutOfStock
+                ? 'Out of Stock — Currently Unavailable'
                 : product.availableQty !== null
                 ? `In stock at campus store (${product.availableQty} units ready)`
                 : 'Prepared fresh to order'}
@@ -145,9 +155,9 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
           )}
 
           <div className="flex items-center gap-3 pt-1">
-            {!product.inStock ? (
-              <NbButton size="lg" variant="secondary" disabled className="flex-1">
-                Currently Unavailable
+            {isOutOfStock ? (
+              <NbButton size="lg" variant="secondary" disabled className="flex-1 border-[#FECACA]! bg-[#FEF2F2]! text-[#DC2626]!">
+                Out of Stock
               </NbButton>
             ) : qtyInCart === 0 ? (
               <NbButton

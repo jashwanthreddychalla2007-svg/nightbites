@@ -153,7 +153,7 @@ export const adminCreateProductSchema = z
     prior30dLowestPaise: z.number().int().positive().max(1000000).optional(),
     prepTimeMinutes: z.number().int().min(0).max(120).default(0),
     initialStockQty: z.number().int().min(0).max(10000).default(20),
-    imageUrl: z.string().trim().min(1).max(300).default('/images/products/chips.svg'),
+    imageUrl: z.string().trim().min(1).max(500000).default('/images/products/chips.svg'),
     ingredientsText: z.string().trim().min(3).max(600),
     countryOfOrigin: z.string().trim().min(2).max(60).default('India'),
     storageRequirements: z.string().trim().min(3).max(200).default('Store in a cool, dry hygienic place.'),
@@ -168,11 +168,21 @@ export const adminCreateProductSchema = z
 export const adminUpdateProductSchema = z
   .object({
     name: z.string().trim().min(2).max(140).optional(),
+    genericName: z.string().trim().min(2).max(100).optional(),
+    packQuantity: z.string().trim().min(1).max(40).optional(),
+    netWeightValue: z.number().positive().max(10000).optional(),
+    netWeightUnit: z.enum(['g', 'kg', 'ml', 'l', 'pcs']).optional(),
+    dietaryType: z.enum(['VEG', 'VEGAN', 'NON_VEG', 'EGG', 'NA']).optional(),
+    prepTimeMinutes: z.number().int().min(0).max(120).optional(),
+    imageUrl: z.string().trim().min(1).max(500000).optional(),
+    ingredientsText: z.string().trim().min(3).max(600).optional(),
+    storageRequirements: z.string().trim().min(3).max(200).optional(),
+    countryOfOrigin: z.string().trim().min(2).max(60).optional(),
     sellingPricePaise: z.number().int().positive().max(1000000).optional(),
     mrpPaise: z.number().int().positive().max(1000000).optional(),
     availableQty: z.number().int().min(0).max(10000).nullable().optional(),
     inStock: z.boolean().optional(),
-    publicationStatus: z.enum(['DRAFT', 'PUBLISHED', 'RECALLED', 'ARCHIVED']).optional(),
+    publicationStatus: z.enum(['DRAFT', 'PUBLISHED', 'OUT_OF_STOCK', 'RECALLED', 'ARCHIVED']).optional(),
   })
   .strict();
 

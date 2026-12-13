@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 200" fill="none">
+  <path d="M58 56H182L164 174H76L58 56Z" fill="#FF6500"/>
+  <ellipse cx="120" cy="56" rx="62" ry="14" fill="#FFC857"/>
+  <ellipse cx="120" cy="56" rx="50" ry="9" fill="#92400E"/>
+  <text x="120" y="124" text-anchor="middle" fill="#101010" font-family="sans-serif" font-weight="800" font-size="15">CUP NOODLES</text>
+</svg>

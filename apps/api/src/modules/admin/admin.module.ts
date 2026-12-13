@@ -189,6 +189,16 @@ export class AdminController {
     @Body(new ZodValidationPipe(adminUpdateProductSchema))
     body: {
       name?: string;
+      genericName?: string;
+      packQuantity?: string;
+      netWeightValue?: number;
+      netWeightUnit?: string;
+      dietaryType?: string;
+      prepTimeMinutes?: number;
+      imageUrl?: string;
+      ingredientsText?: string;
+      storageRequirements?: string;
+      countryOfOrigin?: string;
       sellingPricePaise?: number;
       mrpPaise?: number;
       availableQty?: number | null;
@@ -214,21 +224,70 @@ export class AdminController {
         throw new BadRequestException({ code: 'INVALID_PRICE', message: 'Selling price cannot exceed MRP.' });
       }
 
-      if (body.name || body.publicationStatus) {
+      const nextPubStatus =
+        body.publicationStatus ??
+        (body.inStock === false ? 'OUT_OF_STOCK' : body.inStock === true ? 'PUBLISHED' : undefined);
+
+      if (
+        body.name ||
+        body.genericName ||
+        body.dietaryType ||
+        body.prepTimeMinutes !== undefined ||
+        body.ingredientsText ||
+        body.storageRequirements ||
+        body.countryOfOrigin ||
+        nextPubStatus
+      ) {
         await client.query(
           `UPDATE catalog_items
            SET name = COALESCE($2, name),
-               publication_status = COALESCE($3, publication_status),
+               generic_name = COALESCE($3, generic_name),
+               dietary_type = COALESCE($4, dietary_type),
+               prep_time_minutes = COALESCE($5, prep_time_minutes),
+               ingredients_text = COALESCE($6, ingredients_text),
+               storage_requirements = COALESCE($7, storage_requirements),
+               country_of_origin = COALESCE($8, country_of_origin),
+               publication_status = COALESCE($9, publication_status),
                updated_at = NOW()
            WHERE id = $1`,
-          [productId, body.name ?? null, body.publicationStatus ?? null],
+          [
+            productId,
+            body.name ?? null,
+            body.genericName ?? null,
+            body.dietaryType ?? null,
+            body.prepTimeMinutes ?? null,
+            body.ingredientsText ?? null,
+            body.storageRequirements ?? null,
+            body.countryOfOrigin ?? null,
+            nextPubStatus ?? null,
+          ],
         );
       }
 
-      if (body.sellingPricePaise !== undefined || body.mrpPaise !== undefined) {
+      if (
+        body.sellingPricePaise !== undefined ||
+        body.mrpPaise !== undefined ||
+        body.packQuantity ||
+        body.netWeightValue !== undefined ||
+        body.netWeightUnit
+      ) {
         await client.query(
-          `UPDATE product_variants SET mrp_paise = $2, selling_price_paise = $3, updated_at = NOW() WHERE id = $1`,
-          [row.variant_id, nextMrp, nextPrice],
+          `UPDATE product_variants
+           SET mrp_paise = $2,
+               selling_price_paise = $3,
+               pack_quantity = COALESCE($4, pack_quantity),
+               net_weight_value = COALESCE($5, net_weight_value),
+               net_weight_unit = COALESCE($6, net_weight_unit),
+               updated_at = NOW()
+           WHERE id = $1`,
+          [row.variant_id, nextMrp, nextPrice, body.packQuantity ?? null, body.netWeightValue ?? null, body.netWeightUnit ?? null],
+        );
+      }
+
+      if (body.imageUrl) {
+        await client.query(
+          `UPDATE product_images SET image_url = $2 WHERE catalog_item_id = $1 AND is_primary = TRUE`,
+          [productId, body.imageUrl],
         );
       }
 

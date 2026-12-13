@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 200" fill="none">
+  <ellipse cx="120" cy="144" rx="82" ry="22" fill="#27272A"/>
+  <rect x="52" y="72" width="136" height="66" rx="30" transform="rotate(-10 120 105)" fill="#FDE68A"/>
+  <rect x="114" y="70" width="46" height="72" rx="8" transform="rotate(-10 120 105)" fill="#FF6B00"/>
+  <circle cx="88" cy="108" r="14" fill="#22C55E"/>
+  <text x="120" y="182" text-anchor="middle" fill="#D4D4D8" font-family="sans-serif" font-weight="700" font-size="12">FRESH PANEER WRAP</text>
+</svg>

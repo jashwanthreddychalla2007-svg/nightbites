@@ -689,14 +689,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     product: CatalogProductView,
     customizations: Record<string, string> = {},
   ): { ok: boolean; error?: string | undefined } => {
-    if (!product.inStock) {
+    const isOutOfStock = !product.inStock || (product.availableQty !== null && product.availableQty <= 0);
+    if (isOutOfStock) {
       setToast(`${product.name} is currently out of stock.`);
-      return { ok: false, error: 'Product currently unavailable.' };
+      return { ok: false, error: 'Product is out of stock.' };
     }
     const custKey = JSON.stringify(customizations);
     const existing = cartItems.find(
       (i) => i.variantId === product.variantId && JSON.stringify(i.customizations ?? {}) === custKey,
     );
+    if (product.availableQty !== null && existing && existing.quantity >= product.availableQty) {
+      setToast(`Only ${product.availableQty} unit(s) of ${product.name} available in stock.`);
+      return { ok: false, error: 'Stock limit reached.' };
+    }
     const nextList: CartItemInput[] = existing
       ? cartItems.map((i) =>
           i.variantId === product.variantId && JSON.stringify(i.customizations ?? {}) === custKey

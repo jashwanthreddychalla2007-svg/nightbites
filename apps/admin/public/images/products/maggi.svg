@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 200" fill="none">
+  <path d="M44 88C44 134 78 166 120 166C162 166 196 134 196 88H44Z" fill="#27272A"/>
+  <ellipse cx="120" cy="88" rx="76" ry="18" fill="#FACC15"/>
+  <path d="M72 86C88 76 108 94 126 84C142 74 156 92 168 84" stroke="#B45309" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="102" cy="82" r="5" fill="#22C55E"/>
+  <circle cx="144" cy="88" r="5" fill="#FF6B00"/>
+  <text x="120" y="186" text-anchor="middle" fill="#D4D4D8" font-family="sans-serif" font-weight="700" font-size="12">CHEESE MAGGI BOWL</text>
+</svg>

@@ -63,14 +63,15 @@ export class CatalogController {
               pv.customization_schema AS "customizationSchema",
               ci.country_of_origin AS "countryOfOrigin", ci.ingredients_text AS "ingredientsText",
               ci.storage_requirements AS "storageRequirements",
-              COALESCE(ib.quantity_sellable, 99) AS "availableQty"
+              COALESCE(ib.quantity_sellable, 99) AS "availableQty",
+              (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 0) > 0)) AS "inStock"
        FROM catalog_items ci
        JOIN categories cat ON cat.id = ci.category_id
        JOIN sellers s ON s.id = ci.seller_id
        JOIN product_variants pv ON pv.catalog_item_id = ci.id AND pv.is_active = TRUE
        LEFT JOIN warehouses w ON w.campus_id = $1::uuid
        LEFT JOIN inventory_balances ib ON ib.warehouse_id = w.id AND ib.variant_id = pv.id
-       WHERE ci.publication_status = 'PUBLISHED'
+       WHERE ci.publication_status IN ('PUBLISHED', 'OUT_OF_STOCK')
          AND ($2::text IS NULL OR cat.slug = $2)
          AND ($3::text IS NULL OR ci.dietary_type = $3)
          AND ($4::text IS NULL OR ci.fulfillment_source = $4)

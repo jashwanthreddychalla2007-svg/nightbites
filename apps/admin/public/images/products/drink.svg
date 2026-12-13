@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 200" fill="none">
+  <rect x="64" y="24" width="112" height="152" rx="16" fill="#0EA5E9"/>
+  <rect x="74" y="54" width="92" height="72" rx="10" fill="#FFFFFF"/>
+  <circle cx="120" cy="90" r="24" fill="#38BDF8"/>
+  <text x="120" y="95" text-anchor="middle" fill="#0F172A" font-family="sans-serif" font-weight="800" font-size="13">ELECTRO</text>
+  <text x="120" y="160" text-anchor="middle" fill="#FFFFFF" font-family="sans-serif" font-weight="700" font-size="11">CITRUS HYDRATE 500ML</text>
+</svg>

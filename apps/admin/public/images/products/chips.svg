@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 200" fill="none">
+  <rect x="44" y="18" width="152" height="164" rx="22" fill="#FF6B00"/>
+  <rect x="52" y="26" width="136" height="148" rx="16" fill="#18181B"/>
+  <circle cx="120" cy="96" r="46" fill="#FF6B00" opacity="0.22"/>
+  <ellipse cx="108" cy="96" rx="22" ry="15" transform="rotate(-18 108 96)" fill="#FFC857"/>
+  <ellipse cx="132" cy="108" rx="22" ry="15" transform="rotate(14 132 108)" fill="#F59E0B"/>
+  <text x="120" y="156" text-anchor="middle" fill="#FFFFFF" font-family="sans-serif" font-weight="800" font-size="14">MASALA CRUNCH 90g</text>
+</svg>

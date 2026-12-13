@@ -13,6 +13,7 @@ import {
   LifeBuoy,
   Lock,
   PackagePlus,
+  PackageCheck,
   Pencil,
   Plus,
   RotateCcw,
@@ -22,6 +23,7 @@ import {
   Trash2,
   Truck,
 } from 'lucide-react';
+import { ProductPhotoEditor } from '../components/ProductPhotoEditor';
 import {
   buildOrderCaptureLedgerEntries,
   calculatePartnerCommissionSplit,
@@ -38,7 +40,7 @@ import type {
   HostelDeliveryPoint,
 } from '@nightbite/domain-types';
 
-type AdminTab = 'hostels' | 'orders' | 'products' | 'overview' | 'partners' | 'inventory' | 'support' | 'finance';
+type AdminTab = 'hostels' | 'orders' | 'products' | 'stock' | 'overview' | 'partners' | 'inventory' | 'support' | 'finance';
 
 interface AdminOrderRow {
   orderId: string;
@@ -307,20 +309,35 @@ export default function AdminPortalPage() {
   const [blockDraftByHostel, setBlockDraftByHostel] = useState<Record<string, string>>({});
 
   const [showAddProductForm, setShowAddProductForm] = useState(false);
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [productSearch, setProductSearch] = useState('');
-  const [productFilter, setProductFilter] = useState<'ALL' | 'NIGHTBITE_STOCK' | 'CANTEEN_FRESH' | 'LOW_STOCK'>('ALL');
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editPriceRupees, setEditPriceRupees] = useState('');
-  const [editStockQty, setEditStockQty] = useState('');
+  const [productFilter, setProductFilter] = useState<'ALL' | 'NIGHTBITE_STOCK' | 'CANTEEN_FRESH'>('ALL');
+  const [stockSearch, setStockSearch] = useState('');
+  const [stockFilter, setStockFilter] = useState<'ALL' | 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'NIGHTBITE_STOCK' | 'CANTEEN_FRESH'>('ALL');
+  const [stockDrafts, setStockDrafts] = useState<Record<string, string>>({});
   const [newSku, setNewSku] = useState('NB-SNK-201');
   const [newName, setNewName] = useState('');
+  const [newGenericName, setNewGenericName] = useState('');
   const [newCatSlug, setNewCatSlug] = useState<string>(ADMIN_CATEGORIES[0].slug);
   const [newSource, setNewSource] = useState<FulfillmentSource>('NIGHTBITE_STOCK');
   const [newDiet, setNewDiet] = useState<DietaryType>('VEG');
   const [newPriceRupees, setNewPriceRupees] = useState('45');
   const [newMrpRupees, setNewMrpRupees] = useState('50');
   const [newPackQty, setNewPackQty] = useState('1 Pack (75g)');
+  const [newNetWeightVal, setNewNetWeightVal] = useState('75');
+  const [newNetWeightUnit, setNewNetWeightUnit] = useState<'g' | 'kg' | 'ml' | 'l' | 'pcs'>('g');
+  const [newPrepMins, setNewPrepMins] = useState('12');
   const [newStockQty, setNewStockQty] = useState('30');
+  const [newImageUrl, setNewImageUrl] = useState('/images/products/chips.svg');
+  const [newIngredients, setNewIngredients] = useState('Approved packaged snack / kitchen ingredients.');
+  const [newAllergens, setNewAllergens] = useState<string[]>([]);
+  const [newStorage, setNewStorage] = useState('Store in a cool, dry hygienic place.');
+  const [newOrigin, setNewOrigin] = useState('India');
+  const [newManufacturer, setNewManufacturer] = useState('NIGHTBITE Approved Supplier, Punjab');
+  const [newFssai, setNewFssai] = useState('10026063000000');
+  const [newCareEmail, setNewCareEmail] = useState('support@nightbite.example');
+  const [newCarePhone, setNewCarePhone] = useState('+91-0000000000');
+  const [productFormMsg, setProductFormMsg] = useState<string | null>(null);
 
   const [selectedHostelTab, setSelectedHostelTab] = useState<string>('ALL');
   const [orderStatusFilter, setOrderStatusFilter] = useState<string>('ALL');
@@ -339,7 +356,37 @@ export default function AdminPortalPage() {
     setAuditLogs((prev) => [{ id: String(Date.now()), timestamp: new Date().toISOString(), action, detail }, ...prev].slice(0, 50));
   };
 
+  const persistAdminProducts = (nextList: CatalogProductView[]) => {
+    setProducts(nextList);
+    try {
+      localStorage.setItem('nb_catalog_v2', JSON.stringify(nextList));
+    } catch { /* ignore */ }
+  };
+
   useEffect(() => {
+    try {
+      const savedCatalog = localStorage.getItem('nb_catalog_v2');
+      if (savedCatalog) {
+        const parsed = JSON.parse(savedCatalog) as CatalogProductView[];
+        if (Array.isArray(parsed) && parsed.length > 0) setProducts(parsed);
+      }
+      const savedCfg = localStorage.getItem('nb_store_config_v1');
+      if (savedCfg) {
+        const parsedCfg = JSON.parse(savedCfg) as {
+          deliveryFeePaise?: number;
+          processingFeePaise?: number;
+          commissionBps?: number;
+          maintenanceMode?: boolean;
+          campusSuspended?: boolean;
+        };
+        if (typeof parsedCfg.deliveryFeePaise === 'number') setDeliveryFeePaise(parsedCfg.deliveryFeePaise);
+        if (typeof parsedCfg.processingFeePaise === 'number') setProcessingFeePaise(parsedCfg.processingFeePaise);
+        if (typeof parsedCfg.commissionBps === 'number') setCommissionBps(parsedCfg.commissionBps);
+        if (typeof parsedCfg.maintenanceMode === 'boolean') setMaintenanceMode(parsedCfg.maintenanceMode);
+        if (typeof parsedCfg.campusSuspended === 'boolean') setCampusSuspended(parsedCfg.campusSuspended);
+      }
+    } catch { /* ignore */ }
+
     apiClient
       .getCampuses()
       .then(async () => {
@@ -371,11 +418,28 @@ export default function AdminPortalPage() {
     return products.filter((p) => {
       if (productFilter === 'NIGHTBITE_STOCK' && p.fulfillmentSource !== 'NIGHTBITE_STOCK') return false;
       if (productFilter === 'CANTEEN_FRESH' && p.fulfillmentSource !== 'CANTEEN_FRESH') return false;
-      if (productFilter === 'LOW_STOCK' && (p.availableQty === null || p.availableQty > 5)) return false;
       if (q && !p.name.toLowerCase().includes(q) && !p.sku.toLowerCase().includes(q)) return false;
       return true;
     });
   }, [products, productSearch, productFilter]);
+
+  const filteredStockProducts = useMemo(() => {
+    const q = stockSearch.trim().toLowerCase();
+    return products.filter((p) => {
+      const isOut = !p.inStock || (p.availableQty !== null && p.availableQty <= 0);
+      const isLow = !isOut && p.availableQty !== null && p.availableQty <= 5;
+      if (stockFilter === 'IN_STOCK' && isOut) return false;
+      if (stockFilter === 'OUT_OF_STOCK' && !isOut) return false;
+      if (stockFilter === 'LOW_STOCK' && !isLow) return false;
+      if (stockFilter === 'NIGHTBITE_STOCK' && p.fulfillmentSource !== 'NIGHTBITE_STOCK') return false;
+      if (stockFilter === 'CANTEEN_FRESH' && p.fulfillmentSource !== 'CANTEEN_FRESH') return false;
+      if (q && !p.name.toLowerCase().includes(q) && !p.sku.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [products, stockSearch, stockFilter]);
+
+  const outOfStockCount = products.filter((p) => !p.inStock || (p.availableQty !== null && p.availableQty <= 0)).length;
+  const inStockCount = products.length - outOfStockCount;
 
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
@@ -463,8 +527,9 @@ export default function AdminPortalPage() {
   const tabs: Array<{ id: AdminTab; label: string; icon: React.ReactNode }> = [
     { id: 'hostels', label: `Hostels & Blocks (${hostels.length})`, icon: <Building2 className="h-4 w-4" /> },
     { id: 'orders', label: `Orders by Hostel (${orders.length})`, icon: <Truck className="h-4 w-4" /> },
-    { id: 'products', label: `Products & Stock (${products.length})`, icon: <PackagePlus className="h-4 w-4" /> },
-    { id: 'overview', label: 'Analytics & Config', icon: <BarChart3 className="h-4 w-4" /> },
+    { id: 'products', label: `Add / Remove Products (${products.length})`, icon: <PackagePlus className="h-4 w-4" /> },
+    { id: 'stock', label: `Stock Management (${outOfStockCount > 0 ? `${outOfStockCount} Out` : 'All OK'})`, icon: <PackageCheck className="h-4 w-4" /> },
+    { id: 'overview', label: 'Analytics & Fees', icon: <BarChart3 className="h-4 w-4" /> },
     { id: 'partners', label: 'Canteen Kitchens', icon: <ChefHat className="h-4 w-4" /> },
     { id: 'inventory', label: 'FEFO Batches', icon: <Boxes className="h-4 w-4" /> },
     { id: 'support', label: `Support Tickets (${tickets.length})`, icon: <LifeBuoy className="h-4 w-4" /> },
@@ -712,17 +777,33 @@ export default function AdminPortalPage() {
             </section>
           )}
 
-          {/* PRODUCTS & STOCK */}
+          {/* ADD / REMOVE PRODUCTS (FULL DETAILS + PHOTO UPLOAD & ADJUSTMENT) */}
           {activeTab === 'products' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
                 <div>
-                  <h2 className="font-display text-lg font-black">Catalogue &amp; Product Control</h2>
-                  <p className="text-xs text-[#6B7280]">Add, reprice, pause, restock, or remove Snacks &amp; Canteen products.</p>
+                  <h2 className="font-display text-lg font-black">Add / Remove Products</h2>
+                  <p className="text-xs text-[#6B7280]">Add complete product details, upload &amp; adjust product photos, edit metadata, or remove SKUs.</p>
                 </div>
                 <div className="flex gap-2">
-                  <NbButton size="sm" variant="secondary" onClick={() => setProducts(INITIAL_PRODUCTS)}><RotateCcw className="h-3.5 w-3.5" /> Reset</NbButton>
-                  <NbButton size="sm" variant="accent" onClick={() => setShowAddProductForm((v) => !v)}><Plus className="h-4 w-4" /> Add Product</NbButton>
+                  <NbButton size="sm" variant="secondary" onClick={() => persistAdminProducts(INITIAL_PRODUCTS)}>
+                    <RotateCcw className="h-3.5 w-3.5" /> Reset Defaults
+                  </NbButton>
+                  <NbButton
+                    size="sm"
+                    variant="accent"
+                    onClick={() => {
+                      setEditingProductId(null);
+                      setNewSku(`NB-SNK-${Math.floor(200 + Math.random() * 799)}`);
+                      setNewName('');
+                      setNewGenericName('');
+                      setNewImageUrl('/images/products/chips.svg');
+                      setProductFormMsg(null);
+                      setShowAddProductForm((v) => !v);
+                    }}
+                  >
+                    <Plus className="h-4 w-4" /> Add New Product
+                  </NbButton>
                 </div>
               </div>
 
@@ -732,112 +813,505 @@ export default function AdminPortalPage() {
                     e.preventDefault();
                     const pricePaise = Math.round(Number(newPriceRupees) * 100);
                     const mrpPaise = Math.round(Number(newMrpRupees) * 100);
-                    if (!newName.trim() || pricePaise > mrpPaise) return;
+                    if (!newName.trim() || pricePaise <= 0 || pricePaise > mrpPaise) {
+                      setProductFormMsg('Error: Product title required and Selling Price cannot exceed MRP.');
+                      return;
+                    }
+                    const catName = ADMIN_CATEGORIES.find((c) => c.slug === newCatSlug)?.name ?? 'Snacks';
+                    const isFresh = newSource === 'CANTEEN_FRESH';
+                    const netVal = Math.max(1, Number(newNetWeightVal) || 100);
+                    const stockCount = isFresh ? null : Math.max(0, Math.round(Number(newStockQty) || 0));
+
+                    if (editingProductId) {
+                      const nextList = products.map((p) => {
+                        if (p.id !== editingProductId) return p;
+                        return {
+                          ...p,
+                          sku: newSku.trim().toUpperCase(),
+                          name: newName.trim(),
+                          categorySlug: newCatSlug,
+                          categoryName: catName,
+                          fulfillmentSource: newSource,
+                          dietaryType: newDiet,
+                          prepTimeMinutes: isFresh ? Math.max(1, Number(newPrepMins) || 12) : 0,
+                          inStock: isFresh ? p.inStock : (stockCount ?? 0) > 0,
+                          availableQty: stockCount,
+                          imageUrl: newImageUrl || p.imageUrl,
+                          sellerDisplayName: isFresh ? 'Hostel Courtyard Canteen' : 'NIGHTBITE Pantry Store',
+                          disclosure: {
+                            ...p.disclosure,
+                            genericName: newGenericName.trim() || newName.trim(),
+                            packQuantity: newPackQty.trim(),
+                            netWeightValue: netVal,
+                            netWeightUnit: newNetWeightUnit,
+                            unitPriceDisplay: `₹${(pricePaise / 100).toFixed(2)} / ${newPackQty.trim()}`,
+                            mrpPaise,
+                            sellingPricePaise: pricePaise,
+                            countryOfOrigin: newOrigin.trim() || 'India',
+                            manufacturerDetails: newManufacturer.trim() || 'NIGHTBITE Approved Supplier',
+                            consumerCareEmail: newCareEmail.trim() || 'support@nightbite.example',
+                            consumerCarePhone: newCarePhone.trim() || '+91-0000000000',
+                            storageRequirements: newStorage.trim() || 'Store hygienically.',
+                            ingredientsText: newIngredients.trim() || 'Approved food ingredients.',
+                            allergens: newAllergens,
+                            fssaiLicenseNumber: newFssai.trim() || '10026063000000',
+                          },
+                        };
+                      });
+                      persistAdminProducts(nextList);
+                      addAudit('PRODUCT_UPDATED', `${newSku.toUpperCase()} · ${newName.trim()}`);
+                      if (apiConnected) {
+                        apiClient
+                          .updateAdminProduct(editingProductId, {
+                            name: newName.trim(),
+                            genericName: newGenericName.trim() || newName.trim(),
+                            packQuantity: newPackQty.trim(),
+                            netWeightValue: netVal,
+                            netWeightUnit: newNetWeightUnit,
+                            dietaryType: newDiet,
+                            prepTimeMinutes: isFresh ? Math.max(1, Number(newPrepMins) || 12) : 0,
+                            imageUrl: newImageUrl,
+                            ingredientsText: newIngredients.trim(),
+                            storageRequirements: newStorage.trim(),
+                            countryOfOrigin: newOrigin.trim(),
+                            sellingPricePaise: pricePaise,
+                            mrpPaise,
+                            availableQty: stockCount,
+                          })
+                          .catch(() => {});
+                      }
+                      setProductFormMsg(`Updated ${newName.trim()}`);
+                      setEditingProductId(null);
+                      setShowAddProductForm(false);
+                      return;
+                    }
+
                     const created: CatalogProductView = {
                       id: crypto.randomUUID(),
                       variantId: crypto.randomUUID(),
                       sku: newSku.trim().toUpperCase(),
-                      slug: `${newName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-3)}`,
+                      slug: `${newName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${Date.now().toString().slice(-4)}`,
                       name: newName.trim(),
                       categorySlug: newCatSlug,
-                      categoryName: ADMIN_CATEGORIES.find((c) => c.slug === newCatSlug)?.name ?? 'Snacks',
-                      sellerId: newSource === 'CANTEEN_FRESH' ? '11111111-1111-4111-8111-111111111102' : '11111111-1111-4111-8111-111111111101',
-                      sellerDisplayName: newSource === 'CANTEEN_FRESH' ? 'Hostel Courtyard Canteen' : 'NIGHTBITE Pantry Store',
+                      categoryName: catName,
+                      sellerId: isFresh ? '11111111-1111-4111-8111-111111111102' : '11111111-1111-4111-8111-111111111101',
+                      sellerDisplayName: isFresh ? 'Hostel Courtyard Canteen' : 'NIGHTBITE Pantry Store',
                       fulfillmentSource: newSource,
                       dietaryType: newDiet,
-                      prepTimeMinutes: newSource === 'CANTEEN_FRESH' ? 14 : 0,
+                      prepTimeMinutes: isFresh ? Math.max(1, Number(newPrepMins) || 12) : 0,
                       isSponsored: false,
-                      taxClassification: newSource === 'CANTEEN_FRESH' ? 'ECO_SEC_9_5_RESTAURANT' : 'PACKAGED_GOODS_GST',
-                      gstRateBps: newSource === 'CANTEEN_FRESH' ? 500 : 1200,
-                      inStock: true,
-                      availableQty: newSource === 'CANTEEN_FRESH' ? null : Number(newStockQty),
-                      imageUrl: '/images/products/chips.svg',
+                      taxClassification: isFresh ? 'ECO_SEC_9_5_RESTAURANT' : 'PACKAGED_GOODS_GST',
+                      gstRateBps: isFresh ? 500 : 1200,
+                      inStock: isFresh ? true : (stockCount ?? 0) > 0,
+                      availableQty: stockCount,
+                      imageUrl: newImageUrl || '/images/products/chips.svg',
                       disclosure: {
-                        genericName: newName.trim(),
-                        packQuantity: newPackQty,
-                        netWeightValue: 100,
-                        netWeightUnit: 'g',
-                        unitPriceDisplay: `₹${(pricePaise / 100).toFixed(2)}`,
+                        genericName: newGenericName.trim() || newName.trim(),
+                        packQuantity: newPackQty.trim(),
+                        netWeightValue: netVal,
+                        netWeightUnit: newNetWeightUnit,
+                        unitPriceDisplay: `₹${(pricePaise / 100).toFixed(2)} / ${newPackQty.trim()}`,
                         mrpPaise,
                         sellingPricePaise: pricePaise,
                         prior30dLowestPaise: mrpPaise,
-                        countryOfOrigin: 'India',
-                        manufacturerDetails: 'NIGHTBITE Approved Partner',
+                        countryOfOrigin: newOrigin.trim() || 'India',
+                        manufacturerDetails: newManufacturer.trim() || 'NIGHTBITE Approved Supplier',
                         importerDetails: null,
-                        consumerCareEmail: 'support@nightbite.example',
-                        consumerCarePhone: '+91-0000000000',
-                        storageRequirements: 'Store hygienically.',
-                        ingredientsText: 'Approved food ingredients.',
-                        allergens: [],
-                        fssaiLicenseNumber: '10026063000000',
+                        consumerCareEmail: newCareEmail.trim() || 'support@nightbite.example',
+                        consumerCarePhone: newCarePhone.trim() || '+91-0000000000',
+                        storageRequirements: newStorage.trim() || 'Store hygienically.',
+                        ingredientsText: newIngredients.trim() || 'Approved food ingredients.',
+                        allergens: newAllergens,
+                        fssaiLicenseNumber: newFssai.trim() || '10026063000000',
                       },
                     };
-                    setProducts((p) => [created, ...p]);
+                    persistAdminProducts([created, ...products]);
                     addAudit('PRODUCT_CREATED', `${created.sku} · ${created.name}`);
-                    if (apiConnected) apiClient.createAdminProduct({ ...created, initialStockQty: Number(newStockQty) }).catch(() => {});
+                    if (apiConnected) {
+                      apiClient
+                        .createAdminProduct({
+                          sku: created.sku,
+                          name: created.name,
+                          genericName: created.disclosure.genericName,
+                          categorySlug: created.categorySlug,
+                          fulfillmentSource: created.fulfillmentSource,
+                          dietaryType: created.dietaryType,
+                          packQuantity: created.disclosure.packQuantity,
+                          netWeightValue: created.disclosure.netWeightValue,
+                          netWeightUnit: created.disclosure.netWeightUnit,
+                          mrpPaise: created.disclosure.mrpPaise,
+                          sellingPricePaise: created.disclosure.sellingPricePaise,
+                          prior30dLowestPaise: created.disclosure.prior30dLowestPaise,
+                          prepTimeMinutes: created.prepTimeMinutes,
+                          initialStockQty: stockCount ?? 50,
+                          imageUrl: created.imageUrl,
+                          ingredientsText: created.disclosure.ingredientsText,
+                          countryOfOrigin: created.disclosure.countryOfOrigin,
+                          storageRequirements: created.disclosure.storageRequirements,
+                          publicationStatus: 'PUBLISHED',
+                        })
+                        .catch(() => {});
+                    }
                     setNewName('');
+                    setNewGenericName('');
                     setShowAddProductForm(false);
                   }}
-                  className="rounded-2xl border border-[#FDBA74] bg-white p-5 space-y-4 shadow-sm text-xs"
+                  className="rounded-2xl border border-[#FDBA74] bg-white p-5 space-y-5 shadow-sm text-xs"
                 >
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div><label className="block font-bold mb-1">SKU *</label><input required value={newSku} onChange={(e) => setNewSku(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-mono uppercase" /></div>
-                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Product Title *</label><input required value={newName} onChange={(e) => setNewName(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
-                    <div><label className="block font-bold mb-1">Category</label><select value={newCatSlug} onChange={(e) => setNewCatSlug(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">{ADMIN_CATEGORIES.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select></div>
-                    <div><label className="block font-bold mb-1">Stream</label><select value={newSource} onChange={(e) => setNewSource(e.target.value as FulfillmentSource)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2"><option value="NIGHTBITE_STOCK">Our Snacks</option><option value="CANTEEN_FRESH">Order from Canteen</option></select></div>
-                    <div><label className="block font-bold mb-1">Diet</label><select value={newDiet} onChange={(e) => setNewDiet(e.target.value as DietaryType)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2"><option value="VEG">VEG</option><option value="VEGAN">VEGAN</option><option value="EGG">EGG</option><option value="NON_VEG">NON_VEG</option></select></div>
-                    <div><label className="block font-bold mb-1">Selling Price (₹) *</label><input type="number" min="1" required value={newPriceRupees} onChange={(e) => setNewPriceRupees(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-bold" /></div>
-                    <div><label className="block font-bold mb-1">MRP (₹) *</label><input type="number" min="1" required value={newMrpRupees} onChange={(e) => setNewMrpRupees(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
-                    <div><label className="block font-bold mb-1">Pack / Stock</label><input value={newPackQty} onChange={(e) => setNewPackQty(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+                  <div className="flex items-center justify-between border-b border-[#F3F4F6] pb-3">
+                    <h3 className="font-display text-base font-black text-[#111827]">
+                      {editingProductId ? `Edit Product (${newSku})` : 'Add Complete Product & Photo'}
+                    </h3>
+                    <button type="button" onClick={() => setShowAddProductForm(false)} className="text-[#6B7280] font-bold hover:text-[#111827] cursor-pointer">
+                      Close
+                    </button>
                   </div>
-                  <div className="flex justify-end gap-2"><NbButton type="button" size="sm" variant="secondary" onClick={() => setShowAddProductForm(false)}>Cancel</NbButton><NbButton type="submit" size="sm">Publish SKU</NbButton></div>
+
+                  {/* Interactive Photo Upload & Framing Studio */}
+                  <ProductPhotoEditor value={newImageUrl} onChange={setNewImageUrl} />
+
+                  <div className="grid gap-3 sm:grid-cols-4">
+                    <div><label className="block font-bold mb-1">SKU *</label><input required value={newSku} onChange={(e) => setNewSku(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-mono uppercase" /></div>
+                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Product Title *</label><input required value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="e.g., Lays American Style Cream & Onion" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-semibold" /></div>
+                    <div><label className="block font-bold mb-1">Generic / Short Subtitle</label><input value={newGenericName} onChange={(e) => setNewGenericName(e.target.value)} placeholder="e.g., Potato Chips" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+
+                    <div><label className="block font-bold mb-1">Category</label><select value={newCatSlug} onChange={(e) => setNewCatSlug(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">{ADMIN_CATEGORIES.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select></div>
+                    <div><label className="block font-bold mb-1">Section / Stream</label><select value={newSource} onChange={(e) => setNewSource(e.target.value as FulfillmentSource)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2"><option value="NIGHTBITE_STOCK">Our Snacks &amp; Pantry</option><option value="CANTEEN_FRESH">Order from Canteen</option></select></div>
+                    <div><label className="block font-bold mb-1">Dietary Type</label><select value={newDiet} onChange={(e) => setNewDiet(e.target.value as DietaryType)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2"><option value="VEG">VEG</option><option value="VEGAN">VEGAN</option><option value="EGG">EGG</option><option value="NON_VEG">NON_VEG</option></select></div>
+                    <div><label className="block font-bold mb-1">Prep / Delivery Time (mins)</label><input type="number" min="0" value={newPrepMins} onChange={(e) => setNewPrepMins(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+
+                    <div><label className="block font-bold mb-1">Selling Price (₹) *</label><input type="number" min="1" step="1" required value={newPriceRupees} onChange={(e) => setNewPriceRupees(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-bold" /></div>
+                    <div><label className="block font-bold mb-1">MRP (₹) *</label><input type="number" min="1" step="1" required value={newMrpRupees} onChange={(e) => setNewMrpRupees(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">Pack Display Label *</label><input required value={newPackQty} onChange={(e) => setNewPackQty(e.target.value)} placeholder="1 Pack (90g)" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+                    <div>
+                      <label className="block font-bold mb-1">Net Weight &amp; Unit</label>
+                      <div className="flex gap-1.5">
+                        <input type="number" min="1" value={newNetWeightVal} onChange={(e) => setNewNetWeightVal(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-2" />
+                        <select value={newNetWeightUnit} onChange={(e) => setNewNetWeightUnit(e.target.value as 'g' | 'kg' | 'ml' | 'l' | 'pcs')} className="rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-2 font-bold">
+                          {(['g', 'kg', 'ml', 'l', 'pcs'] as const).map((u) => <option key={u} value={u}>{u}</option>)}
+                        </select>
+                      </div>
+                    </div>
+
+                    {newSource === 'NIGHTBITE_STOCK' && (
+                      <div><label className="block font-bold mb-1">Initial Stock Qty</label><input type="number" min="0" value={newStockQty} onChange={(e) => setNewStockQty(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-bold" /></div>
+                    )}
+                    <div><label className="block font-bold mb-1">Manufacturer / Kitchen</label><input value={newManufacturer} onChange={(e) => setNewManufacturer(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">FSSAI License No.</label><input value={newFssai} onChange={(e) => setNewFssai(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 font-mono" /></div>
+                    <div><label className="block font-bold mb-1">Country of Origin</label><input value={newOrigin} onChange={(e) => setNewOrigin(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+
+                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Ingredients *</label><input required value={newIngredients} onChange={(e) => setNewIngredients(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Storage &amp; Expiry Note</label><input value={newStorage} onChange={(e) => setNewStorage(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">Consumer Care Email</label><input type="email" value={newCareEmail} onChange={(e) => setNewCareEmail(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">Consumer Care Phone</label><input value={newCarePhone} onChange={(e) => setNewCarePhone(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2" /></div>
+                    <div className="sm:col-span-2">
+                      <label className="block font-bold mb-1">Allergens</label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {['GLUTEN', 'DAIRY', 'SOY', 'NUTS', 'PEANUTS', 'EGG'].map((alg) => {
+                          const active = newAllergens.includes(alg);
+                          return (
+                            <button
+                              key={alg}
+                              type="button"
+                              onClick={() => setNewAllergens((prev) => active ? prev.filter((a) => a !== alg) : [...prev, alg])}
+                              className={`rounded-lg border px-2 py-1 text-[10px] font-bold cursor-pointer ${
+                                active ? 'border-[#111827] bg-[#111827] text-white' : 'border-[#E5E7EB] bg-[#F7F8FA] text-[#4B5563]'
+                              }`}
+                            >
+                              {alg}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {productFormMsg && <p className="font-bold text-[#DC2626]">{productFormMsg}</p>}
+                  <div className="flex justify-end gap-2 pt-2 border-t border-[#F3F4F6]">
+                    <NbButton type="button" size="sm" variant="secondary" onClick={() => setShowAddProductForm(false)}>Cancel</NbButton>
+                    <NbButton type="submit" size="sm">{editingProductId ? 'Save Product Changes' : 'Publish Product to Store'}</NbButton>
+                  </div>
                 </form>
               )}
 
               <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 text-xs shadow-xs">
                 <div className="flex flex-1 min-w-[200px] items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
                   <Search className="h-4 w-4 text-[#6B7280]" />
-                  <input type="search" value={productSearch} onChange={(e) => setProductSearch(e.target.value)} placeholder="Search SKU or name..." className="w-full bg-transparent focus:outline-none" />
+                  <input type="search" value={productSearch} onChange={(e) => setProductSearch(e.target.value)} placeholder="Search added products by SKU or name..." className="w-full bg-transparent focus:outline-none" />
                 </div>
-                {(['ALL', 'NIGHTBITE_STOCK', 'CANTEEN_FRESH', 'LOW_STOCK'] as const).map((f) => (
+                {(['ALL', 'NIGHTBITE_STOCK', 'CANTEEN_FRESH'] as const).map((f) => (
                   <button key={f} type="button" onClick={() => setProductFilter(f)} className={`rounded-lg px-3 py-1.5 font-bold cursor-pointer ${productFilter === f ? 'bg-[#111827] text-white' : 'bg-[#F7F8FA] text-[#4B5563]'}`}>
-                    {f === 'ALL' ? 'All' : f === 'NIGHTBITE_STOCK' ? 'Our Snacks' : f === 'CANTEEN_FRESH' ? 'Canteen' : `Low (${lowStockCount})`}
+                    {f === 'ALL' ? 'All Products' : f === 'NIGHTBITE_STOCK' ? 'Our Snacks' : 'Canteen Meals'}
                   </button>
                 ))}
               </div>
 
               <div className="overflow-x-auto rounded-2xl border border-[#E5E7EB] bg-white shadow-xs">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-[#E5E7EB] bg-[#FAFAFC] text-[#6B7280]"><tr><th className="p-3.5">SKU / Title</th><th className="p-3.5">Stream</th><th className="p-3.5">Price / MRP</th><th className="p-3.5">Stock</th><th className="p-3.5">Status</th><th className="p-3.5 text-right">Actions</th></tr></thead>
+                  <thead className="border-b border-[#E5E7EB] bg-[#FAFAFC] text-[#6B7280]">
+                    <tr><th className="p-3.5">Photo &amp; Product</th><th className="p-3.5">Category &amp; Stream</th><th className="p-3.5">Selling Price / MRP</th><th className="p-3.5">Pack &amp; Diet</th><th className="p-3.5 text-right">Edit / Remove</th></tr>
+                  </thead>
                   <tbody className="divide-y divide-[#F3F4F6]">
-                    {filteredProducts.map((p) => {
-                      const editing = editingId === p.id;
+                    {filteredProducts.map((p) => (
+                      <tr key={p.id}>
+                        <td className="p-3.5">
+                          <div className="flex items-center gap-3">
+                            <img src={p.imageUrl} alt={p.name} className="h-11 w-11 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] object-contain p-1 shrink-0" />
+                            <div>
+                              <span className="font-mono text-[10px] font-bold text-[#6B7280] block">{p.sku}</span>
+                              <span className="font-extrabold text-[#111827]">{p.name}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="p-3.5">
+                          <span className="block font-semibold text-[#111827]">{p.categoryName}</span>
+                          <span className="text-[11px] text-[#6B7280]">{p.fulfillmentSource === 'CANTEEN_FRESH' ? 'Order from Canteen' : 'Our Snacks'}</span>
+                        </td>
+                        <td className="p-3.5">
+                          <span className="font-extrabold text-[#111827]">{formatInrPaise(p.disclosure.sellingPricePaise)}</span>
+                          <span className="block text-[11px] text-[#6B7280] line-through">MRP {formatInrPaise(p.disclosure.mrpPaise)}</span>
+                        </td>
+                        <td className="p-3.5">
+                          <span className="block font-semibold">{p.disclosure.packQuantity}</span>
+                          <span className="text-[10px] font-bold text-[#15803D]">{p.dietaryType}</span>
+                        </td>
+                        <td className="p-3.5 text-right space-x-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingProductId(p.id);
+                              setNewSku(p.sku);
+                              setNewName(p.name);
+                              setNewGenericName(p.disclosure.genericName);
+                              setNewCatSlug(p.categorySlug);
+                              setNewSource(p.fulfillmentSource);
+                              setNewDiet(p.dietaryType);
+                              setNewPriceRupees(String(Math.round(p.disclosure.sellingPricePaise / 100)));
+                              setNewMrpRupees(String(Math.round(p.disclosure.mrpPaise / 100)));
+                              setNewPackQty(p.disclosure.packQuantity);
+                              setNewNetWeightVal(String(p.disclosure.netWeightValue));
+                              setNewNetWeightUnit(p.disclosure.netWeightUnit);
+                              setNewPrepMins(String(p.prepTimeMinutes));
+                              setNewStockQty(String(p.availableQty ?? 20));
+                              setNewImageUrl(p.imageUrl);
+                              setNewIngredients(p.disclosure.ingredientsText);
+                              setNewAllergens(p.disclosure.allergens);
+                              setNewStorage(p.disclosure.storageRequirements);
+                              setNewOrigin(p.disclosure.countryOfOrigin);
+                              setNewManufacturer(p.disclosure.manufacturerDetails ?? '');
+                              setNewFssai(p.disclosure.fssaiLicenseNumber ?? '');
+                              setNewCareEmail(p.disclosure.consumerCareEmail ?? '');
+                              setNewCarePhone(p.disclosure.consumerCarePhone ?? '');
+                              setProductFormMsg(null);
+                              setShowAddProductForm(true);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 font-bold hover:bg-[#F7F8FA] cursor-pointer"
+                            aria-label={`Edit ${p.name}`}
+                          >
+                            <Pencil className="h-3.5 w-3.5" /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              persistAdminProducts(products.filter((x) => x.id !== p.id));
+                              addAudit('PRODUCT_DELETED', p.sku);
+                              if (apiConnected) apiClient.deleteAdminProduct(p.id).catch(() => {});
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 font-bold text-[#DC2626] hover:bg-[#FEE2E2] cursor-pointer"
+                            aria-label={`Remove ${p.name}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Remove
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* SEPARATE DEDICATED STOCK MANAGEMENT */}
+          {activeTab === 'stock' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
+                <div>
+                  <h2 className="font-display text-lg font-black">Stock &amp; Availability Management</h2>
+                  <p className="text-xs text-[#6B7280]">Update stock counts for added products or mark unavailable items Out of Stock on the customer website.</p>
+                </div>
+                <span className="rounded-lg bg-[#FFF7ED] border border-[#FDBA74] px-3 py-1.5 text-xs font-extrabold text-[#C2410C]">
+                  {outOfStockCount} Product{outOfStockCount === 1 ? '' : 's'} Currently Out of Stock
+                </span>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-4 text-xs">
+                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Added Products</p><p className="mt-1 text-xl font-black text-[#111827]">{products.length}</p></div>
+                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">In Stock &amp; Live</p><p className="mt-1 text-xl font-black text-[#15803D]">{inStockCount}</p></div>
+                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Low Stock (≤ 5)</p><p className="mt-1 text-xl font-black text-[#C2410C]">{lowStockCount}</p></div>
+                <div className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4"><p className="text-[#DC2626] font-bold">Out of Stock</p><p className="mt-1 text-xl font-black text-[#DC2626]">{outOfStockCount}</p></div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 text-xs shadow-xs">
+                <div className="flex flex-1 min-w-[200px] items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2">
+                  <Search className="h-4 w-4 text-[#6B7280]" />
+                  <input type="search" value={stockSearch} onChange={(e) => setStockSearch(e.target.value)} placeholder="Search stock by SKU or product..." className="w-full bg-transparent focus:outline-none" />
+                </div>
+                {(['ALL', 'IN_STOCK', 'LOW_STOCK', 'OUT_OF_STOCK', 'NIGHTBITE_STOCK', 'CANTEEN_FRESH'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setStockFilter(f)}
+                    className={`rounded-lg px-2.5 py-1.5 font-bold cursor-pointer ${
+                      stockFilter === f ? 'bg-[#111827] text-white' : 'bg-[#F7F8FA] text-[#4B5563]'
+                    }`}
+                  >
+                    {f === 'ALL' ? 'All' : f === 'IN_STOCK' ? 'In Stock' : f === 'LOW_STOCK' ? `Low (${lowStockCount})` : f === 'OUT_OF_STOCK' ? `Out of Stock (${outOfStockCount})` : f === 'NIGHTBITE_STOCK' ? 'Our Snacks' : 'Canteen'}
+                  </button>
+                ))}
+              </div>
+
+              <div className="overflow-x-auto rounded-2xl border border-[#E5E7EB] bg-white shadow-xs">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[#E5E7EB] bg-[#FAFAFC] text-[#6B7280]">
+                    <tr><th className="p-3.5">Product</th><th className="p-3.5">Storefront Badge</th><th className="p-3.5">Stock Quantity</th><th className="p-3.5 text-right">Quick Stock &amp; Out of Stock Toggle</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F3F4F6]">
+                    {filteredStockProducts.map((p) => {
+                      const isOut = !p.inStock || (p.availableQty !== null && p.availableQty <= 0);
+                      const isLow = !isOut && p.availableQty !== null && p.availableQty <= 5;
+                      const draftVal = stockDrafts[p.id] ?? String(p.availableQty ?? 0);
+
+                      const applyStockUpdate = (nextQty: number | null, nextInStock: boolean) => {
+                        const nextList = products.map((x) =>
+                          x.id === p.id ? { ...x, availableQty: nextQty, inStock: nextInStock } : x,
+                        );
+                        persistAdminProducts(nextList);
+                        addAudit(
+                          nextInStock ? 'STOCK_UPDATED' : 'MARKED_OUT_OF_STOCK',
+                          `${p.sku} · Qty: ${nextQty ?? 'Fresh'} · Available: ${nextInStock}`,
+                        );
+                        if (apiConnected) {
+                          apiClient
+                            .updateAdminProduct(p.id, {
+                              availableQty: nextQty,
+                              inStock: nextInStock,
+                              publicationStatus: nextInStock ? 'PUBLISHED' : 'OUT_OF_STOCK',
+                            })
+                            .catch(() => {});
+                        }
+                      };
+
                       return (
-                        <tr key={p.id}>
-                          <td className="p-3.5"><span className="font-mono font-bold block">{p.sku}</span><span className="font-extrabold">{p.name}</span></td>
-                          <td className="p-3.5">{p.fulfillmentSource === 'CANTEEN_FRESH' ? 'Canteen' : 'Snacks'}</td>
+                        <tr key={p.id} className={isOut ? 'bg-[#FEF2F2]/40' : ''}>
                           <td className="p-3.5">
-                            {editing ? <input type="number" min="1" value={editPriceRupees} onChange={(e) => setEditPriceRupees(e.target.value)} className="w-20 rounded border px-2 py-1" /> : formatInrPaise(p.disclosure.sellingPricePaise)}
+                            <div className="flex items-center gap-2.5">
+                              <img src={p.imageUrl} alt={p.name} className="h-9 w-9 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] object-contain p-0.5 shrink-0" />
+                              <div>
+                                <span className="font-mono text-[10px] font-bold text-[#6B7280] block">{p.sku}</span>
+                                <span className="font-extrabold text-[#111827]">{p.name}</span>
+                              </div>
+                            </div>
                           </td>
                           <td className="p-3.5">
-                            {editing && p.availableQty !== null ? <input type="number" min="0" value={editStockQty} onChange={(e) => setEditStockQty(e.target.value)} className="w-16 rounded border px-2 py-1" /> : p.availableQty ?? 'Fresh'}
-                          </td>
-                          <td className="p-3.5">
-                            <button type="button" onClick={() => setProducts((prev) => prev.map((x) => x.id === p.id ? { ...x, inStock: !x.inStock } : x))} className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold cursor-pointer ${p.inStock ? 'bg-[#F0FDF4] text-[#15803D]' : 'bg-[#FEF2F2] text-[#DC2626]'}`}>
-                              {p.inStock ? 'LIVE' : 'PAUSED'}
-                            </button>
-                          </td>
-                          <td className="p-3.5 text-right space-x-1">
-                            {editing ? (
-                              <NbButton size="sm" onClick={() => {
-                                const priceP = Math.round(Number(editPriceRupees) * 100);
-                                setProducts((prev) => prev.map((x) => x.id === p.id ? { ...x, availableQty: x.availableQty === null ? null : Number(editStockQty), disclosure: { ...x.disclosure, sellingPricePaise: priceP, mrpPaise: Math.max(x.disclosure.mrpPaise, priceP) } } : x));
-                                setEditingId(null);
-                              }}>Save</NbButton>
+                            {isOut ? (
+                              <span className="rounded-full bg-[#FEF2F2] border border-[#FECACA] px-2.5 py-1 text-[10px] font-black text-[#DC2626]">
+                                OUT OF STOCK
+                              </span>
+                            ) : isLow ? (
+                              <span className="rounded-full bg-[#FFF7ED] border border-[#FDBA74] px-2.5 py-1 text-[10px] font-black text-[#C2410C]">
+                                LOW STOCK ({p.availableQty})
+                              </span>
                             ) : (
-                              <button type="button" onClick={() => { setEditingId(p.id); setEditPriceRupees(String(p.disclosure.sellingPricePaise / 100)); setEditStockQty(String(p.availableQty ?? 0)); }} className="rounded border p-1.5 cursor-pointer" aria-label={`Edit ${p.name}`}><Pencil className="h-3.5 w-3.5" /></button>
+                              <span className="rounded-full bg-[#F0FDF4] px-2.5 py-1 text-[10px] font-black text-[#15803D]">
+                                {p.availableQty === null ? 'AVAILABLE (FRESH)' : `IN STOCK (${p.availableQty})`}
+                              </span>
                             )}
-                            <button type="button" onClick={() => { setProducts((prev) => prev.filter((x) => x.id !== p.id)); addAudit('PRODUCT_DELETED', p.sku); if (apiConnected) apiClient.deleteAdminProduct(p.id).catch(() => {}); }} className="rounded border border-[#FECACA] bg-[#FEF2F2] p-1.5 text-[#DC2626] cursor-pointer" aria-label={`Delete ${p.name}`}><Trash2 className="h-3.5 w-3.5" /></button>
+                          </td>
+                          <td className="p-3.5">
+                            {p.fulfillmentSource === 'NIGHTBITE_STOCK' ? (
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={draftVal}
+                                  onChange={(e) => setStockDrafts((d) => ({ ...d, [p.id]: e.target.value }))}
+                                  className="w-20 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1.5 font-extrabold"
+                                />
+                                <NbButton
+                                  type="button"
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => {
+                                    const q = Math.max(0, Math.round(Number(draftVal) || 0));
+                                    applyStockUpdate(q, q > 0);
+                                  }}
+                                >
+                                  Save
+                                </NbButton>
+                              </div>
+                            ) : (
+                              <span className="text-[#6B7280] font-semibold">Prepared Fresh (Kitchen Toggle)</span>
+                            )}
+                          </td>
+                          <td className="p-3.5 text-right space-x-1.5">
+                            {p.fulfillmentSource === 'NIGHTBITE_STOCK' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const q = Math.max(0, (p.availableQty ?? 0) - 1);
+                                    setStockDrafts((d) => ({ ...d, [p.id]: String(q) }));
+                                    applyStockUpdate(q, q > 0);
+                                  }}
+                                  className="rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 font-extrabold hover:bg-[#F7F8FA] cursor-pointer"
+                                >
+                                  -1
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const q = (p.availableQty ?? 0) + 5;
+                                    setStockDrafts((d) => ({ ...d, [p.id]: String(q) }));
+                                    applyStockUpdate(q, true);
+                                  }}
+                                  className="rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 font-extrabold hover:bg-[#F7F8FA] cursor-pointer"
+                                >
+                                  +5
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const q = (p.availableQty ?? 0) + 10;
+                                    setStockDrafts((d) => ({ ...d, [p.id]: String(q) }));
+                                    applyStockUpdate(q, true);
+                                  }}
+                                  className="rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 font-extrabold hover:bg-[#F7F8FA] cursor-pointer"
+                                >
+                                  +10
+                                </button>
+                              </>
+                            )}
+                            <NbButton
+                              type="button"
+                              size="sm"
+                              variant={isOut ? 'accent' : 'danger'}
+                              onClick={() => {
+                                if (isOut) {
+                                  const restockedQty = p.fulfillmentSource === 'NIGHTBITE_STOCK' ? Math.max(10, p.availableQty ?? 0) : null;
+                                  if (restockedQty !== null) {
+                                    setStockDrafts((d) => ({ ...d, [p.id]: String(restockedQty) }));
+                                  }
+                                  applyStockUpdate(restockedQty, true);
+                                } else {
+                                  if (p.fulfillmentSource === 'NIGHTBITE_STOCK') {
+                                    setStockDrafts((d) => ({ ...d, [p.id]: '0' }));
+                                  }
+                                  applyStockUpdate(p.fulfillmentSource === 'NIGHTBITE_STOCK' ? 0 : null, false);
+                                }
+                              }}
+                            >
+                              {isOut ? 'Mark In Stock' : 'Mark Out of Stock'}
+                            </NbButton>
                           </td>
                         </tr>
                       );

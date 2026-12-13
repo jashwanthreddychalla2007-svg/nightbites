@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 96" fill="none" role="img" aria-label="NIGHTBITE Horizontal Logo">
+  <rect x="4" y="8" width="80" height="80" rx="22" fill="#111827"/>
+  <circle cx="42" cy="48" r="22" fill="#FFFFFF"/>
+  <circle cx="52" cy="39" r="13" fill="#111827"/>
+  <circle cx="60" cy="31" r="5.5" fill="#EA580C"/>
+  <text x="100" y="53" fill="#111827" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-weight="800" font-size="36" letter-spacing="1">NIGHT<tspan fill="#C2410C">BITE</tspan></text>
+  <text x="102" y="75" fill="#6B7280" font-family="'Inter', system-ui, sans-serif" font-weight="700" font-size="11" letter-spacing="2.4">EVERY CRAVING. ONE PLACE.</text>
+</svg>

@@ -50,7 +50,8 @@ export function NbProductCard({
     product.disclosure.prior30dLowestPaise,
   );
   const isFresh = product.fulfillmentSource === 'CANTEEN_FRESH';
-  const lowStock = product.availableQty !== null && product.availableQty > 0 && product.availableQty <= 5;
+  const isOutOfStock = !product.inStock || (product.availableQty !== null && product.availableQty <= 0);
+  const lowStock = !isOutOfStock && product.availableQty !== null && product.availableQty > 0 && product.availableQty <= 5;
 
   return (
     <article className="group flex flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-white p-3 shadow-[0_1px_2px_rgba(17,24,39,0.04)] transition-all hover:border-[#111827]/35 hover:shadow-md">
@@ -60,9 +61,16 @@ export function NbProductCard({
             <img
               src={product.imageUrl}
               alt={product.name}
-              className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-105"
+              className={`h-full w-full object-contain transition-transform duration-200 group-hover:scale-105 ${
+                isOutOfStock ? 'opacity-50 grayscale-[35%]' : ''
+              }`}
               loading="lazy"
             />
+            {isOutOfStock && (
+              <span className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#111827]/90 px-2.5 py-1 text-[10px] font-black tracking-wider text-white shadow-xs">
+                OUT OF STOCK
+              </span>
+            )}
             {product.isSponsored && (
               <span className="absolute bottom-2 right-2 rounded-md bg-[#FFF7ED] px-1.5 py-0.5 text-[10px] font-bold text-[#C2410C]">
                 Ad
@@ -76,11 +84,15 @@ export function NbProductCard({
             <span className="rounded bg-[#F7F8FA] px-1.5 py-0.5 text-[#4B5563]">
               {isFresh ? `${product.prepTimeMinutes} MINS` : '15 MINS'}
             </span>
-            {lowStock && (
+            {isOutOfStock ? (
+              <span className="rounded bg-[#FEF2F2] border border-[#FECACA] px-1.5 py-0.5 font-extrabold text-[#DC2626]">
+                Out of Stock
+              </span>
+            ) : lowStock ? (
               <span className="rounded bg-[#FEF2F2] border border-[#FECACA] px-1.5 py-0.5 font-extrabold text-[#DC2626]">
                 {product.availableQty} left
               </span>
-            )}
+            ) : null}
           </div>
           <span
             className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${
@@ -120,10 +132,15 @@ export function NbProductCard({
           )}
         </div>
 
-        {!product.inStock ? (
-          <span className="rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-1.5 text-xs font-bold text-[#9CA3AF]">
-            Out
-          </span>
+        {isOutOfStock ? (
+          <button
+            type="button"
+            disabled
+            aria-label={`${product.name} is out of stock`}
+            className="min-h-[34px] rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1 text-[11px] font-extrabold text-[#DC2626] cursor-not-allowed"
+          >
+            Out of Stock
+          </button>
         ) : quantityInCart === 0 ? (
           <button
             type="button"
