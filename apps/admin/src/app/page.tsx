@@ -271,16 +271,22 @@ export default function AdminPortalPage() {
   const customerSiteUrl = process.env.NEXT_PUBLIC_WEB_URL ?? 'https://nightbite-ashen.vercel.app';
   const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1';
 
-  const apiClient = useMemo(
-    () => new NightbiteApiClient({ baseUrl: apiBaseUrl }),
-    [apiBaseUrl],
-  );
-
   const [authorized, setAuthorized] = useState(false);
   const [apiConnected, setApiConnected] = useState(false);
   const [staffEmail, setStaffEmail] = useState('owner@nightbite.local');
   const [mfaCode, setMfaCode] = useState('123456');
+  const [adminToken, setAdminToken] = useState('');
   const [activeTab, setActiveTab] = useState<AdminTab>('hostels');
+  const [adminNotice, setAdminNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+
+  const apiClient = useMemo(
+    () =>
+      new NightbiteApiClient({
+        baseUrl: apiBaseUrl,
+        getToken: () => adminToken.trim() || null,
+      }),
+    [apiBaseUrl, adminToken],
+  );
 
   // Dynamic State (hydrated from API when connected, persisted locally as fallback)
   const [hostels, setHostels] = useState<HostelDeliveryPoint[]>(INITIAL_HOSTELS);
@@ -351,9 +357,26 @@ export default function AdminPortalPage() {
   const [grnQty, setGrnQty] = useState(25);
   const [settlementStatus, setSettlementStatus] = useState<'PENDING_APPROVAL' | 'APPROVED' | 'PAID'>('PENDING_APPROVAL');
   const [utr, setUtr] = useState('');
+  const [hostelFeeDrafts, setHostelFeeDrafts] = useState<Record<string, string>>({});
+  const [ticketFilter, setTicketFilter] = useState<'ALL' | 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED'>('ALL');
+
+  const showNotice = (type: 'success' | 'error' | 'info', text: string) => {
+    setAdminNotice({ type, text });
+  };
+
+  const handleApiError = (context: string, err: unknown) => {
+    const msg = err instanceof Error ? err.message : 'Request failed';
+    showNotice('error', `${context}: ${msg}`);
+  };
 
   const addAudit = (action: string, detail: string) => {
-    setAuditLogs((prev) => [{ id: String(Date.now()), timestamp: new Date().toISOString(), action, detail }, ...prev].slice(0, 50));
+    setAuditLogs((prev) => {
+      const next = [{ id: String(Date.now()), timestamp: new Date().toISOString(), action, detail }, ...prev].slice(0, 50);
+      try {
+        localStorage.setItem('nb_admin_audit_v1', JSON.stringify(next));
+      } catch { /* ignore */ }
+      return next;
+    });
   };
 
   const persistAdminProducts = (nextList: CatalogProductView[]) => {
@@ -363,12 +386,109 @@ export default function AdminPortalPage() {
     } catch { /* ignore */ }
   };
 
+  const persistAdminHostels = (nextList: HostelDeliveryPoint[]) => {
+    setHostels(nextList);
+    try {
+      localStorage.setItem('nb_hostels_v2', JSON.stringify(nextList));
+    } catch { /* ignore */ }
+  };
+
+  const persistAdminConfig = (patch: Partial<{
+    maintenanceMode: boolean;
+    campusSuspended: boolean;
+    commissionBps: number;
+    deliveryFeePaise: number;
+    processingFeePaise: number;
+    canteenAccepting: boolean;
+    canteenCapacity: number;
+  }>) => {
+    const nextCfg = {
+      maintenanceMode: patch.maintenanceMode ?? maintenanceMode,
+      campusSuspended: patch.campusSuspended ?? campusSuspended,
+      commissionBps: patch.commissionBps ?? commissionBps,
+      deliveryFeePaise: patch.deliveryFeePaise ?? deliveryFeePaise,
+      processingFeePaise: patch.processingFeePaise ?? processingFeePaise,
+      canteenAccepting: patch.canteenAccepting ?? canteenAccepting,
+      canteenCapacity: patch.canteenCapacity ?? canteenCapacity,
+    };
+    try {
+      localStorage.setItem('nb_store_config_v1', JSON.stringify(nextCfg));
+    } catch { /* ignore */ }
+    if (apiConnected) {
+      apiClient
+        .updateAdminSetting('pilot.assumptions', {
+          defaultDeliveryFeePaise: nextCfg.deliveryFeePaise,
+          defaultProcessingFeePaise: nextCfg.processingFeePaise,
+          defaultCommissionBps: nextCfg.commissionBps,
+          maintenanceMode: nextCfg.maintenanceMode,
+          campusSuspended: nextCfg.campusSuspended,
+        })
+        .catch((err) => handleApiError('Live API setting sync', err));
+    }
+  };
+
+  const persistAdminBatches = (nextList: BatchRow[]) => {
+    setBatches(nextList);
+    try {
+      localStorage.setItem('nb_admin_batches_v1', JSON.stringify(nextList));
+    } catch { /* ignore */ }
+  };
+
+  const persistAdminOrders = (nextList: AdminOrderRow[]) => {
+    setOrders(nextList);
+    try {
+      localStorage.setItem('nb_orders_v2', JSON.stringify(nextList));
+    } catch { /* ignore */ }
+  };
+
+  const persistAdminTickets = (nextList: AdminTicketRow[]) => {
+    setTickets(nextList);
+    try {
+      localStorage.setItem('nb_support_tickets_v1', JSON.stringify(nextList));
+    } catch { /* ignore */ }
+  };
+
   useEffect(() => {
     try {
+      const savedAuth = sessionStorage.getItem('nb_admin_session_v1');
+      if (savedAuth) {
+        const parsedAuth = JSON.parse(savedAuth) as { authorized?: boolean; staffEmail?: string; adminToken?: string };
+        if (parsedAuth.authorized) setAuthorized(true);
+        if (parsedAuth.staffEmail) setStaffEmail(parsedAuth.staffEmail);
+        if (parsedAuth.adminToken) setAdminToken(parsedAuth.adminToken);
+      }
+    } catch { /* ignore */ }
+
+    try {
+      const savedHostels = localStorage.getItem('nb_hostels_v2');
+      if (savedHostels) {
+        const parsedH = JSON.parse(savedHostels) as HostelDeliveryPoint[];
+        if (Array.isArray(parsedH) && parsedH.length > 0) setHostels(parsedH);
+      }
       const savedCatalog = localStorage.getItem('nb_catalog_v2');
       if (savedCatalog) {
         const parsed = JSON.parse(savedCatalog) as CatalogProductView[];
         if (Array.isArray(parsed) && parsed.length > 0) setProducts(parsed);
+      }
+      const savedOrders = localStorage.getItem('nb_orders_v2');
+      if (savedOrders) {
+        const parsedO = JSON.parse(savedOrders) as AdminOrderRow[];
+        if (Array.isArray(parsedO)) setOrders(parsedO);
+      }
+      const savedTickets = localStorage.getItem('nb_support_tickets_v1');
+      if (savedTickets) {
+        const parsedT = JSON.parse(savedTickets) as AdminTicketRow[];
+        if (Array.isArray(parsedT)) setTickets(parsedT);
+      }
+      const savedBatches = localStorage.getItem('nb_admin_batches_v1');
+      if (savedBatches) {
+        const parsedB = JSON.parse(savedBatches) as BatchRow[];
+        if (Array.isArray(parsedB) && parsedB.length > 0) setBatches(parsedB);
+      }
+      const savedAudit = localStorage.getItem('nb_admin_audit_v1');
+      if (savedAudit) {
+        const parsedA = JSON.parse(savedAudit) as AuditRow[];
+        if (Array.isArray(parsedA)) setAuditLogs(parsedA);
       }
       const savedCfg = localStorage.getItem('nb_store_config_v1');
       if (savedCfg) {
@@ -378,12 +498,16 @@ export default function AdminPortalPage() {
           commissionBps?: number;
           maintenanceMode?: boolean;
           campusSuspended?: boolean;
+          canteenAccepting?: boolean;
+          canteenCapacity?: number;
         };
         if (typeof parsedCfg.deliveryFeePaise === 'number') setDeliveryFeePaise(parsedCfg.deliveryFeePaise);
         if (typeof parsedCfg.processingFeePaise === 'number') setProcessingFeePaise(parsedCfg.processingFeePaise);
         if (typeof parsedCfg.commissionBps === 'number') setCommissionBps(parsedCfg.commissionBps);
         if (typeof parsedCfg.maintenanceMode === 'boolean') setMaintenanceMode(parsedCfg.maintenanceMode);
         if (typeof parsedCfg.campusSuspended === 'boolean') setCampusSuspended(parsedCfg.campusSuspended);
+        if (typeof parsedCfg.canteenAccepting === 'boolean') setCanteenAccepting(parsedCfg.canteenAccepting);
+        if (typeof parsedCfg.canteenCapacity === 'number') setCanteenCapacity(parsedCfg.canteenCapacity);
       }
     } catch { /* ignore */ }
 
@@ -392,13 +516,17 @@ export default function AdminPortalPage() {
       .then(async () => {
         setApiConnected(true);
         try {
-          const [hRes, pRes, cfgRes] = await Promise.all([
+          const [hRes, pRes, cfgRes, oRes, tRes] = await Promise.all([
             apiClient.getAdminHostels(),
             apiClient.getAdminProducts(),
             apiClient.getStoreConfig().catch(() => null),
+            apiClient.getAdminOrders().catch(() => null),
+            apiClient.getAdminSupportTickets().catch(() => null),
           ]);
           if (hRes.hostels.length > 0) setHostels(hRes.hostels);
           if (pRes.products.length > 0) setProducts(pRes.products as unknown as CatalogProductView[]);
+          if (oRes && Array.isArray(oRes.orders)) setOrders(oRes.orders as unknown as AdminOrderRow[]);
+          if (tRes && Array.isArray(tRes.tickets)) setTickets(tRes.tickets as unknown as AdminTicketRow[]);
           if (cfgRes) {
             setDeliveryFeePaise(cfgRes.deliveryFeePaise);
             setProcessingFeePaise(cfgRes.processingFeePaise);
@@ -407,7 +535,7 @@ export default function AdminPortalPage() {
             setCampusSuspended(cfgRes.campusSuspended);
           }
         } catch {
-          // Requires authenticated admin JWT session on backend
+          // Public campus health OK; admin routes await valid Staff JWT token
         }
       })
       .catch(() => setApiConnected(false));
@@ -472,13 +600,13 @@ export default function AdminPortalPage() {
   const partnerSplit = calculatePartnerCommissionSplit(partnerGrossPaise, commissionBps);
 
   const sampleJournal = buildOrderCaptureLedgerEntries({
-    totalCapturedPaise: 46190,
+    totalCapturedPaise: 45000,
     ownedStockGrossPaise: 18200,
-    ownedStockGstPaise: 1950,
+    ownedStockGstPaise: 0,
     partnerGrossPaise: 23800,
     partnerCommissionPaise: 2856,
     partnerNetPayablePaise: 20944,
-    sec95GstPaise: 1190,
+    sec95GstPaise: 0,
     deliveryFeePaise: 3000,
     discountPaise: 0,
     partnerId: '22222222-2222-4222-8222-222222222201',
@@ -504,6 +632,12 @@ export default function AdminPortalPage() {
             onSubmit={(e) => {
               e.preventDefault();
               setAuthorized(true);
+              try {
+                sessionStorage.setItem(
+                  'nb_admin_session_v1',
+                  JSON.stringify({ authorized: true, staffEmail, adminToken }),
+                );
+              } catch { /* ignore */ }
             }}
             className="space-y-3.5 text-sm"
           >
@@ -514,6 +648,17 @@ export default function AdminPortalPage() {
             <div>
               <label htmlFor="ad-mfa" className="block text-xs font-bold mb-1">6-Digit MFA Code</label>
               <input id="ad-mfa" required pattern="\d{6}" maxLength={6} value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 tracking-widest text-center font-black" />
+            </div>
+            <div>
+              <label htmlFor="ad-token" className="block text-xs font-bold mb-1">Backend API Staff Token (Optional JWT)</label>
+              <input
+                id="ad-token"
+                type="password"
+                value={adminToken}
+                onChange={(e) => setAdminToken(e.target.value)}
+                placeholder="Paste Supabase/API admin JWT for live writes"
+                className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2 text-xs font-mono"
+              />
             </div>
             <NbButton type="submit" size="lg" className="w-full">
               <Lock className="h-4 w-4 text-[#FB923C]" /> Sign In to Admin Console
@@ -564,11 +709,36 @@ export default function AdminPortalPage() {
           >
             Customer Site <ExternalLink className="h-3.5 w-3.5" />
           </a>
-          <NbButton size="sm" variant="secondary" onClick={() => setAuthorized(false)}>
+          <NbButton
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setAuthorized(false);
+              try {
+                sessionStorage.removeItem('nb_admin_session_v1');
+              } catch { /* ignore */ }
+            }}
+          >
             <Lock className="h-3.5 w-3.5" /> Lock
           </NbButton>
         </div>
       </header>
+
+      {adminNotice && (
+        <div
+          role="status"
+          className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-bold ${
+            adminNotice.type === 'error'
+              ? 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'
+              : adminNotice.type === 'success'
+              ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]'
+              : 'border-[#FDBA74] bg-[#FFF7ED] text-[#C2410C]'
+          }`}
+        >
+          <span>{adminNotice.text}</span>
+          <button type="button" onClick={() => setAdminNotice(null)} className="font-black px-2 cursor-pointer" aria-label="Dismiss notice">×</button>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-12 items-start">
         <aside className="lg:col-span-3 space-y-2 rounded-2xl border border-[#E5E7EB] bg-white p-3 shadow-xs lg:sticky lg:top-6">
@@ -631,8 +801,9 @@ export default function AdminPortalPage() {
                       estimatedMinutesMax: 22,
                       blocks: blocks.map((b) => ({ id: `${id}-${b}`, code: b, name: `Block ${b}`, isActive: true })),
                     };
-                    setHostels((prev) => [...prev, nextHostel]);
+                    persistAdminHostels([...hostels, nextHostel]);
                     addAudit('HOSTEL_ADDED', `Added ${code} (${nextHostel.hostelName}) with blocks ${blocks.join(', ')}`);
+                    showNotice('success', `Added ${code} (${nextHostel.hostelName}).`);
                     if (apiConnected) {
                       apiClient.createAdminHostel({
                         hostelCode: code,
@@ -640,7 +811,7 @@ export default function AdminPortalPage() {
                         blocks,
                         deliveryFeePaise: nextHostel.deliveryFeePaise,
                         roomDeliveryAuthorized: newRoomDelivery,
-                      }).catch(() => {});
+                      }).catch((err) => handleApiError('Live API hostel sync', err));
                     }
                     setNewHostelName('');
                     setShowAddHostelForm(false);
@@ -662,6 +833,7 @@ export default function AdminPortalPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 {hostels.map((h) => {
                   const draftBlk = blockDraftByHostel[h.hostelId] ?? '';
+                  const draftFee = hostelFeeDrafts[h.hostelId] ?? String(Math.round(h.deliveryFeePaise / 100));
                   return (
                     <div key={h.hostelId} className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-4 shadow-xs">
                       <div className="flex items-start justify-between">
@@ -676,28 +848,111 @@ export default function AdminPortalPage() {
                           <p className="text-[11px] text-[#6B7280]">Fee: {formatInrPaise(h.deliveryFeePaise)} · Min: {formatInrPaise(h.minOrderPaise)}</p>
                         </div>
                         {hostels.length > 1 && (
-                          <button type="button" onClick={() => { setHostels((p) => p.filter((x) => x.hostelId !== h.hostelId)); addAudit('HOSTEL_REMOVED', h.hostelCode); }} className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-1.5 text-[#DC2626] cursor-pointer" aria-label={`Remove ${h.hostelCode}`}><Trash2 className="h-3.5 w-3.5" /></button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              persistAdminHostels(hostels.filter((x) => x.hostelId !== h.hostelId));
+                              addAudit('HOSTEL_REMOVED', h.hostelCode);
+                              showNotice('info', `Removed ${h.hostelCode}.`);
+                            }}
+                            className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-1.5 text-[#DC2626] cursor-pointer"
+                            aria-label={`Remove ${h.hostelCode}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         )}
                       </div>
 
                       <div className="flex flex-wrap gap-2 text-xs">
-                        <NbButton size="sm" variant="secondary" onClick={() => setHostels((p) => p.map((x) => (x.hostelId === h.hostelId ? { ...x, isServiceable: x.isServiceable === false } : x)))}>
+                        <NbButton
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            const nextState = hostels.map((x) =>
+                              x.hostelId === h.hostelId ? { ...x, isServiceable: x.isServiceable === false } : x,
+                            );
+                            persistAdminHostels(nextState);
+                            addAudit('HOSTEL_TOGGLED', `${h.hostelCode} serviceable: ${h.isServiceable === false}`);
+                          }}
+                        >
                           {h.isServiceable !== false ? 'Pause Hostel' : 'Enable Hostel'}
                         </NbButton>
-                        <NbButton size="sm" variant="secondary" onClick={() => setHostels((p) => p.map((x) => (x.hostelId === h.hostelId ? { ...x, roomDeliveryAuthorized: !x.roomDeliveryAuthorized } : x)))}>
+                        <NbButton
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            const nextState = hostels.map((x) =>
+                              x.hostelId === h.hostelId ? { ...x, roomDeliveryAuthorized: !x.roomDeliveryAuthorized } : x,
+                            );
+                            persistAdminHostels(nextState);
+                            addAudit('HOSTEL_DELIVERY_TOGGLED', `${h.hostelCode} room delivery: ${!h.roomDeliveryAuthorized}`);
+                          }}
+                        >
                           {h.roomDeliveryAuthorized ? 'Room Delivery: ON' : 'Room Delivery: OFF'}
                         </NbButton>
                       </div>
+
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const feeP = Math.max(0, Math.round(Number(draftFee || 0) * 100));
+                          persistAdminHostels(
+                            hostels.map((x) => (x.hostelId === h.hostelId ? { ...x, deliveryFeePaise: feeP } : x)),
+                          );
+                          addAudit('HOSTEL_FEE_UPDATED', `${h.hostelCode} delivery fee set to ₹${(feeP / 100).toFixed(0)}`);
+                          showNotice('success', `${h.hostelCode} delivery fee updated to ₹${(feeP / 100).toFixed(0)}.`);
+                        }}
+                        className="flex items-center gap-2 text-xs"
+                      >
+                        <label htmlFor={`fee-${h.hostelId}`} className="font-bold text-[#4B5563]">Fee (₹):</label>
+                        <input
+                          id={`fee-${h.hostelId}`}
+                          type="number"
+                          min="0"
+                          value={draftFee}
+                          onChange={(e) => setHostelFeeDrafts((d) => ({ ...d, [h.hostelId]: e.target.value }))}
+                          className="w-20 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1.5 font-bold"
+                        />
+                        <NbButton type="submit" size="sm" variant="secondary">Update Fee</NbButton>
+                      </form>
 
                       <div className="pt-3 border-t border-[#F3F4F6] space-y-2.5 text-xs">
                         <p className="font-bold">Blocks ({(h.blocks ?? []).length})</p>
                         <div className="flex flex-wrap gap-1.5">
                           {(h.blocks ?? []).map((b) => (
                             <div key={b.code} className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-bold ${b.isActive ? 'border-[#E5E7EB] bg-[#F7F8FA]' : 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'}`}>
-                              <button type="button" onClick={() => setHostels((p) => p.map((x) => x.hostelId === h.hostelId ? { ...x, blocks: (x.blocks ?? []).map((blk) => blk.code === b.code ? { ...blk, isActive: !blk.isActive } : blk) } : x))} className="cursor-pointer">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  persistAdminHostels(
+                                    hostels.map((x) =>
+                                      x.hostelId === h.hostelId
+                                        ? { ...x, blocks: (x.blocks ?? []).map((blk) => blk.code === b.code ? { ...blk, isActive: !blk.isActive } : blk) }
+                                        : x,
+                                    ),
+                                  );
+                                  addAudit('BLOCK_TOGGLED', `${h.hostelCode} Block ${b.code}`);
+                                }}
+                                className="cursor-pointer"
+                              >
                                 {b.name} {b.isActive ? '' : '(Paused)'}
                               </button>
-                              <button type="button" onClick={() => setHostels((p) => p.map((x) => x.hostelId === h.hostelId && (x.blocks?.length ?? 0) > 1 ? { ...x, blocks: (x.blocks ?? []).filter((blk) => blk.code !== b.code) } : x))} className="text-[#9CA3AF] hover:text-[#DC2626] cursor-pointer">×</button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  persistAdminHostels(
+                                    hostels.map((x) =>
+                                      x.hostelId === h.hostelId && (x.blocks?.length ?? 0) > 1
+                                        ? { ...x, blocks: (x.blocks ?? []).filter((blk) => blk.code !== b.code) }
+                                        : x,
+                                    ),
+                                  );
+                                  addAudit('BLOCK_REMOVED', `${h.hostelCode} Block ${b.code}`);
+                                }}
+                                className="text-[#9CA3AF] hover:text-[#DC2626] cursor-pointer"
+                              >
+                                ×
+                              </button>
                             </div>
                           ))}
                         </div>
@@ -706,8 +961,19 @@ export default function AdminPortalPage() {
                             e.preventDefault();
                             const code = draftBlk.trim().toUpperCase();
                             if (!code || h.blocks?.some((blk) => blk.code === code)) return;
-                            setHostels((p) => p.map((x) => x.hostelId === h.hostelId ? { ...x, blocks: [...(x.blocks ?? []), { id: `${h.hostelId}-${code}`, code, name: `Block ${code}`, isActive: true }] } : x));
-                            if (apiConnected) apiClient.addAdminHostelBlock(h.hostelId, { code, name: `Block ${code}`, isActive: true }).catch(() => {});
+                            persistAdminHostels(
+                              hostels.map((x) =>
+                                x.hostelId === h.hostelId
+                                  ? { ...x, blocks: [...(x.blocks ?? []), { id: `${h.hostelId}-${code}`, code, name: `Block ${code}`, isActive: true }] }
+                                  : x,
+                              ),
+                            );
+                            addAudit('BLOCK_ADDED', `Added Block ${code} to ${h.hostelCode}`);
+                            if (apiConnected) {
+                              apiClient
+                                .addAdminHostelBlock(h.hostelId, { code, name: `Block ${code}`, isActive: true })
+                                .catch((err) => handleApiError('Live API block sync', err));
+                            }
                             setBlockDraftByHostel((p) => ({ ...p, [h.hostelId]: '' }));
                           }}
                           className="flex gap-2"
@@ -729,7 +995,23 @@ export default function AdminPortalPage() {
               <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 space-y-3 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="font-display text-lg font-black">Orders Separated by Hostel &amp; Block</h2>
-                  <NbButton size="sm" variant="secondary" onClick={() => apiClient.getAdminOrders().then((r) => setOrders(r.orders as unknown as AdminOrderRow[])).catch(() => {})}>
+                  <NbButton
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      if (!apiConnected) {
+                        showNotice('info', 'API offline (Local Preview): showing locally persisted hostel orders.');
+                        return;
+                      }
+                      apiClient
+                        .getAdminOrders()
+                        .then((r) => {
+                          setOrders(r.orders as unknown as AdminOrderRow[]);
+                          showNotice('success', `Synced ${r.orders.length} live order(s) from backend.`);
+                        })
+                        .catch((err) => handleApiError('Failed to fetch live orders', err));
+                    }}
+                  >
                     Refresh Live Orders
                   </NbButton>
                 </div>
@@ -761,15 +1043,65 @@ export default function AdminPortalPage() {
                       <span className="font-display font-black text-sm">{code} · {hostelOrders.length} Order(s)</span>
                     </div>
                     <div className="divide-y divide-[#F3F4F6]">
-                      {hostelOrders.map((o) => (
-                        <div key={o.orderId} className="p-4 flex flex-wrap justify-between gap-4 text-xs">
-                          <div>
-                            <p className="font-black text-sm">{o.orderNumber} · Block {o.blockCode} · Room {o.roomNumber}</p>
-                            <p className="text-[#6B7280]">{o.customerName} · {formatInrPaise(o.totalPayablePaise)}</p>
+                      {hostelOrders.map((o) => {
+                        const advanceStatus = (nextStatus: CustomerOrderStatus) => {
+                          const nextList = orders.map((row) => (row.orderId === o.orderId ? { ...row, status: nextStatus } : row));
+                          persistAdminOrders(nextList);
+                          addAudit('ORDER_STATUS_UPDATED', `${o.orderNumber} -> ${nextStatus}`);
+                          showNotice('success', `Order ${o.orderNumber} marked ${nextStatus}.`);
+                          if (apiConnected) {
+                            apiClient
+                              .updateAdminOrderStatus(o.orderId, nextStatus)
+                              .catch((err) => handleApiError(`Live status sync (${o.orderNumber})`, err));
+                          }
+                        };
+                        return (
+                          <div key={o.orderId} className="p-4 flex flex-wrap items-start justify-between gap-4 text-xs">
+                            <div className="space-y-1">
+                              <p className="font-black text-sm text-[#111827]">
+                                {o.orderNumber} · Block {o.blockCode} · Room {o.roomNumber}
+                              </p>
+                              <p className="text-[#6B7280]">
+                                {o.customerName} ({o.customerContact}) · {o.paymentMethod} · <strong>{formatInrPaise(o.totalPayablePaise)}</strong>
+                                {o.handoverOtpPreview ? ` · OTP: ${o.handoverOtpPreview}` : ''}
+                              </p>
+                              {Array.isArray(o.items) && o.items.length > 0 && (
+                                <p className="text-[11px] text-[#4B5563]">
+                                  {o.items.map((i) => `${i.quantity}× ${i.title}`).join(', ')}
+                                </p>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="rounded bg-[#F0FDF4] px-2.5 py-1 font-extrabold text-[#15803D]">{o.status}</span>
+                              {o.status === 'CONFIRMED' && (
+                                <NbButton size="sm" variant="secondary" onClick={() => advanceStatus('IN_PREPARATION')}>
+                                  Start Prep
+                                </NbButton>
+                              )}
+                              {o.status === 'IN_PREPARATION' && (
+                                <NbButton size="sm" variant="secondary" onClick={() => advanceStatus('READY_FOR_PICKUP')}>
+                                  Ready
+                                </NbButton>
+                              )}
+                              {o.status === 'READY_FOR_PICKUP' && (
+                                <NbButton size="sm" variant="accent" onClick={() => advanceStatus('OUT_FOR_DELIVERY')}>
+                                  Dispatch
+                                </NbButton>
+                              )}
+                              {o.status === 'OUT_FOR_DELIVERY' && (
+                                <NbButton size="sm" onClick={() => advanceStatus('DELIVERED')}>
+                                  Mark Delivered
+                                </NbButton>
+                              )}
+                              {o.status !== 'DELIVERED' && o.status !== 'CANCELLED' && (
+                                <NbButton size="sm" variant="danger" onClick={() => advanceStatus('CANCELLED')}>
+                                  Cancel
+                                </NbButton>
+                              )}
+                            </div>
                           </div>
-                          <span className="rounded bg-[#F0FDF4] px-2.5 py-1 font-extrabold text-[#15803D]">{o.status}</span>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 ))
@@ -878,7 +1210,7 @@ export default function AdminPortalPage() {
                             mrpPaise,
                             availableQty: stockCount,
                           })
-                          .catch(() => {});
+                          .catch((err) => handleApiError('Live product update', err));
                       }
                       setProductFormMsg(`Updated ${newName.trim()}`);
                       setEditingProductId(null);
@@ -950,7 +1282,7 @@ export default function AdminPortalPage() {
                           storageRequirements: created.disclosure.storageRequirements,
                           publicationStatus: 'PUBLISHED',
                         })
-                        .catch(() => {});
+                        .catch((err) => handleApiError('Live product create', err));
                     }
                     setNewName('');
                     setNewGenericName('');
@@ -1115,7 +1447,7 @@ export default function AdminPortalPage() {
                             onClick={() => {
                               persistAdminProducts(products.filter((x) => x.id !== p.id));
                               addAudit('PRODUCT_DELETED', p.sku);
-                              if (apiConnected) apiClient.deleteAdminProduct(p.id).catch(() => {});
+                              if (apiConnected) apiClient.deleteAdminProduct(p.id).catch((err) => handleApiError('Live product delete', err));
                             }}
                             className="inline-flex items-center gap-1 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 font-bold text-[#DC2626] hover:bg-[#FEE2E2] cursor-pointer"
                             aria-label={`Remove ${p.name}`}
@@ -1197,7 +1529,7 @@ export default function AdminPortalPage() {
                               inStock: nextInStock,
                               publicationStatus: nextInStock ? 'PUBLISHED' : 'OUT_OF_STOCK',
                             })
-                            .catch(() => {});
+                            .catch((err) => handleApiError('Live stock update', err));
                         }
                       };
 
@@ -1332,8 +1664,38 @@ export default function AdminPortalPage() {
                 <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4"><p className="text-[#6B7280]">Active Hostels</p><p className="mt-1 text-xl font-black">{hostels.filter((h) => h.isServiceable !== false).length}</p></div>
               </section>
               <section className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex items-center justify-between"><span className="font-bold text-sm">Maintenance Mode</span><NbButton size="sm" variant={maintenanceMode ? 'danger' : 'secondary'} onClick={() => setMaintenanceMode((v) => !v)}>{maintenanceMode ? 'ACTIVE' : 'Enable'}</NbButton></div>
-                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex items-center justify-between"><span className="font-bold text-sm">Emergency Campus Suspension</span><NbButton size="sm" variant={campusSuspended ? 'danger' : 'secondary'} onClick={() => setCampusSuspended((v) => !v)}>{campusSuspended ? 'SUSPENDED' : 'Suspend'}</NbButton></div>
+                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex items-center justify-between">
+                  <span className="font-bold text-sm">Maintenance Mode</span>
+                  <NbButton
+                    size="sm"
+                    variant={maintenanceMode ? 'danger' : 'secondary'}
+                    onClick={() => {
+                      const nextVal = !maintenanceMode;
+                      setMaintenanceMode(nextVal);
+                      persistAdminConfig({ maintenanceMode: nextVal });
+                      addAudit('MAINTENANCE_MODE_TOGGLED', `Maintenance Mode: ${nextVal ? 'ACTIVE' : 'OFF'}`);
+                      showNotice(nextVal ? 'error' : 'success', `Maintenance Mode ${nextVal ? 'ENABLED' : 'DISABLED'}.`);
+                    }}
+                  >
+                    {maintenanceMode ? 'ACTIVE' : 'Enable'}
+                  </NbButton>
+                </div>
+                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex items-center justify-between">
+                  <span className="font-bold text-sm">Emergency Campus Suspension</span>
+                  <NbButton
+                    size="sm"
+                    variant={campusSuspended ? 'danger' : 'secondary'}
+                    onClick={() => {
+                      const nextVal = !campusSuspended;
+                      setCampusSuspended(nextVal);
+                      persistAdminConfig({ campusSuspended: nextVal });
+                      addAudit('CAMPUS_SUSPENSION_TOGGLED', `Campus Suspended: ${nextVal ? 'YES' : 'NO'}`);
+                      showNotice(nextVal ? 'error' : 'success', `Emergency Campus Suspension ${nextVal ? 'ACTIVE' : 'CLEARED'}.`);
+                    }}
+                  >
+                    {campusSuspended ? 'SUSPENDED' : 'Suspend'}
+                  </NbButton>
+                </div>
               </section>
               <section className="rounded-2xl border border-[#E5E7EB] bg-white p-6 space-y-4 text-xs">
                 <div>
@@ -1385,31 +1747,10 @@ export default function AdminPortalPage() {
                     type="button"
                     size="sm"
                     onClick={() => {
-                      const nextPayload = {
-                        maintenanceMode,
-                        campusSuspended,
-                        commissionBps,
-                        deliveryFeePaise,
-                        processingFeePaise,
-                        canteenAccepting,
-                        canteenCapacity,
-                      };
-                      try {
-                        localStorage.setItem('nb_store_config_v1', JSON.stringify(nextPayload));
-                      } catch { /* ignore */ }
+                      persistAdminConfig({ deliveryFeePaise, processingFeePaise, commissionBps });
                       addAudit('FEE_CONFIG_UPDATED', `Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} · Processing ₹${(processingFeePaise / 100).toFixed(0)}`);
-                      if (apiConnected) {
-                        apiClient
-                          .updateAdminSetting('pilot.assumptions', {
-                            defaultDeliveryFeePaise: deliveryFeePaise,
-                            defaultProcessingFeePaise: processingFeePaise,
-                            defaultCommissionBps: commissionBps,
-                            maintenanceMode,
-                            campusSuspended,
-                          })
-                          .catch(() => {});
-                      }
                       setFeeSavedMsg(`Saved: Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} + Processing ₹${(processingFeePaise / 100).toFixed(0)}`);
+                      showNotice('success', `Fee settings saved: Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} + Processing ₹${(processingFeePaise / 100).toFixed(0)}.`);
                     }}
                   >
                     Save Fee Settings
@@ -1423,31 +1764,139 @@ export default function AdminPortalPage() {
           {activeTab === 'partners' && (
             <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 space-y-4 shadow-xs max-w-md">
               <div className="flex justify-between items-center"><h2 className="font-bold">Hostel Courtyard Canteen</h2><span className="rounded-full bg-[#F0FDF4] px-2 py-0.5 text-[10px] font-bold text-[#15803D]">APPROVED</span></div>
-              <div className="flex justify-between items-center text-xs"><span className="font-bold">Accepting Orders: {canteenAccepting ? 'OPEN' : 'PAUSED'}</span><NbButton size="sm" variant="secondary" onClick={() => setCanteenAccepting((v) => !v)}>{canteenAccepting ? 'Pause Kitchen' : 'Resume'}</NbButton></div>
-              <div><label className="block text-xs font-bold mb-1">Max Concurrent Orders: {canteenCapacity}</label><input type="range" min={5} max={30} value={canteenCapacity} onChange={(e) => setCanteenCapacity(Number(e.target.value))} className="w-full accent-[#C2410C]" /></div>
+              <div className="flex justify-between items-center text-xs">
+                <span className="font-bold">Accepting Orders: {canteenAccepting ? 'OPEN' : 'PAUSED'}</span>
+                <NbButton
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const nextVal = !canteenAccepting;
+                    setCanteenAccepting(nextVal);
+                    persistAdminConfig({ canteenAccepting: nextVal });
+                    addAudit('CANTEEN_TOGGLED', `Canteen accepting orders: ${nextVal ? 'OPEN' : 'PAUSED'}`);
+                  }}
+                >
+                  {canteenAccepting ? 'Pause Kitchen' : 'Resume'}
+                </NbButton>
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">Max Concurrent Orders: {canteenCapacity}</label>
+                <input
+                  type="range"
+                  min={5}
+                  max={30}
+                  value={canteenCapacity}
+                  onChange={(e) => {
+                    const cap = Number(e.target.value);
+                    setCanteenCapacity(cap);
+                    persistAdminConfig({ canteenCapacity: cap });
+                  }}
+                  className="w-full accent-[#C2410C]"
+                />
+              </div>
             </section>
           )}
 
           {activeTab === 'inventory' && (
             <div className="space-y-4">
-              <form onSubmit={(e) => { e.preventDefault(); if (!grnBatch.trim()) return; setBatches((p) => [{ id: String(Date.now()), sku: grnSku, name: grnSku, batchCode: grnBatch.toUpperCase(), expiryDate: '2027-09-30', qtyAvailable: grnQty, status: 'ACTIVE' }, ...p]); setGrnBatch(''); }} className="grid gap-3 sm:grid-cols-4 rounded-2xl border border-[#E5E7EB] bg-white p-4 text-xs items-end">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!grnBatch.trim()) return;
+                  persistAdminBatches([
+                    { id: String(Date.now()), sku: grnSku, name: grnSku, batchCode: grnBatch.toUpperCase(), expiryDate: '2027-09-30', qtyAvailable: grnQty, status: 'ACTIVE' },
+                    ...batches,
+                  ]);
+                  addAudit('GRN_BATCH_RECORDED', `${grnSku} · ${grnBatch.toUpperCase()} (${grnQty} units)`);
+                  setGrnBatch('');
+                }}
+                className="grid gap-3 sm:grid-cols-4 rounded-2xl border border-[#E5E7EB] bg-white p-4 text-xs items-end"
+              >
                 <div><label className="block font-bold mb-1">SKU</label><select value={grnSku} onChange={(e) => setGrnSku(e.target.value)} className="w-full rounded-xl border px-3 py-2">{products.filter((p) => p.fulfillmentSource === 'NIGHTBITE_STOCK').map((p) => <option key={p.sku} value={p.sku}>{p.sku}</option>)}</select></div>
-                <div><label className="block font-bold mb-1">Batch Code</label><input required value={grnBatch} onChange={(e) => setGrnBatch(e.target.value)} className="w-full rounded-xl border px-3 py-2" /></div>
+                <div><label className="block font-bold mb-1">Batch Code</label><input required value={grnBatch} onChange={(e) => setGrnBatch(e.target.value)} placeholder="e.g. BATCH-003" className="w-full rounded-xl border px-3 py-2 uppercase" /></div>
                 <div><label className="block font-bold mb-1">Qty</label><input type="number" min={1} value={grnQty} onChange={(e) => setGrnQty(Number(e.target.value))} className="w-full rounded-xl border px-3 py-2" /></div>
                 <NbButton type="submit" size="sm">Record GRN</NbButton>
               </form>
               <div className="rounded-2xl border border-[#E5E7EB] bg-white overflow-x-auto text-xs">
                 <table className="w-full text-left"><thead className="border-b bg-[#FAFAFC]"><tr><th className="p-3">SKU</th><th className="p-3">Batch</th><th className="p-3">Avail</th><th className="p-3">Status</th><th className="p-3">Action</th></tr></thead>
-                  <tbody className="divide-y">{batches.map((b) => <tr key={b.id}><td className="p-3 font-mono">{b.sku}</td><td className="p-3">{b.batchCode}</td><td className="p-3 font-bold">{b.qtyAvailable}</td><td className="p-3">{b.status}</td><td className="p-3"><NbButton size="sm" variant="secondary" onClick={() => setBatches((p) => p.map((x) => x.id === b.id ? { ...x, status: x.status === 'ACTIVE' ? 'QUARANTINED' : 'ACTIVE' } : x))}>{b.status === 'ACTIVE' ? 'Quarantine' : 'Restore'}</NbButton></td></tr>)}</tbody>
+                  <tbody className="divide-y">{batches.map((b) => <tr key={b.id}><td className="p-3 font-mono">{b.sku}</td><td className="p-3">{b.batchCode}</td><td className="p-3 font-bold">{b.qtyAvailable}</td><td className="p-3">{b.status}</td><td className="p-3"><NbButton size="sm" variant="secondary" onClick={() => persistAdminBatches(batches.map((x) => x.id === b.id ? { ...x, status: x.status === 'ACTIVE' ? 'QUARANTINED' : 'ACTIVE' } : x))}>{b.status === 'ACTIVE' ? 'Quarantine' : 'Restore'}</NbButton></td></tr>)}</tbody>
                 </table>
               </div>
             </div>
           )}
 
           {activeTab === 'support' && (
-            <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6 space-y-3 shadow-xs">
-              <div className="flex justify-between items-center"><h2 className="font-display text-lg font-black">Customer Grievance Desk</h2><NbButton size="sm" variant="secondary" onClick={() => apiClient.getAdminSupportTickets().then((r) => setTickets(r.tickets as unknown as AdminTicketRow[])).catch(() => {})}>Sync Tickets</NbButton></div>
-              {tickets.length === 0 ? <p className="text-xs text-[#6B7280]">No open support tickets fetched.</p> : tickets.map((t) => <div key={t.id} className="border rounded-xl p-3 text-xs flex justify-between"><span><strong>{t.ticketNumber}</strong> · {t.subject}</span><span>{t.status}</span></div>)}
+            <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6 space-y-4 shadow-xs">
+              <div className="flex flex-wrap justify-between items-center gap-2">
+                <h2 className="font-display text-lg font-black">Customer Grievance Desk</h2>
+                <NbButton
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    if (!apiConnected) {
+                      showNotice('info', 'API offline (Local Preview): showing locally saved support tickets.');
+                      return;
+                    }
+                    apiClient
+                      .getAdminSupportTickets()
+                      .then((r) => {
+                        setTickets(r.tickets as unknown as AdminTicketRow[]);
+                        showNotice('success', `Synced ${r.tickets.length} support ticket(s).`);
+                      })
+                      .catch((err) => handleApiError('Failed to fetch support tickets', err));
+                  }}
+                >
+                  Sync Tickets
+                </NbButton>
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-xs font-bold">
+                {(['ALL', 'OPEN', 'ACKNOWLEDGED', 'RESOLVED'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setTicketFilter(f)}
+                    className={`rounded-lg px-2.5 py-1 cursor-pointer ${ticketFilter === f ? 'bg-[#111827] text-white' : 'bg-[#F7F8FA] text-[#4B5563]'}`}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+              {tickets.filter((t) => ticketFilter === 'ALL' || t.status === ticketFilter).length === 0 ? (
+                <p className="text-xs text-[#6B7280]">No matching support tickets.</p>
+              ) : (
+                tickets
+                  .filter((t) => ticketFilter === 'ALL' || t.status === ticketFilter)
+                  .map((t) => {
+                    const updateTicket = (nextStatus: 'ACKNOWLEDGED' | 'RESOLVED') => {
+                      persistAdminTickets(tickets.map((row) => (row.id === t.id ? { ...row, status: nextStatus } : row)));
+                      addAudit('TICKET_UPDATED', `${t.ticketNumber} -> ${nextStatus}`);
+                      showNotice('success', `Ticket ${t.ticketNumber} marked ${nextStatus}.`);
+                      if (apiConnected) {
+                        apiClient
+                          .updateAdminSupportTicket(t.id, nextStatus)
+                          .catch((err) => handleApiError(`Ticket update (${t.ticketNumber})`, err));
+                      }
+                    };
+                    return (
+                      <div key={t.id} className="border border-[#E5E7EB] rounded-xl p-4 text-xs flex flex-wrap justify-between items-start gap-3">
+                        <div className="space-y-1">
+                          <p className="font-extrabold text-[#111827]">{t.ticketNumber} · {t.subject}</p>
+                          <p className="text-[#6B7280]">{t.customerName} ({t.hostelLabel}) · {t.category}{t.orderNumber ? ` · Order ${t.orderNumber}` : ''}</p>
+                          <p className="text-[#4B5563]">{t.message}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded bg-[#F0FDF4] px-2 py-1 font-extrabold text-[#15803D]">{t.status}</span>
+                          {t.status === 'OPEN' && (
+                            <NbButton size="sm" variant="secondary" onClick={() => updateTicket('ACKNOWLEDGED')}>Acknowledge</NbButton>
+                          )}
+                          {t.status !== 'RESOLVED' && (
+                            <NbButton size="sm" onClick={() => updateTicket('RESOLVED')}>Resolve</NbButton>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+              )}
             </div>
           )}
 
@@ -1456,16 +1905,48 @@ export default function AdminPortalPage() {
               <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 flex flex-wrap justify-between items-center gap-3">
                 <div><h2 className="font-bold">Weekly Settlement #STL-W50</h2><p className="text-xs text-[#6B7280]">Status: {settlementStatus} {utr ? `· UTR: ${utr}` : ''}</p></div>
                 <div className="flex gap-2">
-                  {settlementStatus === 'PENDING_APPROVAL' && <NbButton size="sm" onClick={() => setSettlementStatus('APPROVED')}>Approve</NbButton>}
-                  {settlementStatus === 'APPROVED' && (<><input value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="UTR Ref" className="border rounded px-2 py-1 text-xs" /><NbButton size="sm" onClick={() => { if (utr.trim()) setSettlementStatus('PAID'); }}>Mark Paid</NbButton></>)}
+                  {settlementStatus === 'PENDING_APPROVAL' && <NbButton size="sm" onClick={() => { setSettlementStatus('APPROVED'); addAudit('SETTLEMENT_APPROVED', '#STL-W50'); }}>Approve</NbButton>}
+                  {settlementStatus === 'APPROVED' && (<><input value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="UTR Ref" className="border rounded px-2 py-1 text-xs" /><NbButton size="sm" onClick={() => { if (utr.trim()) { setSettlementStatus('PAID'); addAudit('SETTLEMENT_PAID', `#STL-W50 UTR: ${utr.trim()}`); } }}>Mark Paid</NbButton></>)}
                 </div>
               </div>
               <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 text-xs space-y-2">
-                <h3 className="font-bold text-sm flex items-center gap-1.5"><ClipboardList className="h-4 w-4 text-[#C2410C]" /> Audit Log ({auditLogs.length})</h3>
-                {auditLogs.map((a) => <div key={a.id} className="flex justify-between border-b py-1.5"><span><strong>{a.action}</strong> {a.detail}</span><span className="text-[#6B7280]">{new Date(a.timestamp).toLocaleTimeString()}</span></div>)}
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-sm flex items-center gap-1.5"><ClipboardList className="h-4 w-4 text-[#C2410C]" /> Audit Log ({auditLogs.length})</h3>
+                  <NbButton
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      if (!apiConnected) {
+                        showNotice('info', 'API offline (Local Preview): showing local session audit events.');
+                        return;
+                      }
+                      apiClient
+                        .getAdminAuditLogs()
+                        .then((r) => {
+                          setAuditLogs(
+                            r.auditLogs.map((l) => ({
+                              id: String(l.id ?? Date.now()),
+                              timestamp: String(l.createdAt ?? new Date().toISOString()),
+                              action: String(l.action ?? 'ACTION'),
+                              detail: `${String(l.resourceType ?? '')} ${String(l.resourceId ?? '')}`.trim(),
+                            })),
+                          );
+                          showNotice('success', `Synced ${r.auditLogs.length} audit log(s).`);
+                        })
+                        .catch((err) => handleApiError('Failed to fetch audit logs', err));
+                    }}
+                  >
+                    Sync Audit Logs
+                  </NbButton>
+                </div>
+                {auditLogs.length === 0 ? (
+                  <p className="text-[#6B7280]">No audit actions recorded yet.</p>
+                ) : (
+                  auditLogs.map((a) => <div key={a.id} className="flex justify-between border-b py-1.5"><span><strong>{a.action}</strong> {a.detail}</span><span className="text-[#6B7280]">{new Date(a.timestamp).toLocaleTimeString()}</span></div>)
+                )}
               </div>
               <div className="rounded-2xl border border-[#E5E7EB] bg-white overflow-x-auto text-xs">
-                <table className="w-full text-left"><thead className="border-b bg-[#FAFAFC]"><tr><th className="p-3">Account</th><th className="p-3">Side</th><th className="p-3">Amount</th></tr></thead>
+                <table className="w-full text-left"><thead className="border-b bg-[#FAFAFC]"><tr><th className="p-3">Account (Zero-Tax Policy)</th><th className="p-3">Side</th><th className="p-3">Amount</th></tr></thead>
                   <tbody className="divide-y">{sampleJournal.map((j, i) => <tr key={i}><td className="p-3 font-mono">{j.accountCode}</td><td className="p-3 font-bold">{j.side}</td><td className="p-3">{formatInrPaise(j.amountPaise)}</td></tr>)}</tbody>
                 </table>
               </div>
