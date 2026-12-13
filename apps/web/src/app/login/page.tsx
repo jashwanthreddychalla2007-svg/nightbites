@@ -3,7 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Building2, CheckCircle2, DoorClosed, Lock, ShieldAlert, UserCheck } from 'lucide-react';
+import { Building2, CheckCircle2, DoorClosed, Lock, RefreshCw, ShieldAlert, UserCheck } from 'lucide-react';
 import { NightbiteApiClient } from '@nightbite/api-client';
 import { NbButton } from '@nightbite/web-ui';
 import { useStore } from '@/components/StoreContext';
@@ -22,7 +22,6 @@ declare global {
             el: HTMLElement,
             opts: { theme?: string; size?: string; width?: number | string; text?: string; shape?: string },
           ) => void;
-          prompt: () => void;
         };
       };
     };
@@ -59,13 +58,13 @@ function GoogleLoginContent() {
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [gsiReady, setGsiReady] = useState(false);
 
-  // Required Hostel -> Block -> Room No fields
-  const [hostelId, setHostelId] = useState(roomAddress.hostelId || activeHostels[0]?.hostelId || '');
-  const selectedH = activeHostels.find((h) => h.hostelId === hostelId) ?? activeHostels[0];
+  // Strict empty defaults after login so nothing dummy/pre-selected is forced
+  const [hostelId, setHostelId] = useState('');
+  const selectedH = activeHostels.find((h) => h.hostelId === hostelId);
   const activeBlocks = (selectedH?.blocks ?? []).filter((b) => b.isActive);
-  const [blockCode, setBlockCode] = useState(roomAddress.blockCode || activeBlocks[0]?.code || 'A');
-  const [roomNumber, setRoomNumber] = useState(roomAddress.roomNumber || '');
-  const [dropPreference, setDropPreference] = useState(roomAddress.dropPreference || 'ROOM_DOOR');
+  const [blockCode, setBlockCode] = useState('');
+  const [roomNumber, setRoomNumber] = useState('');
+  const [dropPreference, setDropPreference] = useState<'ROOM_DOOR' | 'CALL_ON_ARRIVAL' | 'BLOCK_LOBBY' | ''>('');
 
   const gsiContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -75,71 +74,41 @@ function GoogleLoginContent() {
   const hasSupabaseUrl = Boolean(rawSupabaseUrl && !rawSupabaseUrl.includes('YOUR_PROJECT_REF'));
   const isGoogleOAuthLinked = hasGoogleClientId || hasSupabaseUrl;
 
-  // Keep hostel / room selection synced when async API or localStorage loads
-  useEffect(() => {
-    if (roomAddress.hostelId && activeHostels.some((h) => h.hostelId === roomAddress.hostelId)) {
-      setHostelId(roomAddress.hostelId);
-    } else if (activeHostels[0]?.hostelId && !activeHostels.some((h) => h.hostelId === hostelId)) {
-      setHostelId(activeHostels[0].hostelId);
+  const completeVerifiedGoogleLogin = useCallback(async (rawToken: string) => {
+    const claims = decodeJwtPayload(rawToken);
+    const emailClaim = claims && typeof claims.email === 'string' ? claims.email : '';
+    const userMeta = claims?.user_metadata as Record<string, unknown> | undefined;
+    const nameClaim =
+      (claims && typeof claims.name === 'string' && claims.name) ||
+      (typeof userMeta?.full_name === 'string' && userMeta.full_name) ||
+      emailClaim.split('@')[0] ||
+      'Google User';
+
+    if (!emailClaim) {
+      setOauthError('Google Sign-In did not return an email address. Please allow email access.');
+      return;
     }
-    if (roomAddress.blockCode) setBlockCode(roomAddress.blockCode);
-    if (roomAddress.roomNumber && !roomNumber) setRoomNumber(roomAddress.roomNumber);
-  }, [roomAddress.hostelId, roomAddress.blockCode, roomAddress.roomNumber, activeHostels, hostelId, roomNumber]);
 
-  const completeVerifiedGoogleLogin = useCallback(
-    async (rawToken: string, overrideEmail?: string, overrideName?: string) => {
-      const claims = decodeJwtPayload(rawToken);
-      const emailClaim =
-        overrideEmail || (claims && typeof claims.email === 'string' ? claims.email : '');
-      const userMeta = claims?.user_metadata as Record<string, unknown> | undefined;
-      const nameClaim =
-        overrideName ||
-        (claims && typeof claims.name === 'string' && claims.name) ||
-        (typeof userMeta?.full_name === 'string' && userMeta.full_name) ||
-        emailClaim.split('@')[0] ||
-        'Google User';
+    setOauthError(null);
+    setGoogleEmail(emailClaim);
+    setFullName(nameClaim);
+    // Reset address fields on fresh Google sign-in so user explicitly selects Hostel, Block & Room
+    setHostelId('');
+    setBlockCode('');
+    setRoomNumber('');
+    setDropPreference('');
+    setOauthVerified(true);
 
-      if (!emailClaim) {
-        setOauthError('Google Sign-In did not return an email address. Please ensure email scope is allowed.');
-        return;
-      }
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL;
+    if (apiBase && !apiBase.includes('localhost:4000')) {
+      const client = new NightbiteApiClient({ baseUrl: apiBase });
+      client.verifyGoogleLogin(rawToken).catch(() => {
+        // Non-blocking until PostgreSQL is connected
+      });
+    }
+  }, []);
 
-      setOauthError(null);
-      setGoogleEmail(emailClaim);
-      setFullName(nameClaim);
-      setOauthVerified(true);
-
-      // Verify & register session cleanly with backend API when configured
-      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL;
-      if (apiBase && !apiBase.includes('localhost:4000')) {
-        const client = new NightbiteApiClient({ baseUrl: apiBase });
-        client.verifyGoogleLogin(rawToken).catch(() => {
-          // Graceful fallback if API DB is not yet provisioned
-        });
-      }
-
-      const savedRoomRaw = localStorage.getItem('nb_room_address_v2');
-      const storedNext = sessionStorage.getItem('nb_post_login_next') || nextPath;
-      if (savedRoomRaw) {
-        try {
-          const savedRoom = JSON.parse(savedRoomRaw) as typeof roomAddress;
-          if (savedRoom.roomNumber?.trim()) {
-            sessionStorage.removeItem('nb_post_login_next');
-            signInCustomer(
-              { provider: 'google', fullName: nameClaim, email: emailClaim, phone: '' },
-              savedRoom,
-            );
-            router.push(storedNext);
-          }
-        } catch {
-          // Wait for customer to fill & confirm room number
-        }
-      }
-    },
-    [nextPath, router, signInCustomer],
-  );
-
-  // Handle Google OAuth / Supabase callback tokens & errors in URL hash or query params
+  // Handle Google OAuth / Supabase callback tokens & errors in URL
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -160,7 +129,7 @@ function GoogleLoginContent() {
     void completeVerifiedGoogleLogin(token);
   }, [completeVerifiedGoogleLogin, nextParam, searchParams]);
 
-  // Load Google Identity Services SDK cleanly when NEXT_PUBLIC_GOOGLE_CLIENT_ID is set
+  // Render the single official Google Sign-In button when NEXT_PUBLIC_GOOGLE_CLIENT_ID is active
   useEffect(() => {
     if (!hasGoogleClientId || oauthVerified || customerSession.isSignedIn || typeof window === 'undefined') return;
 
@@ -179,7 +148,7 @@ function GoogleLoginContent() {
       });
       gsiContainerRef.current.innerHTML = '';
       idApi.renderButton(gsiContainerRef.current, {
-        theme: 'outline',
+        theme: 'filled_black',
         size: 'large',
         width: 360,
         text: 'continue_with',
@@ -209,31 +178,15 @@ function GoogleLoginContent() {
     return undefined;
   }, [completeVerifiedGoogleLogin, customerSession.isSignedIn, hasGoogleClientId, oauthVerified, rawGoogleClientId]);
 
-  const buildRoomPayload = () => {
-    if (!selectedH || !roomNumber.trim()) return null;
-    return {
-      hostelId: selectedH.hostelId,
-      hostelCode: selectedH.hostelCode,
-      hostelName: selectedH.hostelName,
-      blockCode: blockCode || activeBlocks[0]?.code || 'A',
-      roomNumber: roomNumber.trim().toUpperCase(),
-      dropPreference,
-    };
-  };
-
-  const launchExternalGoogleRedirect = () => {
+  const launchAccountChooserRedirect = () => {
     setOauthError(null);
     if (typeof window !== 'undefined') {
       sessionStorage.setItem('nb_post_login_next', nextPath);
-      const roomDraft = buildRoomPayload();
-      if (roomDraft) {
-        localStorage.setItem('nb_room_address_v2', JSON.stringify(roomDraft));
-      }
     }
 
     if (hasSupabaseUrl) {
       const redirectTo = `${window.location.origin}/login${nextPath !== '/' ? `?next=${encodeURIComponent(nextPath)}` : ''}`;
-      window.location.href = `${rawSupabaseUrl.replace(/\/$/, '')}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
+      window.location.href = `${rawSupabaseUrl.replace(/\/$/, '')}/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${encodeURIComponent(redirectTo)}`;
       return;
     }
 
@@ -252,22 +205,23 @@ function GoogleLoginContent() {
     }
   };
 
-  const handleFormSubmit = (e: React.FormEvent) => {
+  const handleSaveAddressAndFinish = (e: React.FormEvent) => {
     e.preventDefault();
     setOauthError(null);
-
-    if (isGoogleOAuthLinked && !oauthVerified) {
-      launchExternalGoogleRedirect();
+    if (!selectedH || !blockCode || !roomNumber.trim() || !dropPreference) {
+      setOauthError('Please choose your Hostel, Block, Room Number, and Drop Preference to continue.');
       return;
     }
 
-    const roomPayload = buildRoomPayload();
-    if (!roomPayload) {
-      setOauthError('Please select your Hostel & Block and enter your Room Number to continue.');
-      return;
-    }
+    const roomPayload = {
+      hostelId: selectedH.hostelId,
+      hostelCode: selectedH.hostelCode,
+      hostelName: selectedH.hostelName,
+      blockCode,
+      roomNumber: roomNumber.trim().toUpperCase(),
+      dropPreference,
+    };
 
-    localStorage.setItem('nb_room_address_v2', JSON.stringify(roomPayload));
     const storedNext = (typeof window !== 'undefined' && sessionStorage.getItem('nb_post_login_next')) || nextPath;
     if (typeof window !== 'undefined') sessionStorage.removeItem('nb_post_login_next');
 
@@ -297,7 +251,7 @@ function GoogleLoginContent() {
           <div className="rounded-2xl border border-[#E5E7EB] bg-[#F7F8FA] p-4 text-xs text-left space-y-1">
             <p className="font-bold text-[#6B7280]">DELIVERY HOSTEL, BLOCK &amp; ROOM</p>
             <p className="font-black text-sm text-[#111827]">
-              {roomAddress.hostelCode} · Block {roomAddress.blockCode} · Room {roomAddress.roomNumber}
+              {roomAddress.hostelCode} · Block {roomAddress.blockCode} · Room {roomAddress.roomNumber || 'Pending'}
             </p>
             <Link href="/account/locations" className="text-[#C2410C] font-bold hover:underline inline-block pt-1">
               Edit Hostel / Room →
@@ -306,6 +260,18 @@ function GoogleLoginContent() {
           <div className="flex flex-col gap-2">
             <Link href="/snacks"><NbButton size="lg" className="w-full">Shop Our Snacks</NbButton></Link>
             <Link href="/fresh-meals"><NbButton size="lg" variant="accent" className="w-full">Order from Canteen</NbButton></Link>
+            {isGoogleOAuthLinked && (
+              <NbButton
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  signOutCustomer();
+                  launchAccountChooserRedirect();
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5" /> Switch Google Account
+              </NbButton>
+            )}
             <NbButton size="sm" variant="secondary" onClick={signOutCustomer}>Sign Out</NbButton>
           </div>
         </div>
@@ -322,10 +288,12 @@ function GoogleLoginContent() {
             <Lock className="h-3 w-3" /> GOOGLE LOGIN REQUIRED TO PLACE ORDERS
           </span>
           <h1 className="font-display text-2xl font-black tracking-tight text-[#111827] pt-1">
-            Sign In with Google
+            {oauthVerified ? 'Select Your Delivery Room' : 'Sign In with Google'}
           </h1>
           <p className="text-xs font-semibold text-[#6B7280]">
-            Select your Hostel, Block &amp; Room Number, then authenticate with your Google account.
+            {oauthVerified
+              ? 'Choose your Hostel, Block, and Room Number for doorstep delivery.'
+              : 'Sign in with your Google account first, then select your Hostel, Block & Room.'}
           </p>
         </div>
 
@@ -336,133 +304,154 @@ function GoogleLoginContent() {
           </div>
         )}
 
-        {!isGoogleOAuthLinked && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-[#FDBA74] bg-[#FFFBF7] p-3.5 text-xs text-[#4B5563]">
-            <ShieldAlert className="h-4 w-4 text-[#C2410C] shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="font-extrabold text-[#111827]">Live Google OAuth Keys Not Linked Yet</p>
-              <p>
-                Add <code className="font-mono font-bold">NEXT_PUBLIC_GOOGLE_CLIENT_ID</code> (or <code className="font-mono font-bold">NEXT_PUBLIC_SUPABASE_URL</code>) in Vercel → Environment Variables for <code className="font-mono">apps/web</code> and redeploy to launch Google&apos;s official account chooser.
-              </p>
-              <p className="text-[11px] text-[#6B7280]">
-                Google Cloud Origin: <code className="font-mono">https://nightbite-ashen.vercel.app</code> · Redirect URI: <code className="font-mono">https://nightbite-ashen.vercel.app/login</code>
-              </p>
-            </div>
-          </div>
-        )}
-
-        {oauthVerified && (
-          <div className="flex items-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3 text-xs font-bold text-[#15803D]">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            Google Account Verified ({googleEmail}). Confirm your Hostel &amp; Room below to finish.
-          </div>
-        )}
-
-        <form onSubmit={handleFormSubmit} className="space-y-5 text-sm">
-          {/* Mandatory Hostel, Block & Room */}
-          <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFC] p-4 space-y-3">
-            <p className="text-xs font-extrabold text-[#111827] flex items-center gap-1.5">
-              <Building2 className="h-4 w-4 text-[#C2410C]" /> STEP 1 · SELECT HOSTEL, BLOCK &amp; ROOM NO
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="login-hostel" className="block text-xs font-bold text-[#111827] mb-1">Hostel *</label>
-                <select
-                  id="login-hostel"
-                  required
-                  value={hostelId}
-                  onChange={(e) => {
-                    const nextId = e.target.value;
-                    setHostelId(nextId);
-                    const nextH = activeHostels.find((h) => h.hostelId === nextId);
-                    setBlockCode(nextH?.blocks?.find((b) => b.isActive)?.code ?? 'A');
-                  }}
-                  className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5 text-xs font-bold"
-                >
-                  {activeHostels.map((h) => (
-                    <option key={h.hostelId} value={h.hostelId}>
-                      {h.hostelCode} — {h.hostelName}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="login-block" className="block text-xs font-bold text-[#111827] mb-1">Block *</label>
-                <select
-                  id="login-block"
-                  required
-                  value={blockCode}
-                  onChange={(e) => setBlockCode(e.target.value)}
-                  className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5 text-xs font-bold"
-                >
-                  {activeBlocks.map((b) => (
-                    <option key={b.code} value={b.code}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="login-room" className="block text-xs font-bold text-[#111827] mb-1">Room Number *</label>
-                <div className="flex items-center rounded-xl border border-[#E5E7EB] bg-white px-3">
-                  <DoorClosed className="h-3.5 w-3.5 text-[#6B7280] mr-2 shrink-0" />
-                  <input
-                    id="login-room"
-                    required={oauthVerified || !isGoogleOAuthLinked}
-                    maxLength={12}
-                    value={roomNumber}
-                    onChange={(e) => setRoomNumber(e.target.value)}
-                    placeholder="e.g. 408"
-                    className="w-full bg-transparent py-2.5 text-xs font-bold focus:outline-none"
-                  />
+        {/* STAGE 1: Single Google Sign-In Button + Switch Account Option */}
+        {!oauthVerified ? (
+          <div className="space-y-4">
+            {!isGoogleOAuthLinked ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!fullName.trim() || !googleEmail.trim()) return;
+                  setOauthVerified(true);
+                }}
+                className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-[#FAFAFC] p-4 text-sm"
+              >
+                <p className="text-xs font-extrabold text-[#111827]">GOOGLE ACCOUNT DETAILS (PREVIEW FALLBACK)</p>
+                <div>
+                  <label htmlFor="g-name" className="block text-xs font-bold text-[#111827] mb-1">Full Name *</label>
+                  <input id="g-name" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Aarav Sharma" className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5 text-sm" />
                 </div>
-              </div>
-              <div>
-                <label htmlFor="login-drop" className="block text-xs font-bold text-[#111827] mb-1">Drop Preference</label>
-                <select
-                  id="login-drop"
-                  value={dropPreference}
-                  onChange={(e) => setDropPreference(e.target.value as typeof dropPreference)}
-                  className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5 text-xs font-bold"
+                <div>
+                  <label htmlFor="g-email" className="block text-xs font-bold text-[#111827] mb-1">Google Email (@gmail.com) *</label>
+                  <input id="g-email" type="email" required value={googleEmail} onChange={(e) => setGoogleEmail(e.target.value)} placeholder="student@gmail.com" className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5 text-sm" />
+                </div>
+                <NbButton type="submit" size="lg" className="w-full">
+                  Continue with Google
+                </NbButton>
+              </form>
+            ) : (
+              <div className="space-y-3 flex flex-col items-center">
+                {hasGoogleClientId && <div ref={gsiContainerRef} className="flex justify-center min-h-[44px]" />}
+
+                {(!hasGoogleClientId || !gsiReady) && (
+                  <NbButton type="button" size="lg" className="w-full" onClick={launchAccountChooserRedirect}>
+                    <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                      <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.2-1.4 3.6-5.4 3.6-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.2 14.6 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z" />
+                    </svg>
+                    Continue with Google
+                  </NbButton>
+                )}
+
+                <button
+                  type="button"
+                  onClick={launchAccountChooserRedirect}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4B5563] hover:text-[#111827] underline cursor-pointer pt-1"
                 >
-                  <option value="ROOM_DOOR">Room Door Delivery</option>
-                  <option value="CALL_ON_ARRIVAL">Call on Arrival</option>
-                  <option value="BLOCK_LOBBY">Block Lobby</option>
-                </select>
+                  <RefreshCw className="h-3.5 w-3.5" /> Switch or use another Google account
+                </button>
               </div>
-            </div>
+            )}
           </div>
-
-          {!isGoogleOAuthLinked && !oauthVerified && (
-            <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4">
-              <p className="text-xs font-extrabold text-[#111827]">STEP 2 · GOOGLE ACCOUNT DETAILS (PREVIEW FALLBACK)</p>
-              <div>
-                <label htmlFor="g-name" className="block text-xs font-bold text-[#111827] mb-1">Full Name *</label>
-                <input id="g-name" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Aarav Sharma" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 text-sm" />
-              </div>
-              <div>
-                <label htmlFor="g-email" className="block text-xs font-bold text-[#111827] mb-1">Google Email (@gmail.com) *</label>
-                <input id="g-email" type="email" required value={googleEmail} onChange={(e) => setGoogleEmail(e.target.value)} placeholder="student@gmail.com" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 text-sm" />
-              </div>
-            </div>
-          )}
-
-          {hasGoogleClientId && !oauthVerified && (
-            <div className="space-y-2 flex flex-col items-center">
-              <div ref={gsiContainerRef} className="flex justify-center min-h-[44px]" />
-              {gsiReady && (
-                <p className="text-[11px] text-[#6B7280]">Official Google Sign-In popup ready above, or redirect below:</p>
+        ) : (
+          /* STAGE 2: Immediately after Google Sign-In — Fresh Hostel, Block & Room Picker (no dummy defaults) */
+          <form onSubmit={handleSaveAddressAndFinish} className="space-y-5 text-sm">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3 text-xs font-bold text-[#15803D]">
+              <span className="flex items-center gap-2 truncate">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span className="truncate">{fullName} ({googleEmail})</span>
+              </span>
+              {isGoogleOAuthLinked && (
+                <button
+                  type="button"
+                  onClick={launchAccountChooserRedirect}
+                  className="shrink-0 underline font-extrabold text-[#111827] cursor-pointer"
+                >
+                  Switch Account
+                </button>
               )}
             </div>
-          )}
 
-          <NbButton type="submit" size="lg" className="w-full">
-            <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.2-1.4 3.6-5.4 3.6-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.2 14.6 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z" />
-            </svg>
-            {oauthVerified ? 'Save Room & Start Ordering' : 'Continue with Google'}
-          </NbButton>
-        </form>
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFC] p-4 space-y-3">
+              <p className="text-xs font-extrabold text-[#111827] flex items-center gap-1.5">
+                <Building2 className="h-4 w-4 text-[#C2410C]" /> SELECT HOSTEL, BLOCK &amp; ROOM NO
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="login-hostel" className="block text-xs font-bold text-[#111827] mb-1">Hostel *</label>
+                  <select
+                    id="login-hostel"
+                    required
+                    value={hostelId}
+                    onChange={(e) => {
+                      setHostelId(e.target.value);
+                      setBlockCode('');
+                    }}
+                    className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5 text-xs font-bold"
+                  >
+                    <option value="">— Select Hostel —</option>
+                    {activeHostels.map((h) => (
+                      <option key={h.hostelId} value={h.hostelId}>
+                        {h.hostelCode} — {h.hostelName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="login-block" className="block text-xs font-bold text-[#111827] mb-1">Block *</label>
+                  <select
+                    id="login-block"
+                    required
+                    disabled={!selectedH}
+                    value={blockCode}
+                    onChange={(e) => setBlockCode(e.target.value)}
+                    className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5 text-xs font-bold disabled:opacity-50"
+                  >
+                    <option value="">{selectedH ? '— Select Block —' : 'Choose hostel first'}</option>
+                    {activeBlocks.map((b) => (
+                      <option key={b.code} value={b.code}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="login-room" className="block text-xs font-bold text-[#111827] mb-1">Room Number *</label>
+                  <div className="flex items-center rounded-xl border border-[#E5E7EB] bg-white px-3">
+                    <DoorClosed className="h-3.5 w-3.5 text-[#6B7280] mr-2 shrink-0" />
+                    <input
+                      id="login-room"
+                      required
+                      maxLength={12}
+                      value={roomNumber}
+                      onChange={(e) => setRoomNumber(e.target.value)}
+                      placeholder="Enter room no (e.g. 408)"
+                      className="w-full bg-transparent py-2.5 text-xs font-bold focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="login-drop" className="block text-xs font-bold text-[#111827] mb-1">Drop Preference *</label>
+                  <select
+                    id="login-drop"
+                    required
+                    value={dropPreference}
+                    onChange={(e) => setDropPreference(e.target.value as typeof dropPreference)}
+                    className="w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2.5 text-xs font-bold"
+                  >
+                    <option value="">— Select Drop Option —</option>
+                    <option value="ROOM_DOOR">Room Door Delivery</option>
+                    <option value="CALL_ON_ARRIVAL">Call on Arrival</option>
+                    <option value="BLOCK_LOBBY">Block Lobby</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <NbButton type="submit" size="lg" className="w-full">
+              Save Delivery Room &amp; Start Ordering
+            </NbButton>
+          </form>
+        )}
 
         <p className="text-center text-[11px] text-[#6B7280] pt-2 border-t border-[#E5E7EB]">
           Customer authentication uses Google Sign-In exclusively with Hostel, Block &amp; Room verification.
