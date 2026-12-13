@@ -125,6 +125,15 @@ export default function LoginPage() {
           <Link href="/forgot-password" className="text-[var(--nb-primary-link)] hover:underline">Forgot password?</Link>
           <Link href="/register" className="text-[var(--nb-primary-link)] hover:underline">Create account</Link>
         </div>
+
+        <div className="grid grid-cols-2 gap-2 pt-2 text-center text-xs">
+          <Link href="/dashboard" className="rounded-xl border border-[var(--nb-border)] bg-[var(--nb-bg)] py-2 font-bold hover:border-[var(--nb-primary)]">
+            Customer Dashboard
+          </Link>
+          <Link href="/owner" className="rounded-xl border border-[var(--nb-border)] bg-[var(--nb-bg)] py-2 font-bold hover:border-[var(--nb-primary)]">
+            Owner Console (MFA)
+          </Link>
+        </div>
       </div>
     </div>
   );

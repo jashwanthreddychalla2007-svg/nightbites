@@ -148,6 +148,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </div>
 
             <Link
+              href="/dashboard"
+              className="hidden lg:inline-flex h-[40px] items-center gap-1.5 rounded-xl border border-[var(--nb-border)] bg-[var(--nb-bg)] px-3 text-xs font-bold hover:bg-[var(--nb-surface)]"
+            >
+              Dashboard
+            </Link>
+
+            <Link
               href="/login"
               className="inline-flex h-[40px] items-center gap-1.5 rounded-xl border border-[var(--nb-border)] bg-[var(--nb-bg)] px-3.5 text-xs font-bold hover:bg-[var(--nb-surface)]"
             >
@@ -285,6 +292,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="md:col-span-3 space-y-1.5">
             <p className="font-bold text-[var(--nb-text)]">Useful Links</p>
+            <Link href="/dashboard" className="block font-semibold text-[var(--nb-primary-link)] hover:underline">Customer Dashboard</Link>
+            <Link href="/owner" className="block font-semibold hover:underline">Owner &amp; Staff Dashboard</Link>
             <Link href="/browse" className="block hover:underline">All Products</Link>
             <Link href="/orders" className="block hover:underline">Track Orders</Link>
             <Link href="/account" className="block hover:underline">My Account &amp; Privacy</Link>
