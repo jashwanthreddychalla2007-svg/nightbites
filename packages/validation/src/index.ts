@@ -248,7 +248,7 @@ export const adminBannerSchema = z
     subtitle: z.string().trim().min(2).max(240),
     ctaLabel: z.string().trim().min(1).max(40),
     ctaHref: z.string().trim().min(1).max(120),
-    imageUrl: z.string().trim().min(1).max(500000).default('/images/brand/banner-late-night.svg'),
+    imageUrl: z.string().trim().min(1).max(500000).default('/images/banners/banner-1.svg'),
     sortOrder: z.number().int().min(0).max(999).default(0),
     isActive: z.boolean().default(true),
   })

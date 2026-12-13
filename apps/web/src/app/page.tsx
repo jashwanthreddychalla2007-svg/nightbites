@@ -91,7 +91,7 @@ export default function HomePage() {
   const carouselSlides = banners.length > 0
     ? banners.map((b) => ({
         href: b.ctaHref || '/snacks',
-        imageUrl: b.imageUrl || '/images/brand/banner-late-night.svg',
+        imageUrl: b.imageUrl && b.imageUrl !== '/images/brand/banner-late-night.svg' ? b.imageUrl : '/images/banners/banner-1.svg',
         alt: `${b.title} — ${b.subtitle}`,
       }))
     : HERO_BANNERS;

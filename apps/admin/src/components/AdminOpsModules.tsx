@@ -37,7 +37,7 @@ export function BannersPanel({
   const [subtitle, setSubtitle] = useState('');
   const [ctaLabel, setCtaLabel] = useState('Order Now');
   const [ctaHref, setCtaHref] = useState('/snacks');
-  const [imageUrl, setImageUrl] = useState('/images/brand/banner-late-night.svg');
+  const [imageUrl, setImageUrl] = useState('/images/banners/banner-1.svg');
   const [sortOrder, setSortOrder] = useState('1');
 
   return (
@@ -59,7 +59,7 @@ export function BannersPanel({
               subtitle: subtitle.trim(),
               ctaLabel: ctaLabel.trim() || 'Explore',
               ctaHref: ctaHref.trim() || '/snacks',
-              imageUrl: imageUrl.trim() || '/images/brand/banner-late-night.svg',
+              imageUrl: imageUrl.trim() || '/images/banners/banner-1.svg',
               sortOrder: Math.max(0, Number(sortOrder || 0)),
               isActive: true,
             });

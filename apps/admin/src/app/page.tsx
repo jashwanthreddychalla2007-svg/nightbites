@@ -98,7 +98,7 @@ const INITIAL_BANNERS: AdminBannerView[] = [
     subtitle: 'Snacks from our hostel store and hot meals from campus canteen — one checkout, room delivery.',
     ctaLabel: 'Explore Snacks',
     ctaHref: '/snacks',
-    imageUrl: '/images/brand/banner-late-night.svg',
+    imageUrl: '/images/banners/banner-1.svg',
     sortOrder: 1,
     isActive: true,
   },
@@ -792,6 +792,17 @@ export default function AdminPortalPage() {
     partnerId: '22222222-2222-4222-8222-222222222201',
   });
 
+  const liveStoreStatus = useMemo(() => {
+    void clockTick;
+    return evaluateWeeklyStoreStatus({
+      mode: availabilityMode,
+      weeklyHours,
+      maintenanceMode,
+      campusSuspended,
+      manualReason,
+    });
+  }, [availabilityMode, weeklyHours, maintenanceMode, campusSuspended, manualReason, clockTick]);
+
   if (!authorized) {
     return (
       <div className="mx-auto max-w-md px-4 py-16">
@@ -848,17 +859,6 @@ export default function AdminPortalPage() {
       </div>
     );
   }
-
-  const liveStoreStatus = useMemo(() => {
-    void clockTick;
-    return evaluateWeeklyStoreStatus({
-      mode: availabilityMode,
-      weeklyHours,
-      maintenanceMode,
-      campusSuspended,
-      manualReason,
-    });
-  }, [availabilityMode, weeklyHours, maintenanceMode, campusSuspended, manualReason, clockTick]);
 
   const activeUpdatesTotal = orders.filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED').length + tickets.filter((t) => t.status === 'OPEN').length;
   const unreadUpdatesCount = Math.max(0, activeUpdatesTotal - ackUpdatesBaseline);

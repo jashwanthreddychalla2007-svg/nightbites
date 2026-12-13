@@ -45,7 +45,7 @@ SELECT c.id,
        'Snacks from our hostel store and hot meals from campus canteen — one checkout, room delivery.',
        'Explore Snacks',
        '/snacks',
-       '/images/brand/banner-late-night.svg',
+       '/images/banners/banner-1.svg',
        'modern',
        1,
        TRUE
