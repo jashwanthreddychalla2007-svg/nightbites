@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@source "../../../packages/web-ui/src";
+@source "../../../../packages/web-ui/src";
 @import "@nightbite/design-tokens/tokens.css";
 
 @layer base {

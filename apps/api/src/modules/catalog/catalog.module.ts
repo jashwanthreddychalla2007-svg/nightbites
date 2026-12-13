@@ -48,11 +48,12 @@ export class CatalogController {
     @Query('dietary') dietary?: string,
     @Query('source') source?: string,
   ) {
-    const res = await this.db.query(
+    const res = await this.db.query<Record<string, unknown>>(
       `SELECT ci.id, pv.id AS "variantId", ci.sku, ci.slug, ci.name, ci.generic_name AS "genericName",
               cat.slug AS "categorySlug", cat.name AS "categoryName",
               s.id AS "sellerId", s.display_name AS "sellerDisplayName",
-              s.fssai_license_number AS "fssaiLicenseNumber",
+              s.fssai_license_number AS "fssaiLicenseNumber", s.consumer_care_email AS "consumerCareEmail",
+              s.consumer_care_phone AS "consumerCarePhone",
               ci.fulfillment_source AS "fulfillmentSource", ci.dietary_type AS "dietaryType",
               ci.prep_time_minutes AS "prepTimeMinutes", ci.is_sponsored AS "isSponsored",
               ci.tax_classification AS "taxClassification", ci.gst_rate_bps AS "gstRateBps",
@@ -60,17 +61,20 @@ export class CatalogController {
               pv.prior_30d_lowest_paise AS "prior30dLowestPaise",
               pv.unit_price_display AS "unitPriceDisplay", pv.pack_quantity AS "packQuantity",
               pv.net_weight_value AS "netWeightValue", pv.net_weight_unit AS "netWeightUnit",
-              pv.customization_schema AS "customizationSchema",
               ci.country_of_origin AS "countryOfOrigin", ci.ingredients_text AS "ingredientsText",
               ci.storage_requirements AS "storageRequirements",
-              COALESCE(ib.quantity_sellable, 99) AS "availableQty",
-              (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 0) > 0)) AS "inStock"
+              COALESCE(pi.image_url, '/images/products/chips.svg') AS "imageUrl",
+              CASE WHEN ci.fulfillment_source = 'CANTEEN_FRESH' THEN NULL ELSE COALESCE(ib.quantity_sellable, 99) END AS "availableQty",
+              (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 99) > 0)) AS "inStock"
        FROM catalog_items ci
        JOIN categories cat ON cat.id = ci.category_id
        JOIN sellers s ON s.id = ci.seller_id
        JOIN product_variants pv ON pv.catalog_item_id = ci.id AND pv.is_active = TRUE
        LEFT JOIN warehouses w ON w.campus_id = $1::uuid
        LEFT JOIN inventory_balances ib ON ib.warehouse_id = w.id AND ib.variant_id = pv.id
+       LEFT JOIN LATERAL (
+         SELECT image_url FROM product_images WHERE catalog_item_id = ci.id ORDER BY is_primary DESC, sort_order ASC LIMIT 1
+       ) pi ON TRUE
        WHERE ci.publication_status IN ('PUBLISHED', 'OUT_OF_STOCK')
          AND ($2::text IS NULL OR cat.slug = $2)
          AND ($3::text IS NULL OR ci.dietary_type = $3)
@@ -78,7 +82,46 @@ export class CatalogController {
        ORDER BY ci.name ASC`,
       [campusId ?? null, categorySlug ?? null, dietary ?? null, source ?? null],
     );
-    return { products: res.rows };
+    const products = res.rows.map((r) => ({
+      id: r.id,
+      variantId: r.variantId,
+      sku: r.sku,
+      slug: r.slug,
+      name: r.name,
+      categorySlug: r.categorySlug,
+      categoryName: r.categoryName,
+      sellerId: r.sellerId,
+      sellerDisplayName: r.sellerDisplayName,
+      fulfillmentSource: r.fulfillmentSource,
+      dietaryType: r.dietaryType,
+      prepTimeMinutes: Number(r.prepTimeMinutes ?? 0),
+      isSponsored: Boolean(r.isSponsored),
+      taxClassification: r.taxClassification,
+      gstRateBps: Number(r.gstRateBps ?? 0),
+      inStock: Boolean(r.inStock),
+      availableQty: r.availableQty === null ? null : Number(r.availableQty),
+      imageUrl: String(r.imageUrl ?? '/images/products/chips.svg'),
+      disclosure: {
+        genericName: String(r.genericName ?? r.name),
+        packQuantity: String(r.packQuantity ?? '1 Pack'),
+        netWeightValue: Number(r.netWeightValue ?? 100),
+        netWeightUnit: String(r.netWeightUnit ?? 'g'),
+        unitPriceDisplay: String(r.unitPriceDisplay ?? ''),
+        mrpPaise: Number(r.mrpPaise),
+        sellingPricePaise: Number(r.sellingPricePaise),
+        prior30dLowestPaise: Number(r.prior30dLowestPaise ?? r.mrpPaise),
+        countryOfOrigin: String(r.countryOfOrigin ?? 'India'),
+        manufacturerDetails: String(r.sellerDisplayName ?? 'NIGHTBITE Supplier'),
+        importerDetails: null,
+        consumerCareEmail: String(r.consumerCareEmail ?? 'support@nightbite.example'),
+        consumerCarePhone: String(r.consumerCarePhone ?? '+91-0000000000'),
+        storageRequirements: String(r.storageRequirements ?? 'Store hygienically.'),
+        ingredientsText: String(r.ingredientsText ?? 'Approved ingredients.'),
+        allergens: [],
+        fssaiLicenseNumber: r.fssaiLicenseNumber ? String(r.fssaiLicenseNumber) : null,
+      },
+    }));
+    return { products };
   }
 
   @Get('products/:slug')

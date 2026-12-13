@@ -34,17 +34,27 @@ export class AdminController {
 
   @Get('products')
   async listAdminProducts() {
-    const res = await this.db.query(
-      `SELECT ci.id, pv.id AS "variantId", ci.sku, ci.slug, ci.name,
+    const res = await this.db.query<Record<string, unknown>>(
+      `SELECT ci.id, pv.id AS "variantId", ci.sku, ci.slug, ci.name, ci.generic_name AS "genericName",
               cat.slug AS "categorySlug", cat.name AS "categoryName",
+              s.id AS "sellerId", s.display_name AS "sellerDisplayName",
+              s.fssai_license_number AS "fssaiLicenseNumber", s.consumer_care_email AS "consumerCareEmail",
+              s.consumer_care_phone AS "consumerCarePhone",
               ci.fulfillment_source AS "fulfillmentSource", ci.dietary_type AS "dietaryType",
               ci.prep_time_minutes AS "prepTimeMinutes", ci.publication_status AS "publicationStatus",
+              ci.tax_classification AS "taxClassification", ci.gst_rate_bps AS "gstRateBps",
+              ci.country_of_origin AS "countryOfOrigin", ci.ingredients_text AS "ingredientsText",
+              ci.storage_requirements AS "storageRequirements",
               pv.mrp_paise AS "mrpPaise", pv.selling_price_paise AS "sellingPricePaise",
               pv.prior_30d_lowest_paise AS "prior30dLowestPaise", pv.pack_quantity AS "packQuantity",
-              COALESCE(ib.quantity_sellable, 0) AS "availableQty",
+              pv.unit_price_display AS "unitPriceDisplay", pv.net_weight_value AS "netWeightValue",
+              pv.net_weight_unit AS "netWeightUnit",
+              CASE WHEN ci.fulfillment_source = 'CANTEEN_FRESH' THEN NULL ELSE COALESCE(ib.quantity_sellable, 0) END AS "availableQty",
+              (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 0) > 0)) AS "inStock",
               COALESCE(pi.image_url, '/images/products/chips.svg') AS "imageUrl"
        FROM catalog_items ci
        JOIN categories cat ON cat.id = ci.category_id
+       JOIN sellers s ON s.id = ci.seller_id
        JOIN product_variants pv ON pv.catalog_item_id = ci.id AND pv.is_active = TRUE
        LEFT JOIN inventory_balances ib ON ib.variant_id = pv.id
        LEFT JOIN LATERAL (
@@ -53,7 +63,46 @@ export class AdminController {
        WHERE ci.publication_status <> 'ARCHIVED'
        ORDER BY ci.created_at DESC`,
     );
-    return { products: res.rows };
+    const products = res.rows.map((r) => ({
+      id: r.id,
+      variantId: r.variantId,
+      sku: r.sku,
+      slug: r.slug,
+      name: r.name,
+      categorySlug: r.categorySlug,
+      categoryName: r.categoryName,
+      sellerId: r.sellerId,
+      sellerDisplayName: r.sellerDisplayName,
+      fulfillmentSource: r.fulfillmentSource,
+      dietaryType: r.dietaryType,
+      prepTimeMinutes: Number(r.prepTimeMinutes ?? 0),
+      isSponsored: false,
+      taxClassification: r.taxClassification,
+      gstRateBps: Number(r.gstRateBps ?? 0),
+      inStock: Boolean(r.inStock),
+      availableQty: r.availableQty === null ? null : Number(r.availableQty),
+      imageUrl: String(r.imageUrl ?? '/images/products/chips.svg'),
+      disclosure: {
+        genericName: String(r.genericName ?? r.name),
+        packQuantity: String(r.packQuantity ?? '1 Pack'),
+        netWeightValue: Number(r.netWeightValue ?? 100),
+        netWeightUnit: String(r.netWeightUnit ?? 'g'),
+        unitPriceDisplay: String(r.unitPriceDisplay ?? ''),
+        mrpPaise: Number(r.mrpPaise),
+        sellingPricePaise: Number(r.sellingPricePaise),
+        prior30dLowestPaise: Number(r.prior30dLowestPaise ?? r.mrpPaise),
+        countryOfOrigin: String(r.countryOfOrigin ?? 'India'),
+        manufacturerDetails: String(r.sellerDisplayName ?? 'NIGHTBITE Supplier'),
+        importerDetails: null,
+        consumerCareEmail: String(r.consumerCareEmail ?? 'support@nightbite.example'),
+        consumerCarePhone: String(r.consumerCarePhone ?? '+91-0000000000'),
+        storageRequirements: String(r.storageRequirements ?? 'Store hygienically.'),
+        ingredientsText: String(r.ingredientsText ?? 'Approved ingredients.'),
+        allergens: [],
+        fssaiLicenseNumber: r.fssaiLicenseNumber ? String(r.fssaiLicenseNumber) : null,
+      },
+    }));
+    return { products };
   }
 
   @Post('products')

@@ -92,7 +92,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
       : [];
 
   const impulseItems = catalog
-    .filter((p) => p.inStock && p.fulfillmentSource === 'NIGHTBITE_STOCK' && p.disclosure.sellingPricePaise <= 6000)
+    .filter(
+      (p) =>
+        p.inStock &&
+        (p.availableQty === null || p.availableQty > 0) &&
+        !cartItems.some((c) => c.variantId === p.variantId) &&
+        p.fulfillmentSource === 'NIGHTBITE_STOCK' &&
+        p.disclosure.sellingPricePaise <= 6000,
+    )
     .slice(0, 3);
 
   const minOrderGap = pricing ? Math.max(0, selectedHostel.minOrderPaise - pricing.subtotalPaise) : selectedHostel.minOrderPaise;
@@ -438,24 +445,26 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 </div>
               )}
 
-              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 space-y-2.5">
-                <p className="text-xs font-extrabold text-[#111827]">Pair With Quick Snacks</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {impulseItems.map((p) => (
-                    <div key={p.id} className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-2 text-center space-y-1">
-                      <img src={p.imageUrl} alt={p.name} className="mx-auto h-10 w-10 object-contain" />
-                      <p className="line-clamp-1 text-[10px] font-bold text-[#111827]">{p.name}</p>
-                      <button
-                        type="button"
-                        onClick={() => addToCart(p)}
-                        className="w-full rounded-md border border-[#C2410C]/40 bg-[#FFF7ED] py-1 text-[10px] font-extrabold text-[#C2410C] hover:bg-[#C2410C] hover:text-white cursor-pointer"
-                      >
-                        + {formatInrPaise(p.disclosure.sellingPricePaise)}
-                      </button>
-                    </div>
-                  ))}
+              {impulseItems.length > 0 && (
+                <div className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 space-y-2.5">
+                  <p className="text-xs font-extrabold text-[#111827]">Pair With Quick Snacks</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {impulseItems.map((p) => (
+                      <div key={p.id} className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFC] p-2 text-center space-y-1">
+                        <img src={p.imageUrl} alt={p.name} className="mx-auto h-10 w-10 object-contain" />
+                        <p className="line-clamp-1 text-[10px] font-bold text-[#111827]">{p.name}</p>
+                        <button
+                          type="button"
+                          onClick={() => addToCart(p)}
+                          className="w-full rounded-md border border-[#C2410C]/40 bg-[#FFF7ED] py-1 text-[10px] font-extrabold text-[#C2410C] hover:bg-[#C2410C] hover:text-white cursor-pointer"
+                        >
+                          + {formatInrPaise(p.disclosure.sellingPricePaise)}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             {pricing && (
