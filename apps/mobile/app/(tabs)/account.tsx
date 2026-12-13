@@ -9,7 +9,7 @@ export default function MobileAccountScreen() {
   const { palette } = useMobileApp();
   const links: Array<{ label: string; route: string }> = [
     { label: 'Profile', route: '/account/profile' },
-    { label: 'Appearance (Midnight / Modern / System)', route: '/account/appearance' },
+    { label: 'Appearance & Language', route: '/account/appearance' },
     { label: 'Notifications', route: '/notifications' },
     { label: 'Privacy Controls (DPDP)', route: '/account/privacy' },
     { label: 'Security & Logout All', route: '/account/security' },

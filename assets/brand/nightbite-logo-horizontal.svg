@@ -1,8 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 96" fill="none" role="img" aria-label="NIGHTBITE Horizontal Logo">
-  <rect x="4" y="8" width="80" height="80" rx="20" fill="#101010"/>
-  <circle cx="44" cy="48" r="26" fill="#FF6B00"/>
-  <circle cx="57" cy="36" r="15" fill="#101010"/>
-  <path d="M58 29L60 34L65 36L60 38L58 43L56 38L51 36L56 34L58 29Z" fill="#FFC857"/>
-  <text x="102" y="54" fill="#FFFFFF" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-weight="800" font-size="38" letter-spacing="1.5">NIGHT<tspan fill="#FF6B00">BITE</tspan></text>
-  <text x="104" y="76" fill="#FFC857" font-family="'Inter', system-ui, sans-serif" font-weight="600" font-size="11" letter-spacing="3.2">EVERY CRAVING. ONE PLACE.</text>
+  <rect x="4" y="8" width="80" height="80" rx="22" fill="#F8CB46"/>
+  <path d="M26 70V26H35L53 54V26H62V70H53L35 42V70H26Z" fill="#181818"/>
+  <circle cx="67" cy="24" r="9" fill="#0C831F"/>
+  <text x="102" y="54" fill="#181818" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-weight="800" font-size="38" letter-spacing="1.2">NIGHT<tspan fill="#0C831F">BITE</tspan></text>
+  <text x="104" y="76" fill="#52525B" font-family="'Inter', system-ui, sans-serif" font-weight="700" font-size="11" letter-spacing="2.4">15-MIN CAMPUS STORE · ONE PLACE</text>
 </svg>

@@ -2,11 +2,13 @@
 
 import React, { useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, ShoppingBag, Truck } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ShoppingBag, Truck, Zap, Utensils, Sparkles } from 'lucide-react';
 import { NbProductCard } from '@nightbite/web-ui';
 import { CATEGORIES, HERO_BANNERS, SYNTHETIC_DEMO_CATALOG } from '@/data/catalog';
 import { useStore } from '@/components/StoreContext';
 import type { CatalogProductView } from '@nightbite/domain-types';
+
+type VerticalIntent = 'all' | 'fast_stock' | 'fresh_kitchen' | 'budget';
 
 function CategoryCarouselRow({
   title,
@@ -20,6 +22,8 @@ function CategoryCarouselRow({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const { cartItems, addToCart, decrementFromCart } = useStore();
 
+  if (products.length === 0) return null;
+
   const scrollBy = (offset: number) => {
     scrollerRef.current?.scrollBy({ left: offset, behavior: 'smooth' });
   };
@@ -27,14 +31,14 @@ function CategoryCarouselRow({
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="font-display text-base sm:text-lg font-extrabold tracking-tight">{title}</h3>
+        <h3 className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#181818]">{title}</h3>
         <div className="flex items-center gap-2">
           <div className="hidden sm:flex items-center gap-1">
             <button
               type="button"
               onClick={() => scrollBy(-420)}
               aria-label={`Scroll ${title} left`}
-              className="rounded-full border border-[var(--nb-border)] bg-[var(--nb-surface)] p-1.5 hover:border-[var(--nb-primary)] cursor-pointer"
+              className="rounded-full border border-[#E2E8F0] bg-white p-1.5 hover:border-[#0C831F] cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -42,12 +46,12 @@ function CategoryCarouselRow({
               type="button"
               onClick={() => scrollBy(420)}
               aria-label={`Scroll ${title} right`}
-              className="rounded-full border border-[var(--nb-border)] bg-[var(--nb-surface)] p-1.5 hover:border-[var(--nb-primary)] cursor-pointer"
+              className="rounded-full border border-[#E2E8F0] bg-white p-1.5 hover:border-[#0C831F] cursor-pointer"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
-          <Link href={seeAllHref} className="text-xs font-bold text-[var(--nb-primary-link)] hover:underline">
+          <Link href={seeAllHref} className="text-xs font-extrabold text-[#0C831F] hover:underline">
             see all
           </Link>
         </div>
@@ -75,19 +79,27 @@ function CategoryCarouselRow({
 
 export default function HomePage() {
   const [slideIdx, setSlideIdx] = useState(0);
+  const [intent, setIntent] = useState<VerticalIntent>('all');
 
   const activeBanner = HERO_BANNERS[slideIdx] ?? HERO_BANNERS[0];
 
-  const snacks = SYNTHETIC_DEMO_CATALOG.filter((p) => p.categorySlug === 'chips-crisps' || p.categorySlug === 'study-combos');
-  const drinksAndNoodles = SYNTHETIC_DEMO_CATALOG.filter((p) => p.categorySlug === 'cold-beverages' || p.categorySlug === 'instant-meals');
-  const chocolates = SYNTHETIC_DEMO_CATALOG.filter((p) => p.categorySlug === 'chocolates-sweets');
-  const freshMeals = SYNTHETIC_DEMO_CATALOG.filter((p) => p.fulfillmentSource === 'CANTEEN_FRESH');
+  const intentFiltered = SYNTHETIC_DEMO_CATALOG.filter((p) => {
+    if (intent === 'fast_stock') return p.fulfillmentSource === 'NIGHTBITE_STOCK';
+    if (intent === 'fresh_kitchen') return p.fulfillmentSource === 'CANTEEN_FRESH';
+    if (intent === 'budget') return p.disclosure.sellingPricePaise <= 5000;
+    return true;
+  });
+
+  const snacks = intentFiltered.filter((p) => p.categorySlug === 'chips-crisps' || p.categorySlug === 'study-combos');
+  const drinksAndNoodles = intentFiltered.filter((p) => p.categorySlug === 'cold-beverages' || p.categorySlug === 'instant-meals');
+  const chocolates = intentFiltered.filter((p) => p.categorySlug === 'chocolates-sweets');
+  const freshMeals = intentFiltered.filter((p) => p.fulfillmentSource === 'CANTEEN_FRESH');
 
   return (
-    <div className="mx-auto max-w-7xl space-y-8 px-4 pt-5 pb-8">
-      {/* 1. Compact 5:1 Promotional Banner Carousel */}
+    <div className="mx-auto max-w-7xl space-y-7 px-4 pt-5 pb-10">
+      {/* 1. Compact 5:1 Quick-Commerce Promotional Banner Carousel */}
       <section aria-label="Promotional highlights" className="space-y-3">
-        <div className="relative overflow-hidden rounded-xl sm:rounded-2xl border border-[var(--nb-border)] bg-[var(--nb-surface)]">
+        <div className="relative overflow-hidden rounded-2xl border border-[#E2E8F0] bg-[#F8CB46]">
           <Link href={activeBanner.href} className="block aspect-[5/1] min-h-[110px] w-full">
             <img
               src={activeBanner.imageUrl}
@@ -99,7 +111,7 @@ export default function HomePage() {
             type="button"
             onClick={() => setSlideIdx((i) => (i - 1 + HERO_BANNERS.length) % HERO_BANNERS.length)}
             aria-label="Previous banner"
-            className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-1.5 text-white hover:bg-black/75 cursor-pointer"
+            className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-1.5 text-[#181818] shadow-sm hover:bg-white cursor-pointer"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -107,7 +119,7 @@ export default function HomePage() {
             type="button"
             onClick={() => setSlideIdx((i) => (i + 1) % HERO_BANNERS.length)}
             aria-label="Next banner"
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-1.5 text-white hover:bg-black/75 cursor-pointer"
+            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-1.5 text-[#181818] shadow-sm hover:bg-white cursor-pointer"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -121,37 +133,70 @@ export default function HomePage() {
                 aria-label={`Slide ${idx + 1}`}
                 onClick={() => setSlideIdx(idx)}
                 className={`h-2 rounded-full transition-all cursor-pointer ${
-                  idx === slideIdx ? 'w-6 bg-[var(--nb-primary)]' : 'w-2 bg-white/60'
+                  idx === slideIdx ? 'w-6 bg-[#0C831F]' : 'w-2 bg-white/80'
                 }`}
               />
             ))}
           </div>
         </div>
 
-        {/* Quick Actions Bar (SHOP NOW + TRACK ORDER) */}
-        <div className="flex flex-wrap items-center gap-3">
-          <a
-            href="#available-products"
-            className="inline-flex h-[44px] items-center gap-2 rounded-xl bg-[var(--nb-primary)] px-5 text-xs font-extrabold tracking-wide text-[var(--nb-on-primary)] hover:brightness-105"
-          >
-            <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-            SHOP NOW
-          </a>
-          <Link
-            href="/orders"
-            className="inline-flex h-[44px] items-center gap-2 rounded-xl border border-[var(--nb-border)] bg-[var(--nb-bg)] px-5 text-xs font-extrabold tracking-wide hover:bg-[var(--nb-surface)]"
-          >
-            <Truck className="h-4 w-4 text-[var(--nb-primary)]" aria-hidden="true" />
-            TRACK ORDER
-          </Link>
+        {/* Zepto/Blinkit Intent Switcher + Quick Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="#available-products"
+              className="inline-flex h-[42px] items-center gap-2 rounded-xl bg-[#0C831F] px-5 text-xs font-extrabold tracking-wide text-white hover:bg-[#0A6E1A]"
+            >
+              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+              SHOP NOW
+            </a>
+            <Link
+              href="/orders"
+              className="inline-flex h-[42px] items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-5 text-xs font-extrabold tracking-wide text-[#181818] hover:bg-[#F4F6FB]"
+            >
+              <Truck className="h-4 w-4 text-[#0C831F]" aria-hidden="true" />
+              TRACK ORDER
+            </Link>
+          </div>
+
+          <div role="tablist" aria-label="Storefront verticals" className="flex flex-wrap gap-1.5 text-xs font-bold">
+            {[
+              { id: 'all' as const, label: 'All Cravings', icon: <Sparkles className="h-3.5 w-3.5" /> },
+              { id: 'fast_stock' as const, label: '15-Min Store', icon: <Zap className="h-3.5 w-3.5" /> },
+              { id: 'fresh_kitchen' as const, label: 'Fresh Kitchen', icon: <Utensils className="h-3.5 w-3.5" /> },
+              { id: 'budget' as const, label: 'Under ₹50', icon: null },
+            ].map((pill) => {
+              const active = intent === pill.id;
+              const isCafe = pill.id === 'fresh_kitchen';
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setIntent(pill.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 transition-colors cursor-pointer ${
+                    active
+                      ? isCafe
+                        ? 'bg-[#3C006B] text-white'
+                        : 'bg-[#181818] text-white'
+                      : 'border border-[#E2E8F0] bg-[#F4F6FB] text-[#4B5563] hover:text-[#181818]'
+                  }`}
+                >
+                  {pill.icon}
+                  {pill.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* 2. Shop by Category (3 cols mobile -> 6 cols desktop, compact square-ish cards) */}
+      {/* 2. Shop by Category (Blinkit Cool-Gray Tray Tiles) */}
       <section aria-labelledby="cat-heading" className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 id="cat-heading" className="font-display text-lg sm:text-xl font-extrabold">Shop by Category</h2>
-          <Link href="/browse" className="text-xs font-bold text-[var(--nb-primary-link)] hover:underline">
+          <h2 id="cat-heading" className="font-display text-lg sm:text-xl font-extrabold text-[#181818]">Shop by Category</h2>
+          <Link href="/browse" className="text-xs font-extrabold text-[#0C831F] hover:underline">
             see all
           </Link>
         </div>
@@ -160,12 +205,12 @@ export default function HomePage() {
             <Link
               key={cat.slug}
               href={`/categories/${cat.slug}`}
-              className="group flex flex-col items-center rounded-2xl border border-[var(--nb-border)] bg-[var(--nb-bg)] p-3 text-center transition-colors hover:border-[var(--nb-primary)]"
+              className="group flex flex-col items-center rounded-2xl border border-[#E2E8F0] bg-white p-3 text-center transition-all hover:border-[#0C831F]"
             >
-              <div className="aspect-square w-full overflow-hidden rounded-xl bg-[var(--nb-surface)] p-2 flex items-center justify-center">
+              <div className="aspect-square w-full overflow-hidden rounded-xl bg-[#F4F6FB] p-2.5 flex items-center justify-center">
                 <img src={cat.imageUrl} alt={cat.name} className="h-full w-full object-contain group-hover:scale-105 transition-transform" />
               </div>
-              <span className="mt-2 text-[11px] font-extrabold tracking-wide text-[var(--nb-text)]">
+              <span className="mt-2 text-[11px] font-extrabold tracking-wide text-[#181818]">
                 {cat.name}
               </span>
             </Link>
@@ -173,11 +218,11 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 3. Available Products — Horizontal Category Shelves */}
+      {/* 3. Available Products — Horizontal Quick-Commerce Shelves */}
       <section id="available-products" aria-labelledby="avail-heading" className="space-y-7 pt-2">
-        <div className="flex items-center justify-between border-b border-[var(--nb-border)] pb-2">
-          <h2 id="avail-heading" className="font-display text-lg sm:text-xl font-extrabold">Available Products</h2>
-          <Link href="/browse" className="text-xs font-bold text-[var(--nb-primary-link)] hover:underline">
+        <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
+          <h2 id="avail-heading" className="font-display text-lg sm:text-xl font-extrabold text-[#181818]">Available Products</h2>
+          <Link href="/browse" className="text-xs font-extrabold text-[#0C831F] hover:underline">
             view full catalog
           </Link>
         </div>

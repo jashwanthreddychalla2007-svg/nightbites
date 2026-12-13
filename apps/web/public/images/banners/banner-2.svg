@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 250" fill="none" role="img" aria-label="Study Session Snacks and Cold Brew Banner">
-  <rect width="1250" height="250" rx="20" fill="#FF6500"/>
-  <circle cx="1140" cy="125" r="150" fill="#101010" opacity="0.14"/>
-  <rect x="48" y="34" width="220" height="30" rx="15" fill="#101010"/>
-  <text x="158" y="54" text-anchor="middle" fill="#FFC857" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="13">STUDY-SESSION SPECIALS</text>
-  <text x="48" y="122" fill="#101010" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="42">CHILLED COLD BREW &amp; CRUNCH PACKS</text>
-  <text x="48" y="164" fill="#18181B" font-family="Inter, sans-serif" font-weight="600" font-size="20">Use code WELCOME20 for 20% off (up to ₹40) on your first campus order.</text>
-  <rect x="48" y="186" width="210" height="34" rx="10" fill="#101010"/>
-  <text x="153" y="208" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-weight="700" font-size="13">TRANSPARENT 30D PRICING</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 250" fill="none" role="img" aria-label="NIGHTBITE Fresh Canteen Kitchen Banner">
+  <rect width="1250" height="250" rx="20" fill="#3C006B"/>
+  <circle cx="1140" cy="125" r="150" fill="#F8CB46" opacity="0.18"/>
+  <rect x="48" y="34" width="230" height="30" rx="15" fill="#F8CB46"/>
+  <text x="163" y="54" text-anchor="middle" fill="#181818" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="13">NIGHTBITE FRESH KITCHEN</text>
+  <text x="48" y="122" fill="#FFFFFF" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="42">HOT PANEER WRAPS &amp; CHEESE MAGGI</text>
+  <text x="48" y="164" fill="#E9D5FF" font-family="Inter, sans-serif" font-weight="600" font-size="20">Prepared fresh by approved campus canteens — pair with cold drinks in 1 order.</text>
+  <rect x="48" y="186" width="215" height="34" rx="10" fill="#0C831F"/>
+  <text x="155" y="208" text-anchor="middle" fill="#FFFFFF" font-family="Inter, sans-serif" font-weight="800" font-size="13">CUSTOMIZE SPICE &amp; CUTLERY</text>
 </svg>

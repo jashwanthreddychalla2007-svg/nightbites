@@ -1,6 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="NIGHTBITE Compact Mark">
-  <rect width="64" height="64" rx="16" fill="#FF6B00"/>
-  <circle cx="32" cy="32" r="20" fill="#101010"/>
-  <circle cx="42" cy="22" r="11" fill="#FF6B00"/>
-  <path d="M43 17L44.5 20.5L48 22L44.5 23.5L43 27L41.5 23.5L38 22L41.5 20.5L43 17Z" fill="#FFC857"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="NIGHTBITE Quick-Commerce Mark">
+  <rect width="64" height="64" rx="16" fill="#F8CB46"/>
+  <path d="M18 44V20H25L39 36V20H46V44H39L25 28V44H18Z" fill="#181818"/>
+  <circle cx="48" cy="16" r="6" fill="#0C831F"/>
 </svg>

@@ -10,6 +10,10 @@ export interface NightbiteThemePalette {
   primary: string;
   onPrimary: string;
   primaryLink: string;
+  brandYellow: string;
+  onBrandYellow: string;
+  cafePlum: string;
+  cafeTint: string;
   accent: string;
   onAccent: string;
   textPrimary: string;
@@ -21,50 +25,37 @@ export interface NightbiteThemePalette {
   vegGreen: string;
 }
 
-export const MIDNIGHT_PREMIUM_THEME: NightbiteThemePalette = {
-  mode: 'midnight',
-  bg: '#101010',
-  bgElevated: '#171717',
-  surface: '#222222',
-  surfaceHover: '#2C2C2C',
-  border: '#343434',
-  primary: '#FF6B00',
-  onPrimary: '#101010', // 6.68:1 contrast ratio on #FF6B00 (WCAG AA/AAA)
-  primaryLink: '#FF8A33', // 6.9:1 on #101010
-  accent: '#FFC857',
-  onAccent: '#101010',
-  textPrimary: '#FFFFFF',
-  textSecondary: '#D4D4D8',
-  textMuted: '#A1A1AA',
-  success: '#34D399',
-  warning: '#FBBF24',
-  danger: '#F87171',
-  vegGreen: '#22C55E',
-};
-
-export const MODERN_COMMERCE_THEME: NightbiteThemePalette = {
+/**
+ * Blinkit & Zepto Inspired Quick-Commerce Daylight Design System
+ * Clean #FFFFFF canvas, #F4F6FB cool trays, #0C831F action green, #F8CB46 speed yellow, #4C1D95 canteen plum.
+ */
+export const QUICK_COMMERCE_THEME: NightbiteThemePalette = {
   mode: 'modern',
   bg: '#FFFFFF',
-  bgElevated: '#FAFAFA',
-  surface: '#F5F5F5',
-  surfaceHover: '#EAEAEA',
-  border: '#E4E4E7',
-  primary: '#FF6500',
-  onPrimary: '#141414', // 6.5:1 contrast ratio on #FF6500 (WCAG AA/AAA)
-  primaryLink: '#B84300', // 5.7:1 on #FFFFFF (WCAG AA)
-  accent: '#FFE4CC',
-  onAccent: '#202020',
-  textPrimary: '#202020',
-  textSecondary: '#52525B',
-  textMuted: '#71717A',
-  success: '#15803D',
+  bgElevated: '#F8FAFC',
+  surface: '#F4F6FB',
+  surfaceHover: '#E9EEF6',
+  border: '#E2E8F0',
+  primary: '#0C831F', // 4.97:1 contrast with #FFFFFF text (WCAG AA)
+  onPrimary: '#FFFFFF',
+  primaryLink: '#0C831F',
+  brandYellow: '#F8CB46', // 12.1:1 contrast with #181818 text (WCAG AAA)
+  onBrandYellow: '#181818',
+  cafePlum: '#4C1D95',
+  cafeTint: '#F5F3FF',
+  accent: '#FEF3C7',
+  onAccent: '#181818',
+  textPrimary: '#181818',
+  textSecondary: '#4B5563',
+  textMuted: '#6B7280',
+  success: '#0C831F',
   warning: '#B45309',
-  danger: '#B91C1C',
-  vegGreen: '#15803D',
+  danger: '#DC2626',
+  vegGreen: '#0C831F',
 };
 
 export const TYPOGRAPHY_SCALE = {
-  fontDisplay: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
+  fontDisplay: '"Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif',
   fontBody: '"Inter", system-ui, -apple-system, sans-serif',
 } as const;
 

@@ -1,10 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" role="img" aria-label="NIGHTBITE Primary Emblem">
-  <rect width="256" height="256" rx="56" fill="#101010"/>
-  <circle cx="128" cy="128" r="78" fill="#FF6B00"/>
-  <!-- Crescent bite cutout symbolizing late-night cravings -->
-  <circle cx="164" cy="96" r="46" fill="#101010"/>
-  <!-- Warm golden star spark inside crescent -->
-  <path d="M168 78L173 91L186 96L173 101L168 114L163 101L150 96L163 91L168 78Z" fill="#FFC857"/>
-  <!-- Geometric NB monogram notch -->
-  <path d="M84 156V102H98L124 138V102H138V156H124L98 120V156H84Z" fill="#101010"/>
+  <rect width="256" height="256" rx="56" fill="#F8CB46"/>
+  <path d="M72 176V80H100L156 144V80H184V176H156L100 112V176H72Z" fill="#181818"/>
+  <circle cx="192" cy="64" r="24" fill="#0C831F"/>
+  <path d="M182 64L190 72L204 56" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

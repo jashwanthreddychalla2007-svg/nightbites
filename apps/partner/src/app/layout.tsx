@@ -5,8 +5,8 @@ export const metadata = { title: 'NIGHTBITE Partner Portal', robots: 'noindex, n
 
 export default function PartnerLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN" data-theme="midnight">
-      <body className="min-h-screen bg-[var(--nb-bg)] text-[var(--nb-text)]">{children}</body>
+    <html lang="en-IN" data-theme="modern">
+      <body className="min-h-screen bg-white text-[#181818]">{children}</body>
     </html>
   );
 }

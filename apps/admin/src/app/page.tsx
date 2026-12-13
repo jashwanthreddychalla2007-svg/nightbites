@@ -3,11 +3,10 @@
 import React, { useState } from 'react';
 import { DEFAULT_PILOT_ASSUMPTIONS } from '@nightbite/business-rules';
 import { formatInrPaise } from '@nightbite/localization';
-import { NbButton, NbThemeSwitcher } from '@nightbite/web-ui';
+import { NbButton } from '@nightbite/web-ui';
 import type { ThemeMode } from '@nightbite/domain-types';
 
 export default function SuperAdminPage() {
-  const [theme, setTheme] = useState<ThemeMode>('midnight');
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [campusSuspended, setCampusSuspended] = useState(false);
   const [commissionBps, setCommissionBps] = useState(DEFAULT_PILOT_ASSUMPTIONS.defaultCommissionBps);
@@ -22,13 +21,9 @@ export default function SuperAdminPage() {
           <span className="text-xs font-bold text-[var(--nb-warning)]">SUPER ADMIN CONTROL CENTER · MFA REQUIRED · DEMO DATA LABELED</span>
           <h1 className="text-2xl font-extrabold">NIGHTBITE Governance, Analytics &amp; Configuration</h1>
         </div>
-        <NbThemeSwitcher
-          theme={theme}
-          onChange={(next) => {
-            setTheme(next);
-            document.documentElement.setAttribute('data-theme', next === 'system' ? 'midnight' : next);
-          }}
-        />
+        <span className="inline-flex items-center rounded-lg bg-[#DCFCE7] px-2.5 py-1 text-[11px] font-bold text-[#0C831F]">
+          Admin Operations
+        </span>
       </header>
 
       {/* Business Analytics Overview (Synthetic Demo Labeled) */}

@@ -1,20 +1,16 @@
 /**
  * Playwright E2E + WCAG 2.2 AA Accessibility Spec
- * Covers: guest browsing, BH13 selection, search, unified cart, dual-theme switch
- * without cart loss, sandbox checkout, tracking, privacy & account deletion.
+ * Covers: guest browsing, BH13 selection, search, unified cart, Quick-Commerce Light theme,
+ * sandbox checkout, tracking, privacy & account deletion.
  */
 import { test, expect } from '@playwright/test';
 
-test('end-to-end campus shopping, theme switching, and sandbox checkout', async ({ page }) => {
+test('end-to-end campus shopping and sandbox checkout', async ({ page }) => {
   await page.goto('http://localhost:3000/');
-  await expect(page.getByText('Every Craving.')).toBeVisible();
+  await expect(page.getByText('15-Min Campus Store')).toBeVisible();
 
-  // Add packaged snack + fresh canteen meal to unified cart
+  // Add packaged snack or fresh canteen meal to unified cart
   await page.getByRole('button', { name: 'Add' }).first().click();
-
-  // Switch theme to Modern Commerce and verify cart persists without losing items
-  await page.getByRole('button', { name: 'Modern' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'modern');
   await expect(page.getByLabel(/Open cart with 1 items/)).toBeVisible();
 
   // Proceed to checkout

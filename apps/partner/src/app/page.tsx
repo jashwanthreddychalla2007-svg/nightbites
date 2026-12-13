@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { calculatePartnerCommissionSplit } from '@nightbite/business-rules';
 import { formatInrPaise } from '@nightbite/localization';
-import { NbButton, NbThemeSwitcher } from '@nightbite/web-ui';
+import { NbButton } from '@nightbite/web-ui';
 import type { ThemeMode } from '@nightbite/domain-types';
 
 interface PartnerOrder {
@@ -15,7 +15,6 @@ interface PartnerOrder {
 }
 
 export default function PartnerPortalPage() {
-  const [theme, setTheme] = useState<ThemeMode>('midnight');
   const [acceptingOrders, setAcceptingOrders] = useState(true);
   const [capacityMax, setCapacityMax] = useState(15);
   const [menuAvailability, setMenuAvailability] = useState({
@@ -42,13 +41,9 @@ export default function PartnerPortalPage() {
           <h1 className="text-2xl font-extrabold">Hostel Courtyard Kitchen (Demo)</h1>
           <p className="text-xs text-[var(--nb-text-muted)]">FSSAI: 22126063000001 (Demo) · Default Proposed Commission: 12% (Configurable)</p>
         </div>
-        <NbThemeSwitcher
-          theme={theme}
-          onChange={(next) => {
-            setTheme(next);
-            document.documentElement.setAttribute('data-theme', next === 'system' ? 'midnight' : next);
-          }}
-        />
+        <span className="inline-flex items-center rounded-lg bg-[#DCFCE7] px-2.5 py-1 text-[11px] font-bold text-[#0C831F]">
+          Partner Live Portal
+        </span>
       </header>
 
       <section className="grid gap-4 sm:grid-cols-3">

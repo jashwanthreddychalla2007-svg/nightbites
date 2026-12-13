@@ -8,7 +8,7 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
-      "backgroundColor": "#101010",
+      "backgroundColor": "#F8CB46",
       "resizeMode": "contain"
     },
     "android": {
@@ -17,7 +17,7 @@
       "edgeToEdgeEnabled": true,
       "allowBackup": false,
       "adaptiveIcon": {
-        "backgroundColor": "#101010"
+        "backgroundColor": "#F8CB46"
       },
       "permissions": [
         "android.permission.INTERNET",

@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 250" fill="none" role="img" aria-label="Freshly Prepared Canteen Meals Banner">
-  <rect width="1250" height="250" rx="20" fill="#18181B"/>
-  <rect x="48" y="34" width="250" height="30" rx="15" fill="#FFC857"/>
-  <text x="173" y="54" text-anchor="middle" fill="#101010" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="13">FRESH FROM CAMPUS CANTEENS</text>
-  <text x="48" y="122" fill="#FFFFFF" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="42">HOT WRAPS &amp; DOUBLE-CHEESE MAGGI</text>
-  <text x="48" y="164" fill="#D4D4D8" font-family="Inter, sans-serif" font-weight="500" font-size="20">Combine 1 canteen meal with packaged NIGHTBITE stock in one unified checkout.</text>
-  <rect x="48" y="186" width="230" height="34" rx="10" fill="#FF6B00"/>
-  <text x="163" y="208" text-anchor="middle" fill="#101010" font-family="Inter, sans-serif" font-weight="800" font-size="13">6-DIGIT OTP GATE HANDOVER</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 250" fill="none" role="img" aria-label="NIGHTBITE Student Budget Picks Banner">
+  <rect width="1250" height="250" rx="20" fill="#0C831F"/>
+  <rect x="48" y="34" width="235" height="30" rx="15" fill="#FFFFFF"/>
+  <text x="165" y="54" text-anchor="middle" fill="#0C831F" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="13">CAMPUS VALUE · UNDER ₹85</text>
+  <text x="48" y="122" fill="#FFFFFF" font-family="Plus Jakarta Sans, sans-serif" font-weight="800" font-size="42">CHIPS, COLD BREW &amp; CUP NOODLES</text>
+  <text x="48" y="164" fill="#DCFCE7" font-family="Inter, sans-serif" font-weight="600" font-size="20">Transparent MRP, unit price &amp; 30-day prior price on every pack. Zero hidden fees.</text>
+  <rect x="48" y="186" width="205" height="34" rx="10" fill="#F8CB46"/>
+  <text x="150" y="208" text-anchor="middle" fill="#181818" font-family="Inter, sans-serif" font-weight="800" font-size="13">BROWSE STUDY COMBOS</text>
 </svg>

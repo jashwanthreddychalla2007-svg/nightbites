@@ -1,46 +1,27 @@
-/* NIGHTBITE Semantic Dual-Theme Tokens (Midnight Premium & Modern Commerce) */
-:root,
-[data-theme="midnight"] {
-  --nb-bg: #101010;
-  --nb-bg-elevated: #171717;
-  --nb-surface: #222222;
-  --nb-surface-hover: #2c2c2c;
-  --nb-border: #343434;
-  --nb-primary: #ff6b00;
-  --nb-on-primary: #101010;
-  --nb-primary-link: #ff8a33;
-  --nb-accent: #ffc857;
-  --nb-on-accent: #101010;
-  --nb-text: #ffffff;
-  --nb-text-secondary: #d4d4d8;
-  --nb-text-muted: #a1a1aa;
-  --nb-success: #34d399;
-  --nb-warning: #fbbf24;
-  --nb-danger: #f87171;
-  --nb-veg: #22c55e;
-  --nb-focus-ring: #ffc857;
-  color-scheme: dark;
-}
-
-[data-theme="modern"] {
+/* NIGHTBITE Quick-Commerce Theme (Single Unified Blinkit + Zepto Inspired Palette) */
+:root {
   --nb-bg: #ffffff;
-  --nb-bg-elevated: #fafafa;
-  --nb-surface: #f5f5f5;
-  --nb-surface-hover: #eaeaea;
-  --nb-border: #e4e4e7;
-  --nb-primary: #ff6500;
-  --nb-on-primary: #141414;
-  --nb-primary-link: #b84300;
-  --nb-accent: #ffe4cc;
-  --nb-on-accent: #202020;
-  --nb-text: #202020;
-  --nb-text-secondary: #52525b;
-  --nb-text-muted: #71717a;
-  --nb-success: #15803d;
+  --nb-bg-elevated: #f8fafc;
+  --nb-surface: #f4f6fb;
+  --nb-surface-hover: #e9eef6;
+  --nb-border: #e2e8f0;
+  --nb-primary: #0c831f;
+  --nb-on-primary: #ffffff;
+  --nb-primary-link: #0c831f;
+  --nb-brand-yellow: #f8cb46;
+  --nb-on-brand-yellow: #181818;
+  --nb-cafe-plum: #4c1d95;
+  --nb-cafe-tint: #f5f3ff;
+  --nb-accent: #fef3c7;
+  --nb-on-accent: #181818;
+  --nb-text: #181818;
+  --nb-text-secondary: #4b5563;
+  --nb-text-muted: #6b7280;
+  --nb-success: #0c831f;
   --nb-warning: #b45309;
-  --nb-danger: #b91c1c;
-  --nb-veg: #15803d;
-  --nb-focus-ring: #202020;
+  --nb-danger: #dc2626;
+  --nb-veg: #0c831f;
+  --nb-focus-ring: #0c831f;
   color-scheme: light;
 }
 

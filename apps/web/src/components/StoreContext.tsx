@@ -89,18 +89,12 @@ interface StoreContextValue {
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
-function applyThemeToDom(mode: ThemeMode) {
-  const resolved =
-    mode === 'system'
-      ? window.matchMedia('(prefers-color-scheme: light)').matches
-        ? 'modern'
-        : 'midnight'
-      : mode;
-  document.documentElement.setAttribute('data-theme', resolved);
+function applyThemeToDom(_mode: ThemeMode) {
+  document.documentElement.setAttribute('data-theme', 'modern');
 }
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>('midnight');
+  const [theme, setThemeState] = useState<ThemeMode>('modern');
   const [locale, setLocaleState] = useState<SupportedLocale>('en-IN');
   const [apiConnected, setApiConnected] = useState(false);
   const [catalog] = useState<CatalogProductView[]>(SYNTHETIC_DEMO_CATALOG);
@@ -122,9 +116,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   useEffect(() => {
-    const savedTheme = (localStorage.getItem('nb_theme') as ThemeMode | null) ?? 'midnight';
-    setThemeState(savedTheme);
-    applyThemeToDom(savedTheme);
+    setThemeState('modern');
+    applyThemeToDom('modern');
 
     const savedCart = localStorage.getItem('nb_cart_v1');
     if (savedCart) {

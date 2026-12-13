@@ -1,11 +1,11 @@
 {
   "name": "NIGHTBITE — Every Craving. One Place.",
   "short_name": "NIGHTBITE",
-  "description": "Campus snacks, beverages, and fresh canteen meals delivered to approved hostel handover points.",
+  "description": "15-minute campus snacks, beverages, and fresh canteen meals delivered to approved hostel handover points.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#101010",
-  "theme_color": "#FF6B00",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0C831F",
   "icons": [
     {
       "src": "/images/brand/nightbite-logo-compact.svg",
