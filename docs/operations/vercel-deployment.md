@@ -7,7 +7,7 @@
 ---
 
 ## 2. Step-by-Step Vercel Setup for `apps/web`
-1. Go to **Vercel → Add New Project** and import `jashwanthreddychalla197-tech/nightbite`.
+1. Go to **Vercel → Add New Project** and import `jashwanthreddychalla2007-svg/nightbites`.
 2. Under **Root Directory**, click **Edit** and select:
    ```text
    apps/web
