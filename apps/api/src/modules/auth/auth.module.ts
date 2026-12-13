@@ -59,6 +59,77 @@ export class AuthController {
     };
   }
 
+  @Post('google-verify')
+  @UseGuards(RateLimitGuard)
+  async verifyGoogleIdToken(
+    @Body() body: { idToken?: string },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const idToken = typeof body.idToken === 'string' ? body.idToken.trim() : '';
+    if (!idToken) {
+      throw new ForbiddenException({ code: 'MISSING_GOOGLE_TOKEN', message: 'Google id_token is required.' });
+    }
+
+    const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+    if (!verifyRes.ok) {
+      throw new ForbiddenException({ code: 'INVALID_GOOGLE_TOKEN', message: 'Google token verification failed.' });
+    }
+    const claims = (await verifyRes.json()) as {
+      aud?: string;
+      email?: string;
+      email_verified?: string | boolean;
+      name?: string;
+    };
+
+    const expectedAud = process.env.GOOGLE_CLIENT_ID ?? process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    if (expectedAud && !expectedAud.includes('REPLACE_WITH') && claims.aud !== expectedAud) {
+      throw new ForbiddenException({ code: 'GOOGLE_AUDIENCE_MISMATCH', message: 'Google token client ID mismatch.' });
+    }
+    const emailVerified = claims.email_verified === true || claims.email_verified === 'true';
+    const email = String(claims.email ?? '').trim().toLowerCase();
+    if (!email || !emailVerified) {
+      throw new ForbiddenException({ code: 'GOOGLE_EMAIL_UNVERIFIED', message: 'Verified Google email required.' });
+    }
+
+    const fullName = String(claims.name ?? email.split('@')[0] ?? 'Customer').trim();
+    const existing = await this.db.query<{ id: string }>('SELECT id FROM profiles WHERE email = $1', [email]);
+    let userId: string;
+    if (existing.rowCount === 0) {
+      const created = await this.db.query<{ id: string }>(
+        `INSERT INTO profiles (email, full_name) VALUES ($1, $2) RETURNING id`,
+        [email, fullName],
+      );
+      userId = created.rows[0]!.id;
+      await this.db.query('INSERT INTO user_preferences (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [userId]);
+    } else {
+      userId = existing.rows[0]!.id;
+      await this.db.query('UPDATE profiles SET full_name = COALESCE(NULLIF($2, \'\'), full_name) WHERE id = $1', [
+        userId,
+        fullName,
+      ]);
+    }
+
+    const accessToken = this.signDevJwt({
+      sub: userId,
+      roles: ['customer'],
+      aal: 'aal1',
+      exp: Math.floor(Date.now() / 1000) + 3600 * 24,
+    });
+
+    res.cookie('nb_access_token', accessToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 24 * 3600 * 1000,
+    });
+
+    return {
+      verified: true,
+      accessToken,
+      user: { id: userId, email, fullName },
+    };
+  }
+
   /**
    * Sandbox/development session helper for automated tests and local review only.
    * Hard-blocked whenever NODE_ENV === 'production'.

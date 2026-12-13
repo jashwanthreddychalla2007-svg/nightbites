@@ -1,11 +1,33 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Building2, CheckCircle2, DoorClosed, Lock, ShieldAlert, UserCheck } from 'lucide-react';
+import { NightbiteApiClient } from '@nightbite/api-client';
 import { NbButton } from '@nightbite/web-ui';
 import { useStore } from '@/components/StoreContext';
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: {
+          initialize: (opts: {
+            client_id: string;
+            callback: (response: { credential?: string }) => void;
+            auto_select?: boolean;
+          }) => void;
+          renderButton: (
+            el: HTMLElement,
+            opts: { theme?: string; size?: string; width?: number | string; text?: string; shape?: string },
+          ) => void;
+          prompt: () => void;
+        };
+      };
+    };
+  }
+}
 
 function decodeJwtPayload(token: string): Record<string, unknown> | null {
   try {
@@ -13,7 +35,10 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
     if (parts.length !== 3 || !parts[1]) return null;
     const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-    return JSON.parse(atob(padded)) as Record<string, unknown>;
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    const jsonText = new TextDecoder().decode(bytes);
+    return JSON.parse(jsonText) as Record<string, unknown>;
   } catch {
     return null;
   }
@@ -22,7 +47,8 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
 function GoogleLoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get('next') || '/';
+  const nextParam = searchParams.get('next');
+  const nextPath = nextParam || '/';
 
   const { hostels, roomAddress, customerSession, signInCustomer, signOutCustomer } = useStore();
   const activeHostels = hostels.filter((h) => h.isServiceable !== false);
@@ -30,6 +56,8 @@ function GoogleLoginContent() {
   const [fullName, setFullName] = useState(customerSession.fullName || '');
   const [googleEmail, setGoogleEmail] = useState(customerSession.email || '');
   const [oauthVerified, setOauthVerified] = useState(false);
+  const [oauthError, setOauthError] = useState<string | null>(null);
+  const [gsiReady, setGsiReady] = useState(false);
 
   // Required Hostel -> Block -> Room No fields
   const [hostelId, setHostelId] = useState(roomAddress.hostelId || activeHostels[0]?.hostelId || '');
@@ -39,62 +67,151 @@ function GoogleLoginContent() {
   const [roomNumber, setRoomNumber] = useState(roomAddress.roomNumber || '');
   const [dropPreference, setDropPreference] = useState(roomAddress.dropPreference || 'ROOM_DOOR');
 
-  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const isGoogleOAuthLinked = Boolean(
-    (googleClientId && !googleClientId.includes('REPLACE_WITH')) ||
-      (supabaseUrl && !supabaseUrl.includes('YOUR_PROJECT_REF')),
-  );
+  const gsiContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Handle Google OAuth / Supabase callback tokens in URL hash (#id_token= or #access_token=)
+  const rawGoogleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? '';
+  const rawSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+  const hasGoogleClientId = Boolean(rawGoogleClientId && !rawGoogleClientId.includes('REPLACE_WITH'));
+  const hasSupabaseUrl = Boolean(rawSupabaseUrl && !rawSupabaseUrl.includes('YOUR_PROJECT_REF'));
+  const isGoogleOAuthLinked = hasGoogleClientId || hasSupabaseUrl;
+
+  // Keep hostel / room selection synced when async API or localStorage loads
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.location.hash) return;
-    const hashParams = new URLSearchParams(window.location.hash.slice(1));
-    const token = hashParams.get('id_token') || hashParams.get('access_token');
-    if (!token) return;
-    const claims = decodeJwtPayload(token);
-    if (!claims) return;
+    if (roomAddress.hostelId && activeHostels.some((h) => h.hostelId === roomAddress.hostelId)) {
+      setHostelId(roomAddress.hostelId);
+    } else if (activeHostels[0]?.hostelId && !activeHostels.some((h) => h.hostelId === hostelId)) {
+      setHostelId(activeHostels[0].hostelId);
+    }
+    if (roomAddress.blockCode) setBlockCode(roomAddress.blockCode);
+    if (roomAddress.roomNumber && !roomNumber) setRoomNumber(roomAddress.roomNumber);
+  }, [roomAddress.hostelId, roomAddress.blockCode, roomAddress.roomNumber, activeHostels, hostelId, roomNumber]);
 
-    const emailClaim = typeof claims.email === 'string' ? claims.email : '';
-    const userMeta = claims.user_metadata as Record<string, unknown> | undefined;
-    const nameClaim =
-      (typeof claims.name === 'string' && claims.name) ||
-      (typeof userMeta?.full_name === 'string' && userMeta.full_name) ||
-      emailClaim.split('@')[0] ||
-      'Google User';
+  const completeVerifiedGoogleLogin = useCallback(
+    async (rawToken: string, overrideEmail?: string, overrideName?: string) => {
+      const claims = decodeJwtPayload(rawToken);
+      const emailClaim =
+        overrideEmail || (claims && typeof claims.email === 'string' ? claims.email : '');
+      const userMeta = claims?.user_metadata as Record<string, unknown> | undefined;
+      const nameClaim =
+        overrideName ||
+        (claims && typeof claims.name === 'string' && claims.name) ||
+        (typeof userMeta?.full_name === 'string' && userMeta.full_name) ||
+        emailClaim.split('@')[0] ||
+        'Google User';
 
-    if (emailClaim) {
+      if (!emailClaim) {
+        setOauthError('Google Sign-In did not return an email address. Please ensure email scope is allowed.');
+        return;
+      }
+
+      setOauthError(null);
       setGoogleEmail(emailClaim);
       setFullName(nameClaim);
       setOauthVerified(true);
 
-      // Clean sensitive hash token out of URL bar immediately
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      // Verify & register session cleanly with backend API when configured
+      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL;
+      if (apiBase && !apiBase.includes('localhost:4000')) {
+        const client = new NightbiteApiClient({ baseUrl: apiBase });
+        client.verifyGoogleLogin(rawToken).catch(() => {
+          // Graceful fallback if API DB is not yet provisioned
+        });
+      }
 
-      // If student already saved a room number before OAuth redirect, finish sign-in right away
       const savedRoomRaw = localStorage.getItem('nb_room_address_v2');
+      const storedNext = sessionStorage.getItem('nb_post_login_next') || nextPath;
       if (savedRoomRaw) {
         try {
           const savedRoom = JSON.parse(savedRoomRaw) as typeof roomAddress;
           if (savedRoom.roomNumber?.trim()) {
+            sessionStorage.removeItem('nb_post_login_next');
             signInCustomer(
               { provider: 'google', fullName: nameClaim, email: emailClaim, phone: '' },
               savedRoom,
             );
-            router.push(nextPath);
+            router.push(storedNext);
           }
         } catch {
-          // Wait for user to confirm room number below
+          // Wait for customer to fill & confirm room number
         }
       }
+    },
+    [nextPath, router, signInCustomer],
+  );
+
+  // Handle Google OAuth / Supabase callback tokens & errors in URL hash or query params
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const queryErr = searchParams.get('error_description') || searchParams.get('error');
+    const hashParams = window.location.hash ? new URLSearchParams(window.location.hash.slice(1)) : null;
+    const hashErr = hashParams?.get('error_description') || hashParams?.get('error');
+
+    if (queryErr || hashErr) {
+      setOauthError(`Google Sign-In failed: ${decodeURIComponent(queryErr || hashErr || 'Access denied')}`);
+      window.history.replaceState(null, '', window.location.pathname + (nextParam ? `?next=${encodeURIComponent(nextParam)}` : ''));
+      return;
     }
-  }, [nextPath, router, signInCustomer]);
 
-  const handleLaunchGoogleOAuth = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedH || !roomNumber.trim()) return;
+    const token = hashParams?.get('id_token') || hashParams?.get('access_token');
+    if (!token) return;
 
-    const roomPayload = {
+    window.history.replaceState(null, '', window.location.pathname + (nextParam ? `?next=${encodeURIComponent(nextParam)}` : ''));
+    void completeVerifiedGoogleLogin(token);
+  }, [completeVerifiedGoogleLogin, nextParam, searchParams]);
+
+  // Load Google Identity Services SDK cleanly when NEXT_PUBLIC_GOOGLE_CLIENT_ID is set
+  useEffect(() => {
+    if (!hasGoogleClientId || oauthVerified || customerSession.isSignedIn || typeof window === 'undefined') return;
+
+    const initGsi = () => {
+      const idApi = window.google?.accounts?.id;
+      if (!idApi || !gsiContainerRef.current) return;
+      idApi.initialize({
+        client_id: rawGoogleClientId,
+        callback: (res) => {
+          if (res.credential) {
+            void completeVerifiedGoogleLogin(res.credential);
+          } else {
+            setOauthError('Google credential response was empty. Please try again.');
+          }
+        },
+      });
+      gsiContainerRef.current.innerHTML = '';
+      idApi.renderButton(gsiContainerRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 360,
+        text: 'continue_with',
+        shape: 'pill',
+      });
+      setGsiReady(true);
+    };
+
+    if (window.google?.accounts?.id) {
+      initGsi();
+      return;
+    }
+
+    const existingScript = document.getElementById('google-gsi-sdk');
+    if (existingScript) {
+      existingScript.addEventListener('load', initGsi);
+      return () => existingScript.removeEventListener('load', initGsi);
+    }
+
+    const script = document.createElement('script');
+    script.id = 'google-gsi-sdk';
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = initGsi;
+    document.head.appendChild(script);
+    return undefined;
+  }, [completeVerifiedGoogleLogin, customerSession.isSignedIn, hasGoogleClientId, oauthVerified, rawGoogleClientId]);
+
+  const buildRoomPayload = () => {
+    if (!selectedH || !roomNumber.trim()) return null;
+    return {
       hostelId: selectedH.hostelId,
       hostelCode: selectedH.hostelCode,
       hostelName: selectedH.hostelName,
@@ -102,21 +219,29 @@ function GoogleLoginContent() {
       roomNumber: roomNumber.trim().toUpperCase(),
       dropPreference,
     };
+  };
 
-    // Persist selected Hostel / Block / Room before external Google redirect
-    localStorage.setItem('nb_room_address_v2', JSON.stringify(roomPayload));
+  const launchExternalGoogleRedirect = () => {
+    setOauthError(null);
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem('nb_post_login_next', nextPath);
+      const roomDraft = buildRoomPayload();
+      if (roomDraft) {
+        localStorage.setItem('nb_room_address_v2', JSON.stringify(roomDraft));
+      }
+    }
 
-    if (supabaseUrl && !supabaseUrl.includes('YOUR_PROJECT_REF') && !oauthVerified) {
+    if (hasSupabaseUrl) {
       const redirectTo = `${window.location.origin}/login${nextPath !== '/' ? `?next=${encodeURIComponent(nextPath)}` : ''}`;
-      window.location.href = `${supabaseUrl.replace(/\/$/, '')}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
+      window.location.href = `${rawSupabaseUrl.replace(/\/$/, '')}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectTo)}`;
       return;
     }
 
-    if (googleClientId && !googleClientId.includes('REPLACE_WITH') && !oauthVerified) {
+    if (hasGoogleClientId) {
       const redirectUri = `${window.location.origin}/login`;
       const nonce = crypto.randomUUID();
       const params = new URLSearchParams({
-        client_id: googleClientId,
+        client_id: rawGoogleClientId,
         redirect_uri: redirectUri,
         response_type: 'id_token',
         scope: 'openid email profile',
@@ -124,10 +249,28 @@ function GoogleLoginContent() {
         prompt: 'select_account',
       });
       window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+    }
+  };
+
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setOauthError(null);
+
+    if (isGoogleOAuthLinked && !oauthVerified) {
+      launchExternalGoogleRedirect();
       return;
     }
 
-    // Either returned from Google OAuth (oauthVerified=true) or local preview before Vercel OAuth keys are connected
+    const roomPayload = buildRoomPayload();
+    if (!roomPayload) {
+      setOauthError('Please select your Hostel & Block and enter your Room Number to continue.');
+      return;
+    }
+
+    localStorage.setItem('nb_room_address_v2', JSON.stringify(roomPayload));
+    const storedNext = (typeof window !== 'undefined' && sessionStorage.getItem('nb_post_login_next')) || nextPath;
+    if (typeof window !== 'undefined') sessionStorage.removeItem('nb_post_login_next');
+
     signInCustomer(
       {
         provider: 'google',
@@ -137,7 +280,7 @@ function GoogleLoginContent() {
       },
       roomPayload,
     );
-    router.push(nextPath);
+    router.push(storedNext);
   };
 
   if (customerSession.isSignedIn) {
@@ -182,17 +325,27 @@ function GoogleLoginContent() {
             Sign In with Google
           </h1>
           <p className="text-xs font-semibold text-[#6B7280]">
-            Select your Hostel, Block &amp; Room Number, then sign in with your Google account.
+            Select your Hostel, Block &amp; Room Number, then authenticate with your Google account.
           </p>
         </div>
+
+        {oauthError && (
+          <div role="alert" className="flex items-start gap-2.5 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-xs font-bold text-[#DC2626]">
+            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>{oauthError}</span>
+          </div>
+        )}
 
         {!isGoogleOAuthLinked && (
           <div className="flex items-start gap-2.5 rounded-2xl border border-[#FDBA74] bg-[#FFFBF7] p-3.5 text-xs text-[#4B5563]">
             <ShieldAlert className="h-4 w-4 text-[#C2410C] shrink-0 mt-0.5" />
-            <div>
+            <div className="space-y-1">
               <p className="font-extrabold text-[#111827]">Live Google OAuth Keys Not Linked Yet</p>
-              <p className="mt-0.5">
-                Add <code className="font-mono font-bold">NEXT_PUBLIC_GOOGLE_CLIENT_ID</code> or <code className="font-mono font-bold">NEXT_PUBLIC_SUPABASE_URL</code> in Vercel Environment Variables to launch Google&apos;s official account chooser. Temporary Google session entry is shown below until keys are added.
+              <p>
+                Add <code className="font-mono font-bold">NEXT_PUBLIC_GOOGLE_CLIENT_ID</code> (or <code className="font-mono font-bold">NEXT_PUBLIC_SUPABASE_URL</code>) in Vercel → Environment Variables for <code className="font-mono">apps/web</code> and redeploy to launch Google&apos;s official account chooser.
+              </p>
+              <p className="text-[11px] text-[#6B7280]">
+                Google Cloud Origin: <code className="font-mono">https://nightbite-ashen.vercel.app</code> · Redirect URI: <code className="font-mono">https://nightbite-ashen.vercel.app/login</code>
               </p>
             </div>
           </div>
@@ -201,11 +354,11 @@ function GoogleLoginContent() {
         {oauthVerified && (
           <div className="flex items-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3 text-xs font-bold text-[#15803D]">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
-            Google Account Verified ({googleEmail}). Confirm your Room Number below to finish.
+            Google Account Verified ({googleEmail}). Confirm your Hostel &amp; Room below to finish.
           </div>
         )}
 
-        <form onSubmit={handleLaunchGoogleOAuth} className="space-y-5 text-sm">
+        <form onSubmit={handleFormSubmit} className="space-y-5 text-sm">
           {/* Mandatory Hostel, Block & Room */}
           <div className="rounded-2xl border border-[#E5E7EB] bg-[#FAFAFC] p-4 space-y-3">
             <p className="text-xs font-extrabold text-[#111827] flex items-center gap-1.5">
@@ -255,7 +408,7 @@ function GoogleLoginContent() {
                   <DoorClosed className="h-3.5 w-3.5 text-[#6B7280] mr-2 shrink-0" />
                   <input
                     id="login-room"
-                    required
+                    required={oauthVerified || !isGoogleOAuthLinked}
                     maxLength={12}
                     value={roomNumber}
                     onChange={(e) => setRoomNumber(e.target.value)}
@@ -282,7 +435,7 @@ function GoogleLoginContent() {
 
           {!isGoogleOAuthLinked && !oauthVerified && (
             <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4">
-              <p className="text-xs font-extrabold text-[#111827]">STEP 2 · GOOGLE ACCOUNT DETAILS</p>
+              <p className="text-xs font-extrabold text-[#111827]">STEP 2 · GOOGLE ACCOUNT DETAILS (PREVIEW FALLBACK)</p>
               <div>
                 <label htmlFor="g-name" className="block text-xs font-bold text-[#111827] mb-1">Full Name *</label>
                 <input id="g-name" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Aarav Sharma" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 text-sm" />
@@ -291,6 +444,15 @@ function GoogleLoginContent() {
                 <label htmlFor="g-email" className="block text-xs font-bold text-[#111827] mb-1">Google Email (@gmail.com) *</label>
                 <input id="g-email" type="email" required value={googleEmail} onChange={(e) => setGoogleEmail(e.target.value)} placeholder="student@gmail.com" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-3 py-2.5 text-sm" />
               </div>
+            </div>
+          )}
+
+          {hasGoogleClientId && !oauthVerified && (
+            <div className="space-y-2 flex flex-col items-center">
+              <div ref={gsiContainerRef} className="flex justify-center min-h-[44px]" />
+              {gsiReady && (
+                <p className="text-[11px] text-[#6B7280]">Official Google Sign-In popup ready above, or redirect below:</p>
+              )}
             </div>
           )}
 

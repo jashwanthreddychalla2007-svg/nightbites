@@ -200,4 +200,15 @@ export class NightbiteApiClient {
       body: JSON.stringify({ value }),
     });
   }
+
+  verifyGoogleLogin(idToken: string) {
+    return this.request<{
+      verified: boolean;
+      accessToken: string;
+      user: { id: string; email: string; fullName: string };
+    }>('/auth/google-verify', {
+      method: 'POST',
+      body: JSON.stringify({ idToken }),
+    });
+  }
 }
