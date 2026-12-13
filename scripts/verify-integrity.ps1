@@ -5,18 +5,21 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# 1. Validate all JSON files
-$jsonFiles = Get-ChildItem -Path $Root -Recurse -Filter "*.json"
+# Enumerate tracked + untracked-non-ignored files via git (instant, skips node_modules/.next/dist)
+$allFiles = git -C $Root ls-files --cached --others --exclude-standard
+$jsonFiles = $allFiles | Where-Object { $_ -match '\.json$' }
 $badJson = @()
-foreach ($f in $jsonFiles) {
-  try {
-    Get-Content $f.FullName -Raw | ConvertFrom-Json | Out-Null
-  } catch {
-    $badJson += $f.FullName
+foreach ($rel in $jsonFiles) {
+  $full = Join-Path $Root $rel
+  if (Test-Path $full) {
+    try {
+      Get-Content $full -Raw | ConvertFrom-Json | Out-Null
+    } catch {
+      $badJson += $rel
+    }
   }
 }
 
-# 2. Verify every app has package.json & tsconfig.json
 $apps = Get-ChildItem -Path (Join-Path $Root "apps") -Directory
 $missingConfigs = @()
 foreach ($app in $apps) {
@@ -24,10 +27,10 @@ foreach ($app in $apps) {
   if (-not (Test-Path (Join-Path $app.FullName "tsconfig.json"))) { $missingConfigs += "$($app.Name)/tsconfig.json" }
 }
 
-# 3. Secret scan (ensure no real .env or private keys exist)
-$secretFiles = Get-ChildItem -Path $Root -Recurse -Include ".env", "*.pem", "*.jks", "*.keystore", "service-account*.json" -ErrorAction SilentlyContinue
+$secretFiles = $allFiles | Where-Object {
+  $_ -match '(^|[\\/])(\.env|service-account.*\.json)$' -or $_ -match '\.(pem|jks|keystore)$'
+}
 
-# 4. Android manifest permission check in app.json
 $appJson = Get-Content (Join-Path $Root "apps\mobile\app.json") -Raw | ConvertFrom-Json
 $targetSdk = $appJson.expo.plugins[2][1].android.targetSdkVersion
 $allowBackup = $appJson.expo.android.allowBackup
