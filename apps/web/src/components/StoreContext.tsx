@@ -381,7 +381,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const partnerIds = Array.from(new Set(mappedItems.map((i) => i.partnerId).filter((x): x is string => Boolean(x))));
     const paymentStatus = String(raw.paymentStatus ?? '');
     const payMethod: 'COD' | 'UPI_ONLINE' =
-      payMatch?.[1] === 'UPI' || paymentStatus === 'CAPTURED' ? 'UPI_ONLINE' : 'COD';
+      payMatch?.[1] === 'UPI' || (!payMatch?.[1] && paymentStatus === 'CAPTURED') ? 'UPI_ONLINE' : 'COD';
 
     return {
       orderId: String(raw.orderId ?? raw.id ?? ''),
