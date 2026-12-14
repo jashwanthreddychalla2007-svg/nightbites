@@ -15,6 +15,9 @@ import {
   Clock,
   Utensils,
   ChevronDown,
+  Check,
+  Heart,
+  AlertTriangle,
 } from 'lucide-react';
 import { NbButton } from '@nightbite/web-ui';
 import { rankProductsByMerchandising, selectCartCrossSellRecommendations } from '@nightbite/business-rules';
@@ -74,6 +77,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     decrementFromCart,
     addToCart,
     toast,
+    toastSeq,
+    toastDurationMs,
     dismissToast,
     searchCatalogApi,
     recordSearch,
@@ -673,13 +678,82 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </Link>
         )}
 
-      {toast && (
-        <div role="status" className="fixed bottom-24 md:bottom-6 right-4 z-50 flex items-center gap-3 rounded-xl bg-[#141D38] text-white px-4 py-2.5 text-xs font-bold shadow-lg border border-[#4B3ED4]/40">
-          <span className="h-2 w-2 rounded-full bg-[#F9BA3E]" aria-hidden="true" />
-          <span>{toast}</span>
-          <button type="button" onClick={dismissToast} aria-label="Dismiss notice" className="text-[#9CA3AF] cursor-pointer">✕</button>
-        </div>
-      )}
+      {toast && (() => {
+        const isWarn =
+          toast.startsWith('Only ') ||
+          toast.startsWith('Cannot ') ||
+          toast.startsWith('At least ') ||
+          toast.startsWith('A hostel ') ||
+          toast.toLowerCase().includes('fail') ||
+          toast.toLowerCase().includes('error');
+        const isHeart = toast.toLowerCase().includes('favorite');
+        const isCartAdd = toast.startsWith('Added ') || toast.startsWith('Loaded ');
+        return (
+          <div
+            key={toastSeq}
+            role="status"
+            aria-live="polite"
+            style={{ animation: 'nb-toast-in 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards' }}
+            className="fixed top-[72px] left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md overflow-hidden rounded-2xl border border-white/15 bg-[#141D38]/95 text-white shadow-[0_14px_34px_-8px_rgba(20,29,56,0.45)] backdrop-blur-md"
+          >
+            <div className="flex items-center gap-3 px-3.5 py-2.5 text-xs">
+              <span
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl ${
+                  isWarn
+                    ? 'bg-[#F9BA3E]/20 text-[#F9BA3E]'
+                    : isHeart
+                    ? 'bg-[#FB7185]/20 text-[#FDA4AF]'
+                    : 'bg-[#22C55E]/20 text-[#4ADE80]'
+                }`}
+                aria-hidden="true"
+              >
+                {isWarn ? (
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                ) : isHeart ? (
+                  <Heart className="h-3.5 w-3.5 fill-current" />
+                ) : (
+                  <Check className="h-3.5 w-3.5 stroke-[2.75]" />
+                )}
+              </span>
+
+              <span className="flex-1 font-bold leading-snug text-white/95 line-clamp-2">{toast}</span>
+
+              {isCartAdd && !cartOpen && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    dismissToast();
+                    setCartOpen(true);
+                  }}
+                  className="shrink-0 rounded-lg bg-[#4B3ED4] px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-[#5E50EA] transition-colors cursor-pointer"
+                >
+                  View Bag
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={dismissToast}
+                aria-label="Dismiss notice"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="h-[2.5px] w-full bg-white/10 overflow-hidden">
+              <div
+                style={{
+                  transformOrigin: 'left center',
+                  animation: `nb-toast-progress ${toastDurationMs}ms linear forwards`,
+                }}
+                className={`h-full w-full ${
+                  isWarn ? 'bg-[#F9BA3E]' : isHeart ? 'bg-[#FB7185]' : 'bg-[#4ADE80]'
+                }`}
+              />
+            </div>
+          </div>
+        );
+      })()}
 
       {isProfileComplete && (
       <footer className="mt-12 border-t border-[#E2E5F0] bg-[#F8F9FC]">

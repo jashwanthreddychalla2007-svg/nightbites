@@ -310,6 +310,8 @@ interface StoreContextValue {
   submitSupportTicket: (input: { category: string; orderNumber?: string | undefined; subject: string; message: string }) => Promise<SupportTicketRecord>;
   updateSupportTicketStatus: (ticketId: string, status: SupportTicketRecord['status']) => void;
   toast: string | null;
+  toastSeq: number;
+  toastDurationMs: number;
   dismissToast: () => void;
 }
 
@@ -357,7 +359,48 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [orders, setOrders] = useState<LocalOrderRecord[]>([]);
   const [supportTickets, setSupportTickets] = useState<SupportTicketRecord[]>([]);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToastState] = useState<string | null>(null);
+  const [toastSeq, setToastSeq] = useState(0);
+  const [toastDurationMs, setToastDurationMs] = useState(2400);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToastState(null);
+  }, []);
+
+  const setToast = useCallback((msg: string | null) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    if (!msg) {
+      setToastState(null);
+      return;
+    }
+    const isQuickFeedback =
+      msg.startsWith('Added ') ||
+      msg.startsWith('Removed ') ||
+      msg.startsWith('Saved ') ||
+      msg === 'Signed out';
+    const duration = isQuickFeedback ? 2400 : 3800;
+    setToastDurationMs(duration);
+    setToastSeq((s) => s + 1);
+    setToastState(msg);
+    toastTimerRef.current = setTimeout(() => {
+      setToastState(null);
+      toastTimerRef.current = null;
+    }, duration);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const customerTokenRef = useRef<string>('');
   const campusIdRef = useRef<string | undefined>(undefined);
@@ -1572,7 +1615,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         submitSupportTicket,
         updateSupportTicketStatus,
         toast,
-        dismissToast: () => setToast(null),
+        toastSeq,
+        toastDurationMs,
+        dismissToast,
       }}
     >
       {children}
