@@ -1,5 +1,12 @@
 import type { NextConfig } from 'next';
 
+const securityHeaders = [
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+];
+
 const nextConfig: NextConfig = {
   transpilePackages: [
     '@nightbite/web-ui',
@@ -9,6 +16,9 @@ const nextConfig: NextConfig = {
     '@nightbite/localization',
     '@nightbite/api-client',
   ],
+  async headers() {
+    return [{ source: '/(.*)', headers: securityHeaders }];
+  },
 };
 
 export default nextConfig;

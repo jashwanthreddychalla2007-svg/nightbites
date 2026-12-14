@@ -268,7 +268,7 @@ export class AuthController {
         `SELECT r.code
          FROM user_roles ur
          JOIN roles r ON r.id = ur.role_id
-         WHERE ur.user_id = $1 AND ur.revoked_at IS NULL`,
+         WHERE ur.user_id = $1`,
         [userId],
       );
       dbRoles = rolesRes.rows.map((r) => r.code).filter((r) => ADMIN_PRIVILEGED_ROLES.includes(r));
@@ -298,8 +298,12 @@ export class AuthController {
     if (isAllowlisted && !dbRoles.includes('super_admin')) {
       await this.db.query(
         `INSERT INTO user_roles (user_id, role_id)
-         SELECT $1, id FROM roles WHERE code = 'super_admin'
-         ON CONFLICT DO NOTHING`,
+         SELECT $1, r.id
+         FROM roles r
+         WHERE r.code = 'super_admin'
+           AND NOT EXISTS (
+             SELECT 1 FROM user_roles ur2 WHERE ur2.user_id = $1 AND ur2.role_id = r.id
+           )`,
         [userId],
       );
       dbRoles = ['super_admin', ...dbRoles];

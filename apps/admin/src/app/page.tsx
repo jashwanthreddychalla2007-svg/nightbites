@@ -1005,9 +1005,11 @@ export default function AdminPortalPage() {
 
   useEffect(() => {
     if (authorized || !hasGoogleClientId || typeof window === 'undefined') return;
-    const initGsi = () => {
+    let cancelled = false;
+    const initGsi = (): boolean => {
+      if (cancelled) return true;
       const idApi = window.google?.accounts?.id;
-      if (!idApi || !gsiContainerRef.current) return;
+      if (!idApi || !gsiContainerRef.current) return false;
       idApi.initialize({
         client_id: rawGoogleClientId,
         callback: (res) => {
@@ -1027,27 +1029,21 @@ export default function AdminPortalPage() {
         shape: 'pill',
       });
       setGsiReady(true);
+      return true;
     };
 
-    if (window.google?.accounts?.id) {
-      initGsi();
-      return;
-    }
+    if (initGsi()) return;
 
-    const existing = document.getElementById('google-admin-gsi-sdk');
-    if (existing) {
-      existing.addEventListener('load', initGsi);
-      return () => existing.removeEventListener('load', initGsi);
-    }
+    const timer = setInterval(() => {
+      if (initGsi()) {
+        clearInterval(timer);
+      }
+    }, 250);
 
-    const script = document.createElement('script');
-    script.id = 'google-admin-gsi-sdk';
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    script.onload = initGsi;
-    document.head.appendChild(script);
-    return undefined;
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [authorized, completeAdminGoogleSignIn, hasGoogleClientId, rawGoogleClientId]);
 
   if (!authorized) {

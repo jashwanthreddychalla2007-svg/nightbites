@@ -139,9 +139,11 @@ function GoogleLoginContent() {
   useEffect(() => {
     if (!hasGoogleClientId || oauthVerified || customerSession.isSignedIn || typeof window === 'undefined') return;
 
-    const initGsi = () => {
+    let cancelled = false;
+    const initGsi = (): boolean => {
+      if (cancelled) return true;
       const idApi = window.google?.accounts?.id;
-      if (!idApi || !gsiContainerRef.current) return;
+      if (!idApi || !gsiContainerRef.current) return false;
       idApi.initialize({
         client_id: rawGoogleClientId,
         callback: (res) => {
@@ -161,27 +163,29 @@ function GoogleLoginContent() {
         shape: 'pill',
       });
       setGsiReady(true);
+      return true;
     };
 
-    if (window.google?.accounts?.id) {
-      initGsi();
-      return;
+    if (initGsi()) return;
+
+    if (!document.getElementById('google-gsi-sdk')) {
+      const script = document.createElement('script');
+      script.id = 'google-gsi-sdk';
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      script.onload = () => { void initGsi(); };
+      document.head.appendChild(script);
     }
 
-    const existingScript = document.getElementById('google-gsi-sdk');
-    if (existingScript) {
-      existingScript.addEventListener('load', initGsi);
-      return () => existingScript.removeEventListener('load', initGsi);
-    }
+    const timer = setInterval(() => {
+      if (initGsi()) clearInterval(timer);
+    }, 250);
 
-    const script = document.createElement('script');
-    script.id = 'google-gsi-sdk';
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    script.onload = initGsi;
-    document.head.appendChild(script);
-    return undefined;
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [completeVerifiedGoogleLogin, customerSession.isSignedIn, hasGoogleClientId, oauthVerified, rawGoogleClientId]);
 
   const launchAccountChooserRedirect = () => {
