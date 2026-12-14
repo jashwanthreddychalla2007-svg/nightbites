@@ -21,12 +21,22 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
   } | null>(null);
 
   const product = catalog.find((p) => p.slug === slug);
+  const productId = product?.id ?? '';
+  const defaultVariantId = product?.variantId ?? '';
+  const productSlug = product?.slug ?? '';
 
   useEffect(() => {
-    if (!product) return;
-    setSelectedVariantId(product.variantId);
+    if (!productId) return;
+    setSelectedVariantId((curr) => {
+      if (curr && product?.variants?.some((v) => v.variantId === curr)) return curr;
+      return defaultVariantId;
+    });
+  }, [productId, defaultVariantId, product?.variants]);
+
+  useEffect(() => {
+    if (!productSlug) return;
     let active = true;
-    void getProductReviews(product.slug)
+    void getProductReviews(productSlug)
       .then((res) => {
         if (active) setReviewSummary(res);
       })
@@ -34,7 +44,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
     return () => {
       active = false;
     };
-  }, [product, getProductReviews]);
+  }, [productSlug, getProductReviews]);
 
   if (!product) {
     return (

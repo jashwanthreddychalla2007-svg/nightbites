@@ -1179,23 +1179,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return res;
   };
 
-  const createPaymentIntent = (orderId: string) => apiClient.createPaymentIntent(orderId);
-  const verifyPaymentSignature = (body: {
-    orderId: string;
-    razorpayOrderId: string;
-    razorpayPaymentId: string;
-    razorpaySignature: string;
-  }) => apiClient.verifyPaymentSignature(body);
-  const switchOrderToCod = async (orderId: string) => {
-    const res = await apiClient.switchOrderToCod(orderId);
-    setOrders((prev) =>
-      prev.map((o) => (o.orderId === orderId ? { ...o, status: 'CONFIRMED', paymentMethod: 'COD' } : o)),
-    );
-    void syncFromBackend();
-    return res;
-  };
-  const getOrderInvoice = (orderId: string) => apiClient.getOrderInvoice(orderId);
-  const getProductReviews = (slug: string) => apiClient.getProductReviews(slug);
+  const createPaymentIntent = useCallback((orderId: string) => apiClient.createPaymentIntent(orderId), [apiClient]);
+  const verifyPaymentSignature = useCallback(
+    (body: { orderId: string; razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string }) =>
+      apiClient.verifyPaymentSignature(body),
+    [apiClient],
+  );
+  const switchOrderToCod = useCallback(
+    async (orderId: string) => {
+      const res = await apiClient.switchOrderToCod(orderId);
+      setOrders((prev) =>
+        prev.map((o) => (o.orderId === orderId ? { ...o, status: 'CONFIRMED', paymentMethod: 'COD' } : o)),
+      );
+      void syncFromBackend();
+      return res;
+    },
+    [apiClient, syncFromBackend],
+  );
+  const getOrderInvoice = useCallback((orderId: string) => apiClient.getOrderInvoice(orderId), [apiClient]);
+  const getProductReviews = useCallback((slug: string) => apiClient.getProductReviews(slug), [apiClient]);
 
   const recordSearch = (q: string) => {
     const cleaned = q.trim();

@@ -276,7 +276,11 @@ export class CatalogController {
               (
                 CASE WHEN $1 = '' THEN 1.0
                      ELSE COALESCE(ts_rank_cd(ci.search_tsv, plainto_tsquery('english', $1)), 0) * 2.0 +
-                          GREATEST(similarity(ci.name, $1), similarity(cat.name, $1))
+                          GREATEST(
+                            word_similarity($1, ci.name),
+                            word_similarity($1, cat.name),
+                            similarity(ci.name, $1)
+                          )
                 END
               )::REAL AS rank_score
        FROM catalog_items ci
@@ -287,8 +291,9 @@ export class CatalogController {
          AND (
            $1 = ''
            OR ci.search_tsv @@ plainto_tsquery('english', $1)
+           OR word_similarity($1, ci.name) > 0.30
+           OR word_similarity($1, cat.name) > 0.35
            OR similarity(ci.name, $1) > 0.16
-           OR similarity(cat.name, $1) > 0.2
            OR ci.name ILIKE '%' || $1 || '%'
            OR cat.name ILIKE '%' || $1 || '%'
            OR ci.ingredients_text ILIKE '%' || $1 || '%'
