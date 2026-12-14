@@ -98,6 +98,54 @@ export class NightbiteApiClient {
     });
   }
 
+  getMyOrders() {
+    return this.request<{ orders: Array<Record<string, unknown>> }>('/orders');
+  }
+
+  submitCustomerOrder(body: {
+    items: Array<{ variantId: string; sku?: string; quantity: number; customizations?: Record<string, string> }>;
+    hostelId?: string;
+    hostelCode?: string;
+    blockCode?: string;
+    roomNumber?: string;
+    dropPreference?: string;
+    couponCode?: string | null;
+    paymentMethod: 'COD' | 'UPI';
+    deliverySlot?: string;
+    note?: string;
+  }) {
+    return this.request<{
+      orderId: string;
+      orderNumber: string;
+      status: string;
+      createdAt: string;
+      handoverOtp: string;
+      hostelId: string;
+      hostelCode: string;
+      hostelName: string;
+      blockCode: string;
+      roomNumber: string;
+      dropPreference: string;
+      deliveryLocationLabel: string;
+      paymentMethod: 'COD' | 'UPI';
+      pricing: {
+        currency: 'INR';
+        subtotalPaise: number;
+        discountPaise: number;
+        taxPaise: number;
+        deliveryFeePaise: number;
+        processingFeePaise: number;
+        totalPayablePaise: number;
+        pickupPointCount: number;
+        partnerIds: string[];
+      };
+      items: Array<Record<string, unknown>>;
+    }>('/orders/submit', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
   cancelOrder(orderId: string, reason: string) {
     return this.request<{ cancelled: boolean; refundRequired: boolean }>(`/orders/${orderId}/cancel`, {
       method: 'POST',
@@ -109,7 +157,11 @@ export class NightbiteApiClient {
     return this.request<{ order: Record<string, unknown>; invoices: Array<Record<string, unknown>> }>(`/orders/${orderId}/invoice`);
   }
 
-  createSupportTicket(body: { orderId?: string; category: string; subject: string; message: string }) {
+  getMySupportTickets() {
+    return this.request<{ tickets: Array<Record<string, unknown>> }>('/support/tickets');
+  }
+
+  createSupportTicket(body: { orderId?: string; orderNumber?: string; category: string; subject: string; message: string }) {
     return this.request<{ ticketId: string; ticketNumber: string }>('/support/tickets', {
       method: 'POST',
       body: JSON.stringify(body),

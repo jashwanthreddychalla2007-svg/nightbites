@@ -27,17 +27,24 @@ function SupportTicketsContent() {
   const [orderNumber, setOrderNumber] = useState(initialOrder);
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    submitSupportTicket({
-      category,
-      orderNumber: orderNumber.trim() || undefined,
-      subject,
-      message,
-    });
-    setSubject('');
-    setMessage('');
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await submitSupportTicket({
+        category,
+        orderNumber: orderNumber.trim() || undefined,
+        subject,
+        message,
+      });
+      setSubject('');
+      setMessage('');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

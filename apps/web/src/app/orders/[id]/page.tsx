@@ -52,8 +52,8 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
             <NbButton
               size="sm"
               variant="danger"
-              onClick={() => {
-                const res = cancelTestOrder(order.orderId, 'Customer requested cancellation');
+              onClick={async () => {
+                const res = await cancelTestOrder(order.orderId, 'Customer requested cancellation');
                 setCancelMsg(res.message);
               }}
             >

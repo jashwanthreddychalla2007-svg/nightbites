@@ -218,6 +218,8 @@ export interface StoreConfigResponse {
   commissionBps: number;
   maintenanceMode: boolean;
   campusSuspended: boolean;
+  canteenAccepting?: boolean;
+  canteenCapacity?: number;
   availabilityMode: StoreAvailabilityMode;
   manualReason: string;
   timezone: string;

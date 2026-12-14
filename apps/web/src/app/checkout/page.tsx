@@ -81,7 +81,10 @@ export default function CheckoutPage() {
     );
   }
 
-  const checkoutBlocked = storeConfig.maintenanceMode || storeConfig.campusSuspended || !storeConfig.isOpenNow;
+  const canteenPausedWithCanteenItems =
+    !storeConfig.canteenAccepting && cartItems.some((i) => i.fulfillmentSource === 'CANTEEN_FRESH');
+  const checkoutBlocked =
+    storeConfig.maintenanceMode || storeConfig.campusSuspended || !storeConfig.isOpenNow || canteenPausedWithCanteenItems;
   const totalMrpPaise = cartItems.reduce((s, i) => s + i.mrpPaise * i.quantity, 0);
   const mrpSavingsPaise = Math.max(0, totalMrpPaise - pricing.subtotalPaise);
   const roomNumberMissing = !roomAddress.roomNumber.trim();
@@ -91,13 +94,13 @@ export default function CheckoutPage() {
     setCouponFeedback(res.message);
   };
 
-  const handleConfirmOrder = (e: React.FormEvent) => {
+  const handleConfirmOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting || checkoutBlocked || roomNumberMissing) return;
     setOrderError(null);
     setSubmitting(true);
     try {
-      const created = placeOrder({ note, paymentMethod, deliverySlot });
+      const created = await placeOrder({ note, paymentMethod, deliverySlot });
       router.push(`/payment-status?orderId=${encodeURIComponent(created.orderId)}`);
     } catch (err) {
       setOrderError(err instanceof Error ? err.message : 'Unable to place order right now.');
@@ -113,6 +116,8 @@ export default function CheckoutPage() {
             ? 'Ordering is temporarily paused for system maintenance.'
             : storeConfig.campusSuspended
             ? 'Campus delivery is temporarily suspended by operations.'
+            : canteenPausedWithCanteenItems
+            ? 'Campus Canteen Kitchen is temporarily paused. Remove canteen meal items or check back shortly.'
             : `Store is currently closed: ${storeConfig.statusLabel} (Operating hours: ${storeConfig.activeWindowLabel} IST).`}
         </div>
       )}

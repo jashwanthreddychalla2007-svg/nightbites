@@ -54,6 +54,7 @@ function GoogleLoginContent() {
 
   const [fullName, setFullName] = useState(customerSession.fullName || '');
   const [googleEmail, setGoogleEmail] = useState(customerSession.email || '');
+  const [verifiedAccessToken, setVerifiedAccessToken] = useState<string>('');
   const [oauthVerified, setOauthVerified] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [gsiReady, setGsiReady] = useState(false);
@@ -101,10 +102,15 @@ function GoogleLoginContent() {
 
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL;
     if (apiBase && !apiBase.includes('localhost:4000')) {
-      const client = new NightbiteApiClient({ baseUrl: apiBase });
-      client.verifyGoogleLogin(rawToken).catch(() => {
-        // Non-blocking until PostgreSQL is connected
-      });
+      try {
+        const client = new NightbiteApiClient({ baseUrl: apiBase });
+        const authRes = await client.verifyGoogleLogin(rawToken);
+        if (authRes.accessToken) {
+          setVerifiedAccessToken(authRes.accessToken);
+        }
+      } catch {
+        // Fallback if backend temporarily unreachable
+      }
     }
   }, []);
 
@@ -231,6 +237,7 @@ function GoogleLoginContent() {
         fullName: fullName.trim() || googleEmail.split('@')[0] || 'Student',
         email: googleEmail.trim(),
         phone: '',
+        accessToken: verifiedAccessToken || undefined,
       },
       roomPayload,
     );

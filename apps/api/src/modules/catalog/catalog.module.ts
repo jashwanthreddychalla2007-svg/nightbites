@@ -90,14 +90,19 @@ export class CatalogController {
               ci.country_of_origin AS "countryOfOrigin", ci.ingredients_text AS "ingredientsText",
               ci.storage_requirements AS "storageRequirements",
               COALESCE(pi.image_url, '/images/products/chips.svg') AS "imageUrl",
-              CASE WHEN ci.fulfillment_source = 'CANTEEN_FRESH' THEN NULL ELSE COALESCE(ib.quantity_sellable, 99) END AS "availableQty",
-              (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 99) > 0)) AS "inStock"
+              CASE WHEN ci.fulfillment_source = 'CANTEEN_FRESH' THEN NULL ELSE COALESCE(ib.quantity_sellable, 0) END AS "availableQty",
+              (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 0) > 0)) AS "inStock"
        FROM catalog_items ci
        JOIN categories cat ON cat.id = ci.category_id
        JOIN sellers s ON s.id = ci.seller_id
        JOIN product_variants pv ON pv.catalog_item_id = ci.id AND pv.is_active = TRUE
-       LEFT JOIN warehouses w ON w.campus_id = $1::uuid
-       LEFT JOIN inventory_balances ib ON ib.warehouse_id = w.id AND ib.variant_id = pv.id
+       LEFT JOIN LATERAL (
+         SELECT COALESCE(SUM(ib2.quantity_sellable), 0)::int AS quantity_sellable
+         FROM inventory_balances ib2
+         JOIN warehouses w ON w.id = ib2.warehouse_id
+         WHERE ib2.variant_id = pv.id
+           AND ($1::uuid IS NULL OR w.campus_id = $1::uuid)
+       ) ib ON TRUE
        LEFT JOIN LATERAL (
          SELECT image_url FROM product_images WHERE catalog_item_id = ci.id ORDER BY is_primary DESC, sort_order ASC LIMIT 1
        ) pi ON TRUE

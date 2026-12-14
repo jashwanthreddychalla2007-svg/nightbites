@@ -166,13 +166,57 @@ interface AdminOrderRow {
   paymentMethod: 'COD' | 'UPI_ONLINE';
   totalPayablePaise: number;
   deliveryFeePaise: number;
-  handoverOtpPreview?: string;
+  handoverOtpPreview?: string | undefined;
   items: Array<{
     title: string;
     quantity: number;
     unitPricePaise: number;
     fulfillmentSource: FulfillmentSource;
   }>;
+}
+
+function normalizeAdminOrder(raw: Record<string, unknown>): AdminOrderRow {
+  const note = typeof raw.customerNote === 'string' ? raw.customerNote : '';
+  const blkMatch = note.match(/Block\s+([A-Za-z0-9-]+)/i);
+  const rmMatch = note.match(/Room\s+([^·|]+)/i);
+  const payMatch = note.match(/Pay:\s*([A-Z_]+)/i);
+  const otpMatch = note.match(/OTP:\s*(\d{4,6})/i);
+  const paymentStatus = String(raw.paymentStatus ?? '');
+  const inferredPay: 'COD' | 'UPI_ONLINE' =
+    payMatch?.[1] === 'UPI' || paymentStatus === 'CAPTURED' ? 'UPI_ONLINE' : 'COD';
+
+  const rawItems = Array.isArray(raw.items) ? raw.items : [];
+  return {
+    orderId: String(raw.orderId ?? raw.id ?? ''),
+    orderNumber: String(raw.orderNumber ?? ''),
+    createdAt: String(raw.createdAt ?? new Date().toISOString()),
+    status: String(raw.status ?? raw.orderStatus ?? 'CONFIRMED') as CustomerOrderStatus,
+    hostelCode: String(raw.hostelCode ?? 'BH13'),
+    hostelName: String(raw.hostelName ?? ''),
+    blockCode: String(raw.blockCode ?? blkMatch?.[1]?.trim() ?? 'A'),
+    roomNumber: String(raw.roomNumber ?? rmMatch?.[1]?.trim() ?? 'Gate'),
+    customerName: String(raw.customerName ?? 'Campus Resident'),
+    customerContact: String(raw.customerContact ?? raw.customerEmail ?? 'Verified Session'),
+    paymentMethod: raw.paymentMethod === 'UPI_ONLINE' || raw.paymentMethod === 'COD' ? raw.paymentMethod : inferredPay,
+    totalPayablePaise: Number(raw.totalPayablePaise ?? 0),
+    deliveryFeePaise: Number(raw.deliveryFeePaise ?? 0),
+    handoverOtpPreview:
+      typeof raw.handoverOtpPreview === 'string'
+        ? raw.handoverOtpPreview
+        : otpMatch?.[1] ?? (note || undefined),
+    items: rawItems.map((it) => {
+      const obj = (it ?? {}) as Record<string, unknown>;
+      return {
+        title: String(obj.title ?? 'Item'),
+        quantity: Number(obj.quantity ?? 1),
+        unitPricePaise: Number(obj.unitPricePaise ?? 0),
+        fulfillmentSource:
+          obj.fulfillmentSource === 'CANTEEN_FRESH' || obj.taxClassification === 'ECO_SEC_9_5_RESTAURANT'
+            ? 'CANTEEN_FRESH'
+            : 'NIGHTBITE_STOCK',
+      };
+    }),
+  };
 }
 
 interface AdminTicketRow {
@@ -650,6 +694,8 @@ export default function AdminPortalPage() {
           defaultCommissionBps: nextCfg.commissionBps,
           maintenanceMode: nextCfg.maintenanceMode,
           campusSuspended: nextCfg.campusSuspended,
+          canteenAccepting: nextCfg.canteenAccepting,
+          canteenCapacity: nextCfg.canteenCapacity,
         })
         .catch((err) => handleApiError('Live API setting sync', err));
     }
@@ -828,7 +874,7 @@ export default function AdminPortalPage() {
           ]);
           if (hRes.hostels.length > 0) setHostels(hRes.hostels);
           if (pRes.products.length > 0) setProducts(pRes.products as unknown as CatalogProductView[]);
-          if (oRes && Array.isArray(oRes.orders)) setOrders(oRes.orders as unknown as AdminOrderRow[]);
+          if (oRes && Array.isArray(oRes.orders)) setOrders(oRes.orders.map((o) => normalizeAdminOrder(o)));
           if (tRes && Array.isArray(tRes.tickets)) setTickets(tRes.tickets as unknown as AdminTicketRow[]);
           if (bRes && Array.isArray(bRes.banners) && bRes.banners.length > 0) setBanners(bRes.banners);
           if (cRes && Array.isArray(cRes.categories) && cRes.categories.length > 0) setCategories(cRes.categories);
@@ -847,6 +893,8 @@ export default function AdminPortalPage() {
             setCommissionBps(cfgRes.commissionBps);
             setMaintenanceMode(cfgRes.maintenanceMode);
             setCampusSuspended(cfgRes.campusSuspended);
+            if (typeof cfgRes.canteenAccepting === 'boolean') setCanteenAccepting(cfgRes.canteenAccepting);
+            if (typeof cfgRes.canteenCapacity === 'number') setCanteenCapacity(cfgRes.canteenCapacity);
             setAvailabilityMode(cfgRes.availabilityMode);
             setManualReason(cfgRes.manualReason ?? '');
             if (Array.isArray(cfgRes.weeklyHours) && cfgRes.weeklyHours.length > 0) {
@@ -866,7 +914,7 @@ export default function AdminPortalPage() {
       apiClient
         .getAdminOrders()
         .then((res) => {
-          if (Array.isArray(res.orders)) setOrders(res.orders as unknown as AdminOrderRow[]);
+          if (Array.isArray(res.orders)) setOrders(res.orders.map((o) => normalizeAdminOrder(o)));
         })
         .catch(() => { /* ignore background poll failures */ });
     }, pollIntervalSec * 1000);
@@ -1563,7 +1611,7 @@ export default function AdminPortalPage() {
                       apiClient
                         .getAdminOrders()
                         .then((r) => {
-                          setOrders(r.orders as unknown as AdminOrderRow[]);
+                          setOrders(r.orders.map((o) => normalizeAdminOrder(o)));
                           showNotice('success', `Synced ${r.orders.length} live order(s) from backend.`);
                         })
                         .catch((err) => handleApiError('Failed to fetch live orders', err));

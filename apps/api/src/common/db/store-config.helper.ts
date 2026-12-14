@@ -60,6 +60,8 @@ export async function loadStoreConfigSnapshot(runner: QueryRunner, campusId?: st
   const manualReason = String(opsVal.manualReason ?? '');
   const maintenanceMode = Boolean(pilotVal.maintenanceMode ?? false);
   const campusSuspended = Boolean(pilotVal.campusSuspended ?? false);
+  const canteenAccepting = pilotVal.canteenAccepting !== undefined ? Boolean(pilotVal.canteenAccepting) : true;
+  const canteenCapacity = Number(pilotVal.canteenCapacity ?? 15);
 
   const status = evaluateWeeklyStoreStatus({
     mode: availabilityMode,
@@ -75,6 +77,8 @@ export async function loadStoreConfigSnapshot(runner: QueryRunner, campusId?: st
     commissionBps: Number(pilotVal.defaultCommissionBps ?? 1200),
     maintenanceMode,
     campusSuspended,
+    canteenAccepting,
+    canteenCapacity,
     availabilityMode,
     manualReason,
     timezone: String(opsVal.timezone ?? 'Asia/Kolkata'),

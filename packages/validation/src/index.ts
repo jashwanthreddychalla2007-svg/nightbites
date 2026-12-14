@@ -94,6 +94,7 @@ export const receiveInventoryBatchSchema = z
 export const createSupportTicketSchema = z
   .object({
     orderId: uuidSchema.optional(),
+    orderNumber: z.string().trim().max(40).optional(),
     category: z.enum([
       'DELAYED_ORDER',
       'MISSING_PRODUCT',

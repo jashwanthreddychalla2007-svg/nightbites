@@ -23,20 +23,405 @@ export class OrdersController {
   @Get()
   async listMyOrders(@Req() req: Request) {
     const res = await this.db.query(
-      `SELECT id, order_number AS "orderNumber", order_status AS "orderStatus",
-              payment_status AS "paymentStatus", subtotal_paise AS "subtotalPaise",
-              discount_paise AS "discountPaise", tax_paise AS "taxPaise",
-              delivery_fee_paise AS "deliveryFeePaise", total_payable_paise AS "totalPayablePaise",
-              estimated_delivery_start AS "estimatedDeliveryStart",
-              estimated_delivery_end AS "estimatedDeliveryEnd",
-              created_at AS "createdAt"
-       FROM orders
-       WHERE customer_id = $1
-       ORDER BY created_at DESC
+      `SELECT o.id AS "orderId", o.order_number AS "orderNumber", o.order_status AS "status",
+              o.payment_status AS "paymentStatus", o.subtotal_paise AS "subtotalPaise",
+              o.discount_paise AS "discountPaise", o.tax_paise AS "taxPaise",
+              o.delivery_fee_paise AS "deliveryFeePaise", o.total_payable_paise AS "totalPayablePaise",
+              GREATEST(0, o.total_payable_paise - (o.subtotal_paise - o.discount_paise + o.delivery_fee_paise)) AS "processingFeePaise",
+              o.coupon_code AS "couponCode", o.customer_note AS "customerNote",
+              o.hostel_id AS "hostelId", h.code AS "hostelCode", h.name AS "hostelName",
+              o.estimated_delivery_start AS "estimatedDeliveryStart",
+              o.estimated_delivery_end AS "estimatedDeliveryEnd",
+              o.created_at AS "createdAt",
+              COALESCE((
+                SELECT json_agg(json_build_object(
+                  'variantId', oi.variant_id,
+                  'sellerId', ci.seller_id,
+                  'partnerId', fg.partner_id,
+                  'fulfillmentSource', COALESCE(ci.fulfillment_source, fg.source_type, 'NIGHTBITE_STOCK'),
+                  'title', oi.item_name_snapshot,
+                  'quantity', oi.quantity,
+                  'unitPricePaise', oi.unit_price_paise,
+                  'mrpPaise', oi.mrp_paise,
+                  'gstRateBps', oi.gst_rate_bps,
+                  'taxClassification', oi.tax_classification
+                ))
+                FROM order_items oi
+                LEFT JOIN product_variants pv ON pv.id = oi.variant_id
+                LEFT JOIN catalog_items ci ON ci.id = pv.catalog_item_id
+                LEFT JOIN fulfillment_groups fg ON fg.id = oi.fulfillment_group_id
+                WHERE oi.order_id = o.id
+              ), '[]'::json) AS items
+       FROM orders o
+       JOIN hostels h ON h.id = o.hostel_id
+       WHERE o.customer_id = $1
+       ORDER BY o.created_at DESC
        LIMIT 50`,
       [req.principal!.userId],
     );
     return { orders: res.rows };
+  }
+
+  @Post('submit')
+  @UseGuards(RateLimitGuard)
+  async submitDirectOrder(
+    @Req() req: Request,
+    @Body()
+    body: {
+      items?: Array<{ variantId: string; sku?: string; quantity: number }>;
+      hostelId?: string;
+      hostelCode?: string;
+      blockCode?: string;
+      roomNumber?: string;
+      dropPreference?: string;
+      couponCode?: string | null;
+      paymentMethod?: 'COD' | 'UPI';
+      deliverySlot?: string;
+      note?: string;
+    },
+  ) {
+    const userId = req.principal!.userId;
+    const requestedItems = Array.isArray(body.items) ? body.items.filter((i) => Number(i.quantity) > 0) : [];
+    if (requestedItems.length === 0) {
+      throw new BadRequestException({ code: 'EMPTY_CART', message: 'Your cart is empty.' });
+    }
+
+    return this.db.withTransaction(async (client) => {
+      const storeCfg = await loadStoreConfigSnapshot(client);
+      if (storeCfg.maintenanceMode || storeCfg.campusSuspended || !storeCfg.isOpenNow) {
+        throw new BadRequestException({
+          code: 'STORE_CLOSED',
+          message: `Orders are currently paused: ${storeCfg.statusLabel}`,
+        });
+      }
+
+      const hostelRes = await client.query<{
+        id: string;
+        campus_id: string;
+        code: string;
+        name: string;
+        delivery_location_id: string;
+        delivery_label: string;
+        delivery_fee_paise: string;
+        min_order_paise: string;
+        estimated_delivery_min_minutes: number;
+        estimated_delivery_max_minutes: number;
+      }>(
+        `SELECT h.id, h.campus_id, h.code, h.name,
+                dl.id AS delivery_location_id, dl.label AS delivery_label,
+                sz.delivery_fee_paise, sz.min_order_paise,
+                sz.estimated_delivery_min_minutes, sz.estimated_delivery_max_minutes
+         FROM hostels h
+         JOIN campuses c ON c.id = h.campus_id AND c.is_active = TRUE AND c.emergency_suspended = FALSE
+         JOIN delivery_locations dl ON dl.hostel_id = h.id AND dl.is_approved = TRUE AND dl.is_active = TRUE
+         JOIN service_zones sz ON sz.id = dl.service_zone_id
+         WHERE h.is_serviceable = TRUE
+           AND (($1::text IS NOT NULL AND h.id::text = $1) OR ($2::text IS NOT NULL AND UPPER(h.code) = UPPER($2)))
+         ORDER BY dl.created_at ASC
+         LIMIT 1`,
+        [body.hostelId ?? null, body.hostelCode ?? null],
+      );
+      if (hostelRes.rowCount === 0) {
+        throw new BadRequestException({
+          code: 'LOCATION_NOT_SERVICEABLE',
+          message: 'Selected hostel is not currently serviceable.',
+        });
+      }
+      const hostel = hostelRes.rows[0]!;
+
+      const resolvedRows: Array<{
+        variant_id: string;
+        seller_id: string;
+        partner_id: string | null;
+        fulfillment_source: 'NIGHTBITE_STOCK' | 'CANTEEN_FRESH';
+        name: string;
+        variant_label: string;
+        quantity: number;
+        selling_price_paise: string;
+        mrp_paise: string;
+        gst_rate_bps: number;
+        tax_classification: 'PACKAGED_GOODS_GST' | 'ECO_SEC_9_5_RESTAURANT' | 'EXEMPT';
+      }> = [];
+
+      for (const reqItem of requestedItems) {
+        const qty = Math.max(1, Math.min(25, Math.trunc(Number(reqItem.quantity))));
+        const prodRes = await client.query<{
+          variant_id: string;
+          seller_id: string;
+          partner_id: string | null;
+          fulfillment_source: 'NIGHTBITE_STOCK' | 'CANTEEN_FRESH';
+          name: string;
+          variant_label: string;
+          selling_price_paise: string;
+          mrp_paise: string;
+          gst_rate_bps: number;
+          tax_classification: 'PACKAGED_GOODS_GST' | 'ECO_SEC_9_5_RESTAURANT' | 'EXEMPT';
+          publication_status: string;
+        }>(
+          `SELECT pv.id AS variant_id, ci.seller_id, p.id AS partner_id, ci.fulfillment_source, ci.name,
+                  pv.label AS variant_label, pv.selling_price_paise, pv.mrp_paise,
+                  ci.gst_rate_bps, ci.tax_classification, ci.publication_status
+           FROM product_variants pv
+           JOIN catalog_items ci ON ci.id = pv.catalog_item_id
+           LEFT JOIN partners p ON p.seller_id = ci.seller_id
+           WHERE pv.is_active = TRUE
+             AND (pv.id::text = $1 OR ($2::text IS NOT NULL AND UPPER(ci.sku) = UPPER($2)))
+           LIMIT 1`,
+          [reqItem.variantId, reqItem.sku ?? null],
+        );
+        if (prodRes.rowCount === 0) {
+          throw new BadRequestException({
+            code: 'PRODUCT_NOT_FOUND',
+            message: 'One or more products in your cart are no longer available in the catalogue.',
+          });
+        }
+        const pr = prodRes.rows[0]!;
+        if (pr.publication_status !== 'PUBLISHED') {
+          throw new BadRequestException({
+            code: 'OUT_OF_STOCK',
+            message: `${pr.name} is currently out of stock.`,
+          });
+        }
+        if (pr.fulfillment_source === 'CANTEEN_FRESH' && storeCfg.canteenAccepting === false) {
+          throw new BadRequestException({
+            code: 'CANTEEN_PAUSED',
+            message: `Canteen kitchen is currently paused for ${pr.name}.`,
+          });
+        }
+        if (pr.fulfillment_source === 'NIGHTBITE_STOCK') {
+          const decRes = await client.query<{ id: string }>(
+            `UPDATE inventory_balances
+             SET quantity_on_hand = quantity_on_hand - $2
+             WHERE variant_id = $1 AND (quantity_on_hand - quantity_reserved) >= $2
+             RETURNING id`,
+            [pr.variant_id, qty],
+          );
+          if (decRes.rowCount === 0) {
+            throw new BadRequestException({
+              code: 'INSUFFICIENT_STOCK',
+              message: `Insufficient stock remaining for ${pr.name}.`,
+            });
+          }
+        }
+        resolvedRows.push({ ...pr, quantity: qty });
+      }
+
+      const items: CartItemInput[] = resolvedRows.map((r) => ({
+        variantId: r.variant_id,
+        sellerId: r.seller_id,
+        partnerId: r.partner_id,
+        fulfillmentSource: r.fulfillment_source,
+        title: r.name,
+        quantity: r.quantity,
+        unitPricePaise: Number(r.selling_price_paise),
+        mrpPaise: Number(r.mrp_paise),
+        gstRateBps: r.gst_rate_bps,
+        taxClassification: r.tax_classification,
+      }));
+
+      let discountPaise = 0;
+      let appliedCouponId: string | null = null;
+      const couponCodeToUse = body.couponCode?.trim().toUpperCase() || null;
+      if (couponCodeToUse) {
+        const couponRes = await client.query<{
+          id: string;
+          code: string;
+          discount_type: 'FLAT_PAISE' | 'PERCENT_BPS';
+          discount_value: number;
+          max_discount_paise: string | null;
+          min_order_paise: string;
+          first_order_only: boolean;
+          is_active: boolean;
+        }>(
+          `SELECT id, code, discount_type, discount_value, max_discount_paise, min_order_paise, first_order_only, is_active
+           FROM coupons WHERE UPPER(code) = $1 AND NOW() BETWEEN starts_at AND ends_at LIMIT 1 FOR UPDATE`,
+          [couponCodeToUse],
+        );
+        if (couponRes.rowCount! > 0) {
+          const c = couponRes.rows[0]!;
+          const rawSubtotal = items.reduce((s, i) => s + i.unitPricePaise * i.quantity, 0);
+          const priorRes = await client.query<{ cnt: string }>(
+            `SELECT COUNT(*) AS cnt FROM orders WHERE customer_id = $1 AND order_status <> 'CANCELLED'`,
+            [userId],
+          );
+          const evalRes = evaluateCouponDiscount({
+            coupon: {
+              code: c.code,
+              discountType: c.discount_type,
+              discountValue: c.discount_value,
+              maxDiscountPaise: c.max_discount_paise ? Number(c.max_discount_paise) : null,
+              minOrderPaise: Number(c.min_order_paise),
+              firstOrderOnly: c.first_order_only,
+              isActive: c.is_active,
+            },
+            subtotalPaise: rawSubtotal,
+            userPriorOrderCount: Number(priorRes.rows[0]?.cnt ?? 0),
+          });
+          if (evalRes.valid) {
+            discountPaise = evalRes.discountPaise;
+            appliedCouponId = c.id;
+          }
+        }
+      }
+
+      const effectiveDeliveryFeePaise =
+        Number(hostel.delivery_fee_paise) > 0 ? Number(hostel.delivery_fee_paise) : storeCfg.deliveryFeePaise;
+      const pricing = calculateAuthoritativeOrderTotals({
+        items,
+        deliveryFeePaise: effectiveDeliveryFeePaise,
+        processingFeePaise: storeCfg.processingFeePaise,
+        discountPaise,
+      });
+
+      const orderId = randomUUID();
+      const orderNumber = `NB-${Date.now().toString().slice(-6)}`;
+      const handoverOtp = String(Math.floor(100000 + Math.random() * 900000));
+      const blockStr = body.blockCode?.trim() || 'A';
+      const roomStr = body.roomNumber?.trim() || 'Gate';
+      const dropStr = body.dropPreference?.trim() || 'ROOM_DOOR';
+      const payMethod: 'COD' | 'UPI' = body.paymentMethod === 'UPI' ? 'UPI' : 'COD';
+      const paymentStatus = payMethod === 'UPI' ? 'CAPTURED' : 'AUTHORIZED';
+      const formattedNote = [
+        `Block ${blockStr} · Room ${roomStr} · ${dropStr}`,
+        `Pay: ${payMethod}`,
+        `OTP: ${handoverOtp}`,
+        body.note?.trim() ? `Note: ${body.note.trim()}` : '',
+      ]
+        .filter(Boolean)
+        .join(' | ');
+
+      await client.query(
+        `INSERT INTO orders (
+           id, order_number, customer_id, campus_id, hostel_id, delivery_location_id,
+           order_status, payment_status, subtotal_paise, discount_paise, tax_paise,
+           delivery_fee_paise, total_payable_paise, coupon_code, customer_note,
+           confirmed_at, estimated_delivery_start, estimated_delivery_end
+         ) VALUES (
+           $1, $2, $3, $4, $5, $6,
+           'CONFIRMED', $7, $8, $9, 0,
+           $10, $11, $12, $13,
+           NOW(), NOW() + make_interval(mins => $14), NOW() + make_interval(mins => $15)
+         )`,
+        [
+          orderId,
+          orderNumber,
+          userId,
+          hostel.campus_id,
+          hostel.id,
+          hostel.delivery_location_id,
+          paymentStatus,
+          pricing.subtotalPaise,
+          pricing.discountPaise,
+          pricing.deliveryFeePaise,
+          pricing.totalPayablePaise,
+          couponCodeToUse,
+          formattedNote,
+          hostel.estimated_delivery_min_minutes,
+          hostel.estimated_delivery_max_minutes,
+        ],
+      );
+
+      if (appliedCouponId && discountPaise > 0) {
+        await client.query(
+          `INSERT INTO coupon_redemptions (coupon_id, user_id, order_id, discount_applied_paise) VALUES ($1, $2, $3, $4)`,
+          [appliedCouponId, userId, orderId, discountPaise],
+        );
+      }
+
+      const whRes = await client.query<{ id: string }>(
+        `SELECT id FROM warehouses WHERE campus_id = $1 AND is_active = TRUE LIMIT 1`,
+        [hostel.campus_id],
+      );
+      const warehouseId = whRes.rows[0]?.id ?? null;
+
+      const groupsBySeller = new Map<string, typeof resolvedRows>();
+      for (const row of resolvedRows) {
+        const list = groupsBySeller.get(row.seller_id) ?? [];
+        list.push(row);
+        groupsBySeller.set(row.seller_id, list);
+      }
+
+      for (const [sellerId, groupRows] of groupsBySeller.entries()) {
+        const first = groupRows[0]!;
+        const groupSubtotal = groupRows.reduce((s, r) => s + Number(r.selling_price_paise) * r.quantity, 0);
+        let commissionBps = 0;
+        let commissionPaise = 0;
+        let partnerNetPaise = 0;
+
+        if (first.fulfillment_source === 'CANTEEN_FRESH' && first.partner_id) {
+          commissionBps = storeCfg.commissionBps;
+          const split = calculatePartnerCommissionSplit(groupSubtotal, commissionBps);
+          commissionPaise = split.commissionPaise;
+          partnerNetPaise = split.partnerNetPayablePaise;
+        }
+
+        const fgRes = await client.query<{ id: string }>(
+          `INSERT INTO fulfillment_groups (
+             order_id, seller_id, partner_id, warehouse_id, source_type,
+             fulfillment_status, subtotal_paise, commission_bps, commission_paise, partner_net_paise
+           ) VALUES ($1, $2, $3, $4, $5, 'PENDING', $6, $7, $8, $9) RETURNING id`,
+          [
+            orderId,
+            sellerId,
+            first.partner_id,
+            first.fulfillment_source === 'NIGHTBITE_STOCK' ? warehouseId : null,
+            first.fulfillment_source,
+            groupSubtotal,
+            commissionBps,
+            commissionPaise,
+            partnerNetPaise,
+          ],
+        );
+        const fgId = fgRes.rows[0]!.id;
+
+        for (const r of groupRows) {
+          const lineTotal = Number(r.selling_price_paise) * r.quantity;
+          await client.query(
+            `INSERT INTO order_items (
+               order_id, fulfillment_group_id, variant_id, item_name_snapshot, variant_label_snapshot,
+               unit_price_paise, mrp_paise, gst_rate_bps, tax_classification, quantity, line_total_paise
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+            [
+              orderId,
+              fgId,
+              r.variant_id,
+              r.name,
+              r.variant_label,
+              Number(r.selling_price_paise),
+              Number(r.mrp_paise),
+              r.gst_rate_bps,
+              r.tax_classification,
+              r.quantity,
+              lineTotal,
+            ],
+          );
+        }
+      }
+
+      await client.query(
+        `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, reason)
+         VALUES ($1, 'PAYMENT_PENDING', 'CONFIRMED', $2, $3)`,
+        [orderId, userId, `Order placed via ${payMethod} (${blockStr} / Room ${roomStr})`],
+      );
+
+      return {
+        orderId,
+        orderNumber,
+        status: 'CONFIRMED',
+        createdAt: new Date().toISOString(),
+        handoverOtp,
+        hostelId: hostel.id,
+        hostelCode: hostel.code,
+        hostelName: hostel.name,
+        blockCode: blockStr,
+        roomNumber: roomStr,
+        dropPreference: dropStr,
+        deliveryLocationLabel: hostel.delivery_label,
+        paymentMethod: payMethod,
+        pricing,
+        items,
+      };
+    });
   }
 
   @Get(':orderId')

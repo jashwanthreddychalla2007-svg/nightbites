@@ -342,17 +342,31 @@ export class AdminController {
       }
 
       if (body.imageUrl) {
-        await client.query(
+        const imgUpdated = await client.query(
           `UPDATE product_images SET image_url = $2 WHERE catalog_item_id = $1 AND is_primary = TRUE`,
           [productId, body.imageUrl],
         );
+        if (imgUpdated.rowCount === 0) {
+          await client.query(
+            `INSERT INTO product_images (catalog_item_id, image_url, alt_text, is_primary) VALUES ($1, $2, COALESCE($3, 'Product image'), TRUE)`,
+            [productId, body.imageUrl, body.name ?? null],
+          );
+        }
       }
 
       if (typeof body.availableQty === 'number') {
-        await client.query(
+        const invUpdated = await client.query(
           `UPDATE inventory_balances SET quantity_on_hand = $2 WHERE variant_id = $1`,
           [row.variant_id, body.availableQty],
         );
+        if (invUpdated.rowCount === 0) {
+          await client.query(
+            `INSERT INTO inventory_balances (warehouse_id, variant_id, quantity_on_hand, quantity_reserved, reorder_threshold)
+             SELECT id, $1, $2, 0, 5 FROM warehouses LIMIT 1
+             ON CONFLICT (warehouse_id, variant_id) DO UPDATE SET quantity_on_hand = EXCLUDED.quantity_on_hand`,
+            [row.variant_id, body.availableQty],
+          );
+        }
       }
 
       await client.query(
@@ -1085,9 +1099,11 @@ export class AdminController {
   async listOrdersByHostel(@Query('hostelCode') hostelCode?: string) {
     const res = await this.db.query(
       `SELECT o.id AS "orderId", o.order_number AS "orderNumber", o.order_status AS "status",
-              o.payment_status AS "paymentStatus", o.total_payable_paise AS "totalPayablePaise",
+              o.payment_status AS "paymentStatus", o.subtotal_paise AS "subtotalPaise",
+              o.discount_paise AS "discountPaise", o.delivery_fee_paise AS "deliveryFeePaise",
+              o.total_payable_paise AS "totalPayablePaise",
               o.customer_note AS "customerNote", o.created_at AS "createdAt",
-              h.code AS "hostelCode", h.name AS "hostelName",
+              h.id AS "hostelId", h.code AS "hostelCode", h.name AS "hostelName",
               dl.label AS "deliveryLabel",
               p.full_name AS "customerName", p.email AS "customerEmail",
               COALESCE((
@@ -1095,16 +1111,20 @@ export class AdminController {
                   'title', oi.item_name_snapshot,
                   'quantity', oi.quantity,
                   'unitPricePaise', oi.unit_price_paise,
-                  'taxClassification', oi.tax_classification
+                  'taxClassification', oi.tax_classification,
+                  'fulfillmentSource', COALESCE(ci.fulfillment_source, CASE WHEN oi.tax_classification = 'ECO_SEC_9_5_RESTAURANT' THEN 'CANTEEN_FRESH' ELSE 'NIGHTBITE_STOCK' END)
                 ))
-                FROM order_items oi WHERE oi.order_id = o.id
+                FROM order_items oi
+                LEFT JOIN product_variants pv ON pv.id = oi.variant_id
+                LEFT JOIN catalog_items ci ON ci.id = pv.catalog_item_id
+                WHERE oi.order_id = o.id
               ), '[]'::json) AS items
        FROM orders o
        JOIN hostels h ON h.id = o.hostel_id
        JOIN delivery_locations dl ON dl.id = o.delivery_location_id
        JOIN profiles p ON p.id = o.customer_id
        WHERE ($1::text IS NULL OR h.code = $1)
-       ORDER BY h.code ASC, o.created_at DESC
+       ORDER BY o.created_at DESC
        LIMIT 200`,
       [hostelCode?.trim() || null],
     );
@@ -1151,9 +1171,13 @@ export class AdminController {
   async listSupportTickets() {
     const res = await this.db.query(
       `SELECT st.id, st.ticket_number AS "ticketNumber", st.category, st.subject, st.status, st.priority,
-              st.created_at AS "createdAt", p.full_name AS "customerName", p.email AS "customerEmail"
+              st.created_at AS "createdAt", p.full_name AS "customerName", p.email AS "customerEmail",
+              COALESCE(p.email, 'Verified Resident') AS "hostelLabel",
+              o.order_number AS "orderNumber",
+              COALESCE((SELECT sm.body FROM support_messages sm WHERE sm.ticket_id = st.id ORDER BY sm.created_at ASC LIMIT 1), '') AS message
        FROM support_tickets st
        JOIN profiles p ON p.id = st.user_id
+       LEFT JOIN orders o ON o.id = st.order_id
        ORDER BY st.created_at DESC LIMIT 100`,
     );
     return { tickets: res.rows };

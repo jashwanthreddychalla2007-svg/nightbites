@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   calculateAuthoritativeOrderTotals,
   canCancelOrder,
@@ -58,6 +58,7 @@ export interface CustomerSessionState {
   fullName: string;
   email: string;
   phone: string;
+  accessToken?: string | undefined;
 }
 
 export interface LocalOrderRecord {
@@ -81,8 +82,8 @@ export interface LocalOrderRecord {
   deliverySlot: string;
   hasSnacks: boolean;
   hasCanteenFresh: boolean;
-  handoverOtpPreview?: string;
-  cancellationReason?: string;
+  handoverOtpPreview?: string | undefined;
+  cancellationReason?: string | undefined;
   isTestOrder: boolean;
 }
 
@@ -275,12 +276,12 @@ interface StoreContextValue {
     note?: string | undefined;
     paymentMethod?: 'COD' | 'UPI_ONLINE' | undefined;
     deliverySlot?: string | undefined;
-  }) => LocalOrderRecord;
-  placeTestOrder: (note?: string) => LocalOrderRecord;
+  }) => Promise<LocalOrderRecord>;
+  placeTestOrder: (note?: string) => Promise<LocalOrderRecord>;
   advanceTestOrderStatus: (orderId: string) => void;
-  cancelTestOrder: (orderId: string, reason: string) => { ok: boolean; message: string };
+  cancelTestOrder: (orderId: string, reason: string) => Promise<{ ok: boolean; message: string }>;
   supportTickets: SupportTicketRecord[];
-  submitSupportTicket: (input: { category: string; orderNumber?: string | undefined; subject: string; message: string }) => SupportTicketRecord;
+  submitSupportTicket: (input: { category: string; orderNumber?: string | undefined; subject: string; message: string }) => Promise<SupportTicketRecord>;
   updateSupportTicketStatus: (ticketId: string, status: SupportTicketRecord['status']) => void;
   toast: string | null;
   dismissToast: () => void;
@@ -330,13 +331,211 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [supportTickets, setSupportTickets] = useState<SupportTicketRecord[]>([]);
   const [toast, setToast] = useState<string | null>(null);
 
+  const customerTokenRef = useRef<string>('');
+
   const apiClient = useMemo(
     () =>
       new NightbiteApiClient({
         baseUrl: process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1',
+        getToken: () => customerTokenRef.current || null,
       }),
     [],
   );
+
+  const mapBackendOrder = useCallback((raw: Record<string, unknown>, fallbackName: string, fallbackContact: string): LocalOrderRecord => {
+    const note = typeof raw.customerNote === 'string' ? raw.customerNote : '';
+    const blkMatch = note.match(/Block\s+([A-Za-z0-9-]+)/i);
+    const rmMatch = note.match(/Room\s+([^·|]+)/i);
+    const payMatch = note.match(/Pay:\s*([A-Z_]+)/i);
+    const otpMatch = note.match(/OTP:\s*(\d{4,6})/i);
+    const dropMatch = note.match(/(ROOM_DOOR|CALL_ON_ARRIVAL|BLOCK_LOBBY)/i);
+    const rawItems = Array.isArray(raw.items) ? raw.items : [];
+    const mappedItems: CartItemInput[] = rawItems.map((it) => {
+      const obj = (it ?? {}) as Record<string, unknown>;
+      return {
+        variantId: String(obj.variantId ?? ''),
+        sellerId: String(obj.sellerId ?? ''),
+        partnerId: typeof obj.partnerId === 'string' ? obj.partnerId : null,
+        fulfillmentSource: obj.fulfillmentSource === 'CANTEEN_FRESH' ? 'CANTEEN_FRESH' : 'NIGHTBITE_STOCK',
+        title: String(obj.title ?? 'Item'),
+        quantity: Number(obj.quantity ?? 1),
+        unitPricePaise: Number(obj.unitPricePaise ?? 0),
+        mrpPaise: Number(obj.mrpPaise ?? obj.unitPricePaise ?? 0),
+        gstRateBps: Number(obj.gstRateBps ?? 0),
+        taxClassification:
+          obj.taxClassification === 'ECO_SEC_9_5_RESTAURANT'
+            ? 'ECO_SEC_9_5_RESTAURANT'
+            : obj.taxClassification === 'EXEMPT'
+            ? 'EXEMPT'
+            : 'PACKAGED_GOODS_GST',
+      };
+    });
+    const subtotalPaise = Number(raw.subtotalPaise ?? 0);
+    const discountPaise = Number(raw.discountPaise ?? 0);
+    const deliveryFeePaise = Number(raw.deliveryFeePaise ?? 0);
+    const processingFeePaise = Number(raw.processingFeePaise ?? 0);
+    const totalPayablePaise = Number(raw.totalPayablePaise ?? 0);
+    const hostelCode = String(raw.hostelCode ?? 'BH13');
+    const blockCode = blkMatch?.[1]?.trim() ?? 'A';
+    const roomNumber = rmMatch?.[1]?.trim() ?? 'Gate';
+    const partnerIds = Array.from(new Set(mappedItems.map((i) => i.partnerId).filter((x): x is string => Boolean(x))));
+    const paymentStatus = String(raw.paymentStatus ?? '');
+    const payMethod: 'COD' | 'UPI_ONLINE' =
+      payMatch?.[1] === 'UPI' || paymentStatus === 'CAPTURED' ? 'UPI_ONLINE' : 'COD';
+
+    return {
+      orderId: String(raw.orderId ?? raw.id ?? ''),
+      orderNumber: String(raw.orderNumber ?? ''),
+      createdAt: String(raw.createdAt ?? new Date().toISOString()),
+      status: String(raw.status ?? raw.orderStatus ?? 'CONFIRMED') as CustomerOrderStatus,
+      items: mappedItems,
+      pricing: {
+        currency: 'INR',
+        subtotalPaise,
+        discountPaise,
+        taxPaise: 0,
+        deliveryFeePaise,
+        processingFeePaise,
+        totalPayablePaise,
+        pickupPointCount: Math.max(1, (mappedItems.some((i) => i.fulfillmentSource === 'NIGHTBITE_STOCK') ? 1 : 0) + partnerIds.length),
+        partnerIds,
+      },
+      couponCode: typeof raw.couponCode === 'string' ? raw.couponCode : null,
+      hostelId: String(raw.hostelId ?? ''),
+      hostelCode,
+      hostelName: String(raw.hostelName ?? hostelCode),
+      blockCode,
+      roomNumber,
+      dropPreference: (dropMatch?.[1] as CustomerRoomAddress['dropPreference']) ?? 'ROOM_DOOR',
+      hostelLabel: `${hostelCode} · Block ${blockCode} · Room ${roomNumber}`,
+      customerName: fallbackName || 'Campus Resident',
+      customerContact: fallbackContact || 'Verified Session',
+      paymentMethod: payMethod,
+      deliverySlot: 'Instant Room Delivery (15–22 mins)',
+      hasSnacks: mappedItems.some((i) => i.fulfillmentSource === 'NIGHTBITE_STOCK'),
+      hasCanteenFresh: mappedItems.some((i) => i.fulfillmentSource === 'CANTEEN_FRESH'),
+      handoverOtpPreview: otpMatch?.[1],
+      isTestOrder: false,
+    };
+  }, []);
+
+  const syncFromBackend = useCallback(async () => {
+    try {
+      const cmpRes = await apiClient.getCampuses();
+      setApiConnected(true);
+      const campusId = cmpRes.campuses[0]?.campusId;
+      const [hRes, pRes, cfgRes, bRes, cpRes, catRes, smRes] = await Promise.all([
+        apiClient.getHostels(campusId),
+        apiClient.getProducts(campusId ? { campusId } : {}),
+        apiClient.getStoreConfig().catch(() => null),
+        apiClient.getBanners().catch(() => null),
+        apiClient.getActiveCoupons().catch(() => null),
+        apiClient.getCategories().catch(() => null),
+        apiClient.getSiteMedia().catch(() => null),
+      ]);
+
+      if (hRes.hostels.length > 0) {
+        setHostels(hRes.hostels);
+        try { localStorage.setItem(HOSTELS_STORAGE_KEY, JSON.stringify(hRes.hostels)); } catch { /* ignore */ }
+      }
+      if (pRes.products.length > 0) {
+        setCatalog(pRes.products);
+        try { localStorage.setItem(CATALOG_STORAGE_KEY, JSON.stringify(pRes.products)); } catch { /* ignore */ }
+      }
+      if (bRes && Array.isArray(bRes.banners)) {
+        const activeBanners = bRes.banners.filter((b) => b.isActive);
+        setBanners(activeBanners);
+        try { localStorage.setItem('nb_banners_v1', JSON.stringify(activeBanners)); } catch { /* ignore */ }
+      }
+      if (catRes && Array.isArray(catRes.categories) && catRes.categories.length > 0) {
+        setCategories(catRes.categories.filter((c) => c.isActive));
+      }
+      if (smRes?.siteMedia) {
+        setSiteMedia((prev) => {
+          const next = {
+            ...prev,
+            ...smRes.siteMedia,
+            categoryImages: { ...prev.categoryImages, ...(smRes.siteMedia.categoryImages ?? {}) },
+          };
+          try { localStorage.setItem('nb_site_media_v1', JSON.stringify(next)); } catch { /* ignore */ }
+          return next;
+        });
+      }
+      if (cpRes && Array.isArray(cpRes.coupons)) {
+        const map: Record<string, CouponRuleInput> = {};
+        for (const c of cpRes.coupons) {
+          map[c.code] = {
+            code: c.code,
+            discountType: c.discountType,
+            discountValue: c.discountValue,
+            maxDiscountPaise: c.maxDiscountPaise,
+            minOrderPaise: c.minOrderPaise,
+            firstOrderOnly: c.firstOrderOnly,
+            isActive: c.isActive,
+          };
+        }
+        setDynamicCoupons(map);
+        try { localStorage.setItem('nb_coupons_v1', JSON.stringify(cpRes.coupons)); } catch { /* ignore */ }
+      }
+      if (cfgRes) {
+        setStoreConfig((prev) => ({
+          ...prev,
+          deliveryFeePaise: cfgRes.deliveryFeePaise,
+          processingFeePaise: cfgRes.processingFeePaise,
+          commissionBps: cfgRes.commissionBps,
+          maintenanceMode: cfgRes.maintenanceMode,
+          campusSuspended: cfgRes.campusSuspended,
+          canteenAccepting: cfgRes.canteenAccepting ?? prev.canteenAccepting,
+          canteenCapacity: cfgRes.canteenCapacity ?? prev.canteenCapacity,
+          availabilityMode: cfgRes.availabilityMode,
+          manualReason: cfgRes.manualReason ?? '',
+          isOpenNow: cfgRes.isOpenNow,
+          statusLabel: cfgRes.statusLabel,
+          activeWindowLabel: cfgRes.activeWindowLabel,
+          weeklyHours: Array.isArray(cfgRes.weeklyHours) && cfgRes.weeklyHours.length > 0 ? cfgRes.weeklyHours : prev.weeklyHours,
+        }));
+      }
+
+      if (customerTokenRef.current) {
+        const [ordRes, tktRes] = await Promise.all([
+          apiClient.getMyOrders().catch(() => null),
+          apiClient.getMySupportTickets().catch(() => null),
+        ]);
+        if (ordRes && Array.isArray(ordRes.orders)) {
+          let storedSess: Partial<CustomerSessionState> = {};
+          try {
+            const rawSess = localStorage.getItem(SESSION_STORAGE_KEY);
+            if (rawSess) storedSess = JSON.parse(rawSess) as Partial<CustomerSessionState>;
+          } catch { /* ignore */ }
+          const mapped = ordRes.orders.map((o) =>
+            mapBackendOrder(o, storedSess.fullName || 'Campus Resident', storedSess.email || storedSess.phone || 'Verified Session'),
+          );
+          setOrders(mapped);
+        }
+        if (tktRes && Array.isArray(tktRes.tickets)) {
+          const mappedTkts: SupportTicketRecord[] = tktRes.tickets.map((t) => ({
+            id: String(t.id ?? ''),
+            ticketNumber: String(t.ticketNumber ?? ''),
+            category: String(t.category ?? 'DELIVERY'),
+            orderNumber: typeof t.orderNumber === 'string' ? t.orderNumber : undefined,
+            subject: String(t.subject ?? ''),
+            message: String(t.message ?? ''),
+            customerName: 'You',
+            hostelLabel: 'Verified Resident',
+            status: (String(t.status ?? 'OPEN') === 'RESOLVED' || String(t.status ?? 'OPEN') === 'CLOSED'
+              ? 'RESOLVED'
+              : String(t.status ?? 'OPEN') === 'ACKNOWLEDGED' || String(t.status ?? 'OPEN') === 'IN_PROGRESS'
+              ? 'ACKNOWLEDGED'
+              : 'OPEN'),
+            createdAt: String(t.createdAt ?? new Date().toISOString()),
+          }));
+          setSupportTickets(mappedTkts);
+        }
+      }
+    } catch {
+      setApiConnected(false);
+    }
+  }, [apiClient, mapBackendOrder]);
 
   useEffect(() => {
     const loadFromStorage = () => {
@@ -368,7 +567,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       } catch { /* ignore */ }
       try {
         const savedSession = localStorage.getItem(SESSION_STORAGE_KEY);
-        if (savedSession) setCustomerSession(JSON.parse(savedSession) as CustomerSessionState);
+        if (savedSession) {
+          const parsedSess = JSON.parse(savedSession) as CustomerSessionState;
+          setCustomerSession(parsedSess);
+          if (parsedSess.accessToken) customerTokenRef.current = parsedSess.accessToken;
+        }
+      } catch { /* ignore */ }
+      try {
+        const savedToken = localStorage.getItem('nb_customer_token_v1');
+        if (savedToken && !customerTokenRef.current) customerTokenRef.current = savedToken;
       } catch { /* ignore */ }
       try {
         const savedConfig = localStorage.getItem(CONFIG_STORAGE_KEY);
@@ -435,81 +642,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
 
     loadFromStorage();
+    void syncFromBackend();
+
+    const handleFocus = () => {
+      loadFromStorage();
+      void syncFromBackend();
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncFromBackend();
+      }
+    };
     window.addEventListener('storage', loadFromStorage);
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+    const pollTimer = setInterval(() => {
+      void syncFromBackend();
+    }, 25000);
 
-    apiClient
-      .getCampuses()
-      .then(async (cmpRes) => {
-        setApiConnected(true);
-        const campusId = cmpRes.campuses[0]?.campusId;
-        try {
-          const [hRes, pRes, cfgRes, bRes, cpRes, catRes, smRes] = await Promise.all([
-            apiClient.getHostels(campusId),
-            apiClient.getProducts(campusId ? { campusId } : {}),
-            apiClient.getStoreConfig().catch(() => null),
-            apiClient.getBanners().catch(() => null),
-            apiClient.getActiveCoupons().catch(() => null),
-            apiClient.getCategories().catch(() => null),
-            apiClient.getSiteMedia().catch(() => null),
-          ]);
-          if (hRes.hostels.length > 0 && !localStorage.getItem(HOSTELS_STORAGE_KEY)) {
-            setHostels(hRes.hostels);
-          }
-          if (pRes.products.length > 0 && !localStorage.getItem(CATALOG_STORAGE_KEY)) {
-            setCatalog(pRes.products);
-          }
-          if (bRes && Array.isArray(bRes.banners) && bRes.banners.length > 0) {
-            setBanners(bRes.banners.filter((b) => b.isActive));
-          }
-          if (catRes && Array.isArray(catRes.categories) && catRes.categories.length > 0) {
-            setCategories(catRes.categories.filter((c) => c.isActive));
-          }
-          if (smRes?.siteMedia) {
-            setSiteMedia((prev) => ({
-              ...prev,
-              ...smRes.siteMedia,
-              categoryImages: { ...prev.categoryImages, ...(smRes.siteMedia.categoryImages ?? {}) },
-            }));
-          }
-          if (cpRes && Array.isArray(cpRes.coupons) && cpRes.coupons.length > 0) {
-            const map: Record<string, CouponRuleInput> = {};
-            for (const c of cpRes.coupons) {
-              map[c.code] = {
-                code: c.code,
-                discountType: c.discountType,
-                discountValue: c.discountValue,
-                maxDiscountPaise: c.maxDiscountPaise,
-                minOrderPaise: c.minOrderPaise,
-                firstOrderOnly: c.firstOrderOnly,
-                isActive: c.isActive,
-              };
-            }
-            setDynamicCoupons(map);
-          }
-          if (cfgRes) {
-            setStoreConfig((prev) => ({
-              ...prev,
-              deliveryFeePaise: cfgRes.deliveryFeePaise,
-              processingFeePaise: cfgRes.processingFeePaise,
-              commissionBps: cfgRes.commissionBps,
-              maintenanceMode: cfgRes.maintenanceMode,
-              campusSuspended: cfgRes.campusSuspended,
-              availabilityMode: cfgRes.availabilityMode,
-              manualReason: cfgRes.manualReason ?? '',
-              isOpenNow: cfgRes.isOpenNow,
-              statusLabel: cfgRes.statusLabel,
-              activeWindowLabel: cfgRes.activeWindowLabel,
-              weeklyHours: Array.isArray(cfgRes.weeklyHours) && cfgRes.weeklyHours.length > 0 ? cfgRes.weeklyHours : prev.weeklyHours,
-            }));
-          }
-        } catch {
-          /* ignore */
-        }
-      })
-      .catch(() => setApiConnected(false));
-
-    return () => window.removeEventListener('storage', loadFromStorage);
-  }, [apiClient]);
+    return () => {
+      window.removeEventListener('storage', loadFromStorage);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      clearInterval(pollTimer);
+    };
+  }, [syncFromBackend]);
 
   useEffect(() => {
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
@@ -548,15 +705,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const signInCustomer: StoreContextValue['signInCustomer'] = (session, address) => {
     const fullSession: CustomerSessionState = { ...session, isSignedIn: true };
+    if (session.accessToken) {
+      customerTokenRef.current = session.accessToken;
+      try { localStorage.setItem('nb_customer_token_v1', session.accessToken); } catch { /* ignore */ }
+    }
     setCustomerSession(fullSession);
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(fullSession));
     setRoomAddress(address);
+    void syncFromBackend();
     setToast(`Welcome ${session.fullName || 'back'} · ${address.hostelCode} Block ${address.blockCode} Room ${address.roomNumber}`);
   };
 
   const signOutCustomer = () => {
+    customerTokenRef.current = '';
     setCustomerSession(DEFAULT_CUSTOMER_SESSION);
     localStorage.removeItem(SESSION_STORAGE_KEY);
+    localStorage.removeItem('nb_customer_token_v1');
     setToast('Signed out');
   };
 
@@ -961,7 +1125,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const clearRecentSearches = () => setRecentSearches([]);
 
-  const placeOrder: StoreContextValue['placeOrder'] = (opts = {}) => {
+  const placeOrder: StoreContextValue['placeOrder'] = async (opts = {}) => {
     if (!storeConfig.isOpenNow) {
       throw new Error(`Store is currently closed (${storeConfig.statusLabel}). Check operating hours.`);
     }
@@ -971,10 +1135,70 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!pricing || cartItems.length === 0) {
       throw new Error('Cart is empty');
     }
+
+    const roomStr = roomAddress.roomNumber.trim() || 'Counter';
+    if (apiConnected && customerTokenRef.current) {
+      const apiPayMethod: 'COD' | 'UPI' = opts.paymentMethod === 'UPI_ONLINE' ? 'UPI' : 'COD';
+      const created = await apiClient.submitCustomerOrder({
+        items: cartItems.map((i) => {
+          const foundSku = catalog.find((p) => p.variantId === i.variantId)?.sku;
+          return {
+            variantId: i.variantId,
+            ...(foundSku ? { sku: foundSku } : {}),
+            quantity: i.quantity,
+          };
+        }),
+        hostelId: selectedHostel.hostelId,
+        hostelCode: selectedHostel.hostelCode,
+        blockCode: roomAddress.blockCode,
+        roomNumber: roomStr,
+        dropPreference: roomAddress.dropPreference,
+        couponCode: appliedCoupon,
+        paymentMethod: apiPayMethod,
+        deliverySlot: opts.deliverySlot ?? 'Instant Room Delivery (15–22 mins)',
+        ...(opts.note ? { note: opts.note } : {}),
+      });
+
+      const syncedRecord: LocalOrderRecord = {
+        orderId: created.orderId,
+        orderNumber: created.orderNumber,
+        createdAt: created.createdAt,
+        status: created.status as CustomerOrderStatus,
+        items: cartItems,
+        pricing: created.pricing,
+        couponCode: appliedCoupon,
+        hostelId: created.hostelId,
+        hostelCode: created.hostelCode,
+        hostelName: created.hostelName,
+        blockCode: created.blockCode,
+        roomNumber: created.roomNumber,
+        dropPreference: roomAddress.dropPreference,
+        hostelLabel: `${created.hostelCode} · Block ${created.blockCode} · Room ${created.roomNumber}`,
+        customerName: customerSession.fullName || 'Campus Resident',
+        customerContact: customerSession.phone || customerSession.email || 'Verified Session',
+        paymentMethod: created.paymentMethod === 'UPI' ? 'UPI_ONLINE' : 'COD',
+        deliverySlot: opts.deliverySlot ?? 'Instant Room Delivery (15–22 mins)',
+        hasSnacks: cartItems.some((i) => i.fulfillmentSource === 'NIGHTBITE_STOCK'),
+        hasCanteenFresh: cartItems.some((i) => i.fulfillmentSource === 'CANTEEN_FRESH'),
+        handoverOtpPreview: opts.note ? `${created.handoverOtp} (Note: ${opts.note})` : created.handoverOtp,
+        isTestOrder: false,
+      };
+
+      setOrders((prev) => [syncedRecord, ...prev]);
+      setCartItems([]);
+      setAppliedCoupon(null);
+      setCartOpen(false);
+      void syncFromBackend();
+      return syncedRecord;
+    }
+
+    if (apiConnected && !customerTokenRef.current) {
+      throw new Error('Your Google Sign-In session needs to be refreshed to place a live order. Please sign out and sign back in with Google.');
+    }
+
     const orderId = crypto.randomUUID();
     const orderNumber = `NB-${Date.now().toString().slice(-6)}`;
     const otp = String(Math.floor(100000 + Math.random() * 900000));
-    const roomStr = roomAddress.roomNumber.trim() || 'Counter';
     const record: LocalOrderRecord = {
       orderId,
       orderNumber,
@@ -1000,7 +1224,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       isTestOrder: false,
     };
 
-    // Deduct stock automatically from packaged inventory
     const updatedCatalog = catalog.map((p) => {
       const bought = cartItems.filter((c) => c.variantId === p.variantId).reduce((s, c) => s + c.quantity, 0);
       if (bought === 0 || p.availableQty === null) return p;
@@ -1016,7 +1239,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return record;
   };
 
-  const placeTestOrder = (note?: string): LocalOrderRecord =>
+  const placeTestOrder = (note?: string): Promise<LocalOrderRecord> =>
     placeOrder(note !== undefined ? { note, paymentMethod: 'COD' } : { paymentMethod: 'COD' });
 
   const advanceTestOrderStatus = (orderId: string) => {
@@ -1038,7 +1261,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
-  const cancelTestOrder = (orderId: string, reason: string): { ok: boolean; message: string } => {
+  const cancelTestOrder = async (orderId: string, reason: string): Promise<{ ok: boolean; message: string }> => {
     const target = orders.find((o) => o.orderId === orderId);
     if (!target) return { ok: false, message: 'Order not found.' };
     const hasFresh = target.items.some((i) => i.fulfillmentSource === 'CANTEEN_FRESH');
@@ -1046,16 +1269,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!canCancelOrder(target.status, prepStarted)) {
       return { ok: false, message: 'Order cannot be cancelled after preparation or dispatch has begun.' };
     }
+    if (apiConnected && customerTokenRef.current) {
+      try {
+        await apiClient.cancelOrder(orderId, reason);
+        void syncFromBackend();
+      } catch (err) {
+        return { ok: false, message: err instanceof Error ? err.message : 'Unable to cancel order.' };
+      }
+    }
     setOrders((prev) =>
       prev.map((o) => (o.orderId === orderId ? { ...o, status: 'CANCELLED', cancellationReason: reason } : o)),
     );
     return { ok: true, message: 'Order cancelled and refund initiated if prepaid.' };
   };
 
-  const submitSupportTicket: StoreContextValue['submitSupportTicket'] = (input) => {
+  const submitSupportTicket: StoreContextValue['submitSupportTicket'] = async (input) => {
+    let createdId = crypto.randomUUID();
+    let createdNumber = `NB-TKT-${Date.now().toString().slice(-6)}`;
+
+    if (apiConnected && customerTokenRef.current) {
+      const apiTicket = await apiClient.createSupportTicket({
+        category: input.category,
+        ...(input.orderNumber ? { orderNumber: input.orderNumber } : {}),
+        subject: input.subject.trim(),
+        message: input.message.trim(),
+      });
+      createdId = apiTicket.ticketId;
+      createdNumber = apiTicket.ticketNumber;
+      void syncFromBackend();
+    }
+
     const ticket: SupportTicketRecord = {
-      id: crypto.randomUUID(),
-      ticketNumber: `NB-TKT-${Date.now().toString().slice(-6)}`,
+      id: createdId,
+      ticketNumber: createdNumber,
       category: input.category,
       orderNumber: input.orderNumber,
       subject: input.subject.trim(),
@@ -1070,7 +1316,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(TICKETS_STORAGE_KEY, JSON.stringify(next));
       return next;
     });
-    setToast(`Support ticket ${ticket.ticketNumber} created (48h SLA)`);
+    setToast(`Support ticket ${ticket.ticketNumber} submitted to Operations Desk`);
     return ticket;
   };
 
