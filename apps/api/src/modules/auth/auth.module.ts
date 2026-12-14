@@ -281,28 +281,29 @@ export class AuthController {
       });
     }
 
+    const safeName = (fullName.trim() || 'Admin').slice(0, 120);
     if (!userId) {
       const created = await this.db.query<{ id: string }>(
         `INSERT INTO profiles (email, full_name) VALUES ($1, $2) RETURNING id`,
-        [email, fullName],
+        [email, safeName],
       );
       userId = created.rows[0]!.id;
       await this.db.query('INSERT INTO user_preferences (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [userId]);
     } else {
-      await this.db.query('UPDATE profiles SET full_name = COALESCE(NULLIF($2, \'\'), full_name) WHERE id = $1', [
+      await this.db.query('UPDATE profiles SET full_name = COALESCE(NULLIF($2, \'\'), full_name) WHERE id = $1::uuid', [
         userId,
-        fullName,
+        safeName,
       ]);
     }
 
     if (isAllowlisted && !dbRoles.includes('super_admin')) {
       await this.db.query(
         `INSERT INTO user_roles (user_id, role_id)
-         SELECT $1, r.id
+         SELECT $1::uuid, r.id
          FROM roles r
          WHERE r.code = 'super_admin'
            AND NOT EXISTS (
-             SELECT 1 FROM user_roles ur2 WHERE ur2.user_id = $1 AND ur2.role_id = r.id
+             SELECT 1 FROM user_roles ur2 WHERE ur2.user_id = $1::uuid AND ur2.role_id = r.id
            )`,
         [userId],
       );
@@ -312,8 +313,8 @@ export class AuthController {
     const assignedRoles = dbRoles.length > 0 ? dbRoles : (['super_admin'] as RoleCode[]);
     await this.db.query(
       `INSERT INTO audit_logs (actor_id, actor_role, action, resource_type, resource_id, correlation_id, diff_json)
-       VALUES ($1, $2, $3, 'admin_session', $1::text, 'auth', $4::jsonb)`,
-      [userId, assignedRoles[0] ?? 'super_admin', auditAction, JSON.stringify({ email })],
+       VALUES ($1::uuid, $2, $3, 'admin_session', $4, 'auth', $5::jsonb)`,
+      [userId, assignedRoles[0] ?? 'super_admin', auditAction, String(userId), JSON.stringify({ email })],
     );
 
     return { userId, roles: assignedRoles };
@@ -377,8 +378,8 @@ export class AuthController {
     res.clearCookie('nb_access_token', { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' });
     await this.db.query(
       `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id)
-       VALUES ($1, 'AUTH_LOGOUT_ALL', 'profile', $1::text, $2)`,
-      [req.principal!.userId, (req.headers['x-correlation-id'] as string) ?? 'none'],
+       VALUES ($1::uuid, 'AUTH_LOGOUT_ALL', 'profile', $2, $3)`,
+      [req.principal!.userId, String(req.principal!.userId), (req.headers['x-correlation-id'] as string) ?? 'none'],
     );
     return { revoked: true };
   }

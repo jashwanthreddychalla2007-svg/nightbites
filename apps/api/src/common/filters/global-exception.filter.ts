@@ -28,7 +28,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     } else {
       // Log sanitized internal error server-side only; never leak DB/stack details to client
       const errName = exception instanceof Error ? exception.name : 'UnknownError';
-      this.logger.error(`Unhandled error [${correlationId}] (${errName})`);
+      const errCode =
+        typeof exception === 'object' && exception !== null && 'code' in exception
+          ? String((exception as { code?: unknown }).code ?? '')
+          : '';
+      this.logger.error(`Unhandled error [${correlationId}] (${errName}${errCode ? `:${errCode}` : ''})`);
     }
 
     res.status(status).json({
