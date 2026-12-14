@@ -161,11 +161,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
               className="flex items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-[#4B3ED4]"
             >
               <img src={siteMedia.compactLogoUrl} alt="Nightbite" className="h-10 w-10 object-contain shrink-0" />
-              <div className="leading-none">
-                <span className="font-display text-[22px] italic font-black tracking-tight text-[#141D38]">
+              <div className="flex flex-col">
+                <span className="block font-display text-[22px] italic font-black leading-none tracking-tight text-[#141D38]">
                   Night<span className="text-[#4B3ED4]">bite</span>
                 </span>
-                <span className="block text-[9px] font-extrabold uppercase tracking-widest text-[#646E88] mt-0.5">
+                <span className="mt-1.5 block text-[9px] font-extrabold uppercase leading-none tracking-widest text-[#646E88]">
                   Hostel Room Delivery
                 </span>
               </div>
