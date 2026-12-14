@@ -1,32 +1,12 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Building2, CheckCircle2, DoorClosed, Lock, RefreshCw, ShieldAlert, UserCheck } from 'lucide-react';
 import { NightbiteApiClient } from '@nightbite/api-client';
 import { NbButton } from '@nightbite/web-ui';
 import { useStore } from '@/components/StoreContext';
-
-declare global {
-  interface Window {
-    google?: {
-      accounts?: {
-        id?: {
-          initialize: (opts: {
-            client_id: string;
-            callback: (response: { credential?: string }) => void;
-            auto_select?: boolean;
-          }) => void;
-          renderButton: (
-            el: HTMLElement,
-            opts: { theme?: string; size?: string; width?: number | string; text?: string; shape?: string },
-          ) => void;
-        };
-      };
-    };
-  }
-}
 
 function decodeJwtPayload(token: string): Record<string, unknown> | null {
   try {
@@ -57,7 +37,6 @@ function GoogleLoginContent() {
   const [verifiedAccessToken, setVerifiedAccessToken] = useState<string>('');
   const [oauthVerified, setOauthVerified] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
-  const [gsiReady, setGsiReady] = useState(false);
 
   // Strict empty defaults after login so nothing dummy/pre-selected is forced
   const [hostelId, setHostelId] = useState('');
@@ -66,8 +45,6 @@ function GoogleLoginContent() {
   const [blockCode, setBlockCode] = useState('');
   const [roomNumber, setRoomNumber] = useState('');
   const [dropPreference, setDropPreference] = useState<'ROOM_DOOR' | 'CALL_ON_ARRIVAL' | 'BLOCK_LOBBY' | ''>('');
-
-  const gsiContainerRef = useRef<HTMLDivElement | null>(null);
 
   const rawGoogleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? '';
   const rawSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
@@ -135,69 +112,10 @@ function GoogleLoginContent() {
     void completeVerifiedGoogleLogin(token);
   }, [completeVerifiedGoogleLogin, nextParam, searchParams]);
 
-  // Render the single official Google Sign-In button when NEXT_PUBLIC_GOOGLE_CLIENT_ID is active
-  useEffect(() => {
-    if (!hasGoogleClientId || oauthVerified || customerSession.isSignedIn || typeof window === 'undefined') return;
-
-    let cancelled = false;
-    const initGsi = (): boolean => {
-      if (cancelled) return true;
-      const idApi = window.google?.accounts?.id;
-      if (!idApi || !gsiContainerRef.current) return false;
-      idApi.initialize({
-        client_id: rawGoogleClientId,
-        callback: (res) => {
-          if (res.credential) {
-            void completeVerifiedGoogleLogin(res.credential);
-          } else {
-            setOauthError('Google credential response was empty. Please try again.');
-          }
-        },
-      });
-      gsiContainerRef.current.innerHTML = '';
-      idApi.renderButton(gsiContainerRef.current, {
-        theme: 'filled_black',
-        size: 'large',
-        width: 360,
-        text: 'continue_with',
-        shape: 'pill',
-      });
-      setGsiReady(true);
-      return true;
-    };
-
-    if (initGsi()) return;
-
-    if (!document.getElementById('google-gsi-sdk')) {
-      const script = document.createElement('script');
-      script.id = 'google-gsi-sdk';
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.defer = true;
-      script.onload = () => { void initGsi(); };
-      document.head.appendChild(script);
-    }
-
-    const timer = setInterval(() => {
-      if (initGsi()) clearInterval(timer);
-    }, 250);
-
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [completeVerifiedGoogleLogin, customerSession.isSignedIn, hasGoogleClientId, oauthVerified, rawGoogleClientId]);
-
   const launchAccountChooserRedirect = () => {
     setOauthError(null);
     if (typeof window !== 'undefined') {
       sessionStorage.setItem('nb_post_login_next', nextPath);
-    }
-
-    if (hasSupabaseUrl) {
-      const redirectTo = `${window.location.origin}/login${nextPath !== '/' ? `?next=${encodeURIComponent(nextPath)}` : ''}`;
-      window.location.href = `${rawSupabaseUrl.replace(/\/$/, '')}/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${encodeURIComponent(redirectTo)}`;
-      return;
     }
 
     if (hasGoogleClientId) {
@@ -212,6 +130,12 @@ function GoogleLoginContent() {
         prompt: 'select_account',
       });
       window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+      return;
+    }
+
+    if (hasSupabaseUrl) {
+      const redirectTo = `${window.location.origin}/login${nextPath !== '/' ? `?next=${encodeURIComponent(nextPath)}` : ''}`;
+      window.location.href = `${rawSupabaseUrl.replace(/\/$/, '')}/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${encodeURIComponent(redirectTo)}`;
     }
   };
 
@@ -340,24 +264,12 @@ function GoogleLoginContent() {
               </form>
             ) : (
               <div className="space-y-3 flex flex-col items-center">
-                {hasGoogleClientId && <div ref={gsiContainerRef} className="flex justify-center min-h-[44px]" />}
-
-                {(!hasGoogleClientId || !gsiReady) && (
-                  <NbButton type="button" size="lg" className="w-full" onClick={launchAccountChooserRedirect}>
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-                      <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.2-1.4 3.6-5.4 3.6-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.2 14.6 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z" />
-                    </svg>
-                    Continue with Google
-                  </NbButton>
-                )}
-
-                <button
-                  type="button"
-                  onClick={launchAccountChooserRedirect}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#475069] hover:text-[#141D38] underline cursor-pointer pt-1"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" /> Switch or use another Google account
-                </button>
+                <NbButton type="button" size="lg" className="w-full" onClick={launchAccountChooserRedirect}>
+                  <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.2-1.4 3.6-5.4 3.6-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.2 14.6 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z" />
+                  </svg>
+                  Continue with Google
+                </NbButton>
               </div>
             )}
           </div>

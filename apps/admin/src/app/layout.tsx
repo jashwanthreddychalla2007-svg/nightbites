@@ -23,7 +23,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:ital,wght@0,700;0,800;1,800&display=swap"
         />
-        <script src="https://accounts.google.com/gsi/client" async defer />
       </head>
       <body className="min-h-screen bg-[#F8F9FC] text-[#141D38] antialiased">
         {children}

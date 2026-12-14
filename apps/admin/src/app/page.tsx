@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -421,26 +421,6 @@ const INITIAL_PRODUCTS: CatalogProductView[] = [
   },
 ];
 
-declare global {
-  interface Window {
-    google?: {
-      accounts?: {
-        id?: {
-          initialize: (opts: {
-            client_id: string;
-            callback: (response: { credential?: string }) => void;
-            auto_select?: boolean;
-          }) => void;
-          renderButton: (
-            el: HTMLElement,
-            opts: { theme?: string; size?: string; width?: number | string; text?: string; shape?: string },
-          ) => void;
-        };
-      };
-    };
-  }
-}
-
 function isJwtUnexpired(token: string): boolean {
   try {
     const parts = token.trim().split('.');
@@ -469,8 +449,6 @@ export default function AdminPortalPage() {
   const [adminToken, setAdminToken] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [gsiReady, setGsiReady] = useState(false);
-  const gsiContainerRef = useRef<HTMLDivElement | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [adminNotice, setAdminNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 
@@ -763,12 +741,14 @@ export default function AdminPortalPage() {
       }
     } catch { /* ignore */ }
 
-    if (typeof window !== 'undefined' && window.location.hash) {
-      const hashParams = new URLSearchParams(window.location.hash.slice(1));
-      const hashErr = hashParams.get('error_description') || hashParams.get('error');
-      const idToken = hashParams.get('id_token');
-      if (hashErr) {
-        setAuthError(`Google Sign-In failed: ${decodeURIComponent(hashErr)}`);
+    if (typeof window !== 'undefined') {
+      const searchParams = new URLSearchParams(window.location.search);
+      const queryErr = searchParams.get('error_description') || searchParams.get('error');
+      const hashParams = window.location.hash ? new URLSearchParams(window.location.hash.slice(1)) : null;
+      const hashErr = hashParams?.get('error_description') || hashParams?.get('error');
+      const idToken = hashParams?.get('id_token');
+      if (queryErr || hashErr) {
+        setAuthError(`Google Sign-In failed: ${decodeURIComponent(queryErr || hashErr || 'Access denied')}`);
         window.history.replaceState(null, '', window.location.pathname);
       } else if (idToken) {
         window.history.replaceState(null, '', window.location.pathname);
@@ -1003,49 +983,6 @@ export default function AdminPortalPage() {
     });
   }, [availabilityMode, weeklyHours, maintenanceMode, campusSuspended, manualReason, clockTick]);
 
-  useEffect(() => {
-    if (authorized || !hasGoogleClientId || typeof window === 'undefined') return;
-    let cancelled = false;
-    const initGsi = (): boolean => {
-      if (cancelled) return true;
-      const idApi = window.google?.accounts?.id;
-      if (!idApi || !gsiContainerRef.current) return false;
-      idApi.initialize({
-        client_id: rawGoogleClientId,
-        callback: (res) => {
-          if (res.credential) {
-            void completeAdminGoogleSignIn(res.credential);
-          } else {
-            setAuthError('Google credential response was empty. Please try again.');
-          }
-        },
-      });
-      gsiContainerRef.current.innerHTML = '';
-      idApi.renderButton(gsiContainerRef.current, {
-        theme: 'filled_black',
-        size: 'large',
-        width: 340,
-        text: 'continue_with',
-        shape: 'pill',
-      });
-      setGsiReady(true);
-      return true;
-    };
-
-    if (initGsi()) return;
-
-    const timer = setInterval(() => {
-      if (initGsi()) {
-        clearInterval(timer);
-      }
-    }, 250);
-
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-    };
-  }, [authorized, completeAdminGoogleSignIn, hasGoogleClientId, rawGoogleClientId]);
-
   if (!authorized) {
     const handleCredentialSubmit = async (e: React.FormEvent) => {
       e.preventDefault();
@@ -1131,12 +1068,12 @@ export default function AdminPortalPage() {
 
           {hasGoogleClientId && (
             <div className="space-y-2.5">
-              <div ref={gsiContainerRef} className="flex justify-center min-h-[44px]" />
-              {!gsiReady && (
-                <NbButton type="button" size="lg" variant="secondary" className="w-full" disabled={authBusy} onClick={launchGoogleAdminRedirect}>
-                  Continue with Authorized Google Account
-                </NbButton>
-              )}
+              <NbButton type="button" size="lg" className="w-full" disabled={authBusy} onClick={launchGoogleAdminRedirect}>
+                <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="#EA4335" d="M12 10.2v3.9h5.4c-.2 1.2-1.4 3.6-5.4 3.6-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.8 3.2 14.6 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z" />
+                </svg>
+                {authBusy ? 'Verifying Google Admin Account...' : 'Continue with Google'}
+              </NbButton>
               <div className="relative py-1">
                 <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-[#E2E5F0]" /></div>
                 <div className="relative flex justify-center text-[10px] uppercase font-extrabold text-[#646E88]">
