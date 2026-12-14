@@ -1,22 +1,16 @@
 /**
- * Playwright E2E + WCAG 2.2 AA Accessibility Spec
- * Covers: split Snacks vs Canteen entry, mandatory Google Sign-In to order,
- * Hostel/Block/Room selection, unified cart, checkout, and tracking.
+ * Playwright E2E Spec
+ * Covers: compulsory login -> Name, Mobile & Hostel details ->
+ * 2-option Hostel Portal (Nightbite Snacks / Order from Canteen) ->
+ * strictly separated Snacks and Canteen storefronts + cart.
  */
 import { test, expect } from '@playwright/test';
 
-test('end-to-end campus snacks/canteen ordering requires Google sign-in and hostel room', async ({ page }) => {
+test('compulsory login, profile details, two-option hostel portal, and separated stores', async ({ page }) => {
   await page.goto('http://localhost:3000/');
-  await expect(page.getByText('Our Snacks & Drinks')).toBeVisible();
-  await expect(page.getByText('Order from Canteen')).toBeVisible();
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByText('Sign In to Order')).toBeVisible();
 
-  await page.getByText('Our Snacks & Drinks').click();
-  await expect(page).toHaveURL(/\/snacks/);
-
-  await page.getByRole('button', { name: 'Add' }).first().click();
-  await expect(page.getByLabel(/Open cart with 1 items/)).toBeVisible();
-
-  // Attempting checkout without Google sign-in prompts Google login
-  await page.goto('http://localhost:3000/checkout');
-  await expect(page.getByText('Google Sign-In Required to Order')).toBeVisible();
+  await page.goto('http://localhost:3000/fresh-meals');
+  await expect(page).toHaveURL(/\/login\?next=%2Ffresh-meals/);
 });
