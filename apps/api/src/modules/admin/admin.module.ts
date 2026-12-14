@@ -29,6 +29,7 @@ import {
   adminUpdateProductSchema,
   adminUpdateStoreAvailabilitySchema,
   adminUpdateWeeklyHoursSchema,
+  adminVariantSchema,
 } from '@nightbite/validation';
 import { DatabaseService } from '../../common/db/database.module.js';
 import { loadStoreConfigSnapshot } from '../../common/db/store-config.helper.js';
@@ -238,6 +239,59 @@ export class AdminController {
       );
 
       return { created: true, productId: itemId, variantId, slug };
+    });
+  }
+
+  @Post('products/:productId/variants')
+  @Roles('super_admin', 'operations_manager', 'inventory_operator')
+  async addProductVariant(
+    @Param('productId') productId: string,
+    @Body(new ZodValidationPipe(adminVariantSchema)) body: ReturnType<typeof adminVariantSchema.parse>,
+  ) {
+    return this.db.withTransaction(async (client) => {
+      const itemRes = await client.query<{ id: string; sku: string; fulfillment_source: string }>(
+        `SELECT id, sku, fulfillment_source FROM catalog_items WHERE id = $1 LIMIT 1`,
+        [productId],
+      );
+      if (itemRes.rowCount === 0) {
+        throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' });
+      }
+      const item = itemRes.rows[0]!;
+      const variantSku = `${item.sku}-${body.label.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)}-${randomInt(10, 99)}`;
+      const unitDisplay =
+        body.netWeightUnit === 'g' || body.netWeightUnit === 'ml'
+          ? `₹${(((body.sellingPricePaise / 100) / body.netWeightValue) * 100).toFixed(2)} / 100${body.netWeightUnit}`
+          : `₹${(body.sellingPricePaise / 100 / body.netWeightValue).toFixed(2)} / ${body.netWeightUnit}`;
+
+      const vRes = await client.query<{ id: string }>(
+        `INSERT INTO product_variants
+           (catalog_item_id, variant_sku, label, pack_quantity, net_weight_value, net_weight_unit,
+            mrp_paise, selling_price_paise, prior_30d_lowest_paise, unit_price_display)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         RETURNING id`,
+        [
+          productId,
+          variantSku,
+          body.label,
+          body.packQuantity,
+          body.netWeightValue,
+          body.netWeightUnit,
+          Math.max(body.mrpPaise, body.sellingPricePaise),
+          body.sellingPricePaise,
+          Math.max(body.mrpPaise, body.sellingPricePaise),
+          unitDisplay,
+        ],
+      );
+      const variantId = vRes.rows[0]!.id;
+      if (item.fulfillment_source === 'NIGHTBITE_STOCK') {
+        await client.query(
+          `INSERT INTO inventory_balances (warehouse_id, variant_id, quantity_on_hand, quantity_reserved, reorder_threshold)
+           SELECT id, $1, $2, 0, 5 FROM warehouses LIMIT 1
+           ON CONFLICT DO NOTHING`,
+          [variantId, body.initialStockQty],
+        );
+      }
+      return { created: true, variantId };
     });
   }
 

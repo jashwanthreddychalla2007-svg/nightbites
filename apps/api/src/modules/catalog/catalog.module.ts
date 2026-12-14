@@ -91,11 +91,43 @@ export class CatalogController {
               ci.storage_requirements AS "storageRequirements",
               COALESCE(pi.image_url, '/images/products/chips.svg') AS "imageUrl",
               CASE WHEN ci.fulfillment_source = 'CANTEEN_FRESH' THEN NULL ELSE COALESCE(ib.quantity_sellable, 0) END AS "availableQty",
-              (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 0) > 0)) AS "inStock"
+              (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 0) > 0)) AS "inStock",
+              rv.avg_rating AS "avgRating",
+              COALESCE(rv.review_count, 0)::int AS "reviewCount",
+              COALESCE((
+                SELECT json_agg(json_build_object(
+                  'variantId', pv2.id,
+                  'sku', pv2.variant_sku,
+                  'label', pv2.label,
+                  'packQuantity', pv2.pack_quantity,
+                  'sellingPricePaise', pv2.selling_price_paise::int,
+                  'mrpPaise', pv2.mrp_paise::int,
+                  'unitPriceDisplay', pv2.unit_price_display,
+                  'availableQty', CASE WHEN ci.fulfillment_source = 'CANTEEN_FRESH' THEN NULL ELSE COALESCE((
+                    SELECT COALESCE(SUM(ib3.quantity_sellable), 0)::int FROM inventory_balances ib3 WHERE ib3.variant_id = pv2.id
+                  ), 0) END,
+                  'inStock', (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE((
+                    SELECT COALESCE(SUM(ib3.quantity_sellable), 0)::int FROM inventory_balances ib3 WHERE ib3.variant_id = pv2.id
+                  ), 0) > 0))
+                ) ORDER BY pv2.selling_price_paise ASC)
+                FROM product_variants pv2
+                WHERE pv2.catalog_item_id = ci.id AND pv2.is_active = TRUE
+              ), '[]'::json) AS variants
        FROM catalog_items ci
        JOIN categories cat ON cat.id = ci.category_id
        JOIN sellers s ON s.id = ci.seller_id
-       JOIN product_variants pv ON pv.catalog_item_id = ci.id AND pv.is_active = TRUE
+       JOIN LATERAL (
+         SELECT pv_main.*
+         FROM product_variants pv_main
+         WHERE pv_main.catalog_item_id = ci.id AND pv_main.is_active = TRUE
+         ORDER BY pv_main.selling_price_paise ASC
+         LIMIT 1
+       ) pv ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT ROUND(AVG(r2.rating)::numeric, 1)::float AS avg_rating, COUNT(*)::int AS review_count
+         FROM reviews r2
+         WHERE r2.catalog_item_id = ci.id
+       ) rv ON TRUE
        LEFT JOIN LATERAL (
          SELECT COALESCE(SUM(ib2.quantity_sellable), 0)::int AS quantity_sellable
          FROM inventory_balances ib2
@@ -132,6 +164,9 @@ export class CatalogController {
       inStock: Boolean(r.inStock),
       availableQty: r.availableQty === null ? null : Number(r.availableQty),
       imageUrl: String(r.imageUrl ?? '/images/products/chips.svg'),
+      avgRating: r.avgRating === null || r.avgRating === undefined ? null : Number(r.avgRating),
+      reviewCount: Number(r.reviewCount ?? 0),
+      variants: Array.isArray(r.variants) ? r.variants : [],
       disclosure: {
         genericName: String(r.genericName ?? r.name),
         packQuantity: String(r.packQuantity ?? '1 Pack'),
@@ -179,18 +214,91 @@ export class CatalogController {
     return { product: res.rows[0] };
   }
 
+  @Get('highlights')
+  async getHighlights() {
+    const res = await this.db.query<{ id: string }>(
+      `SELECT pv.catalog_item_id AS id
+       FROM order_items oi
+       JOIN orders o ON o.id = oi.order_id AND o.order_status <> 'CANCELLED'
+       JOIN product_variants pv ON pv.id = oi.variant_id
+       WHERE o.created_at >= NOW() - INTERVAL '30 days'
+       GROUP BY pv.catalog_item_id
+       ORDER BY SUM(oi.quantity) DESC
+       LIMIT 12`,
+    );
+    return { trendingIds: res.rows.map((r) => r.id), source: 'orders_30d' };
+  }
+
+  @Get('products/:slug/reviews')
+  async getProductReviews(@Param('slug') slug: string) {
+    const itemRes = await this.db.query<{ id: string }>(
+      `SELECT id FROM catalog_items WHERE slug = $1 LIMIT 1`,
+      [slug],
+    );
+    if (itemRes.rowCount === 0) {
+      throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' });
+    }
+    const itemId = itemRes.rows[0]!.id;
+    const aggRes = await this.db.query<{ avgRating: number | null; reviewCount: number }>(
+      `SELECT ROUND(AVG(rating)::numeric, 1)::float AS "avgRating", COUNT(*)::int AS "reviewCount"
+       FROM reviews WHERE catalog_item_id = $1`,
+      [itemId],
+    );
+    const listRes = await this.db.query(
+      `SELECT r.id, r.rating, r.comment, r.created_at AS "createdAt",
+              COALESCE(SPLIT_PART(p.full_name, ' ', 1), 'Resident') || ' · Verified Buyer' AS "reviewerLabel"
+       FROM reviews r
+       JOIN profiles p ON p.id = r.user_id
+       WHERE r.catalog_item_id = $1
+       ORDER BY r.created_at DESC
+       LIMIT 25`,
+      [itemId],
+    );
+    return {
+      avgRating: aggRes.rows[0]?.avgRating ?? null,
+      reviewCount: Number(aggRes.rows[0]?.reviewCount ?? 0),
+      reviews: listRes.rows,
+    };
+  }
+
   @Get('search')
   async search(
-    @Query('campusId') campusId: string,
+    @Query('campusId') _campusId?: string,
     @Query('q') query = '',
     @Query('dietary') dietary?: string,
     @Query('maxPrepMinutes') maxPrepMinutes?: string,
   ) {
+    const q = query.trim();
+    const prepLimit = maxPrepMinutes ? Number(maxPrepMinutes) : null;
     const res = await this.db.query(
-      `SELECT * FROM fn_search_catalog($1::uuid, $2::text, $3::text, $4::integer, 24, 0)`,
-      [campusId, query, dietary ?? null, maxPrepMinutes ? Number(maxPrepMinutes) : null],
+      `SELECT ci.id AS catalog_item_id, ci.sku, ci.slug, ci.name,
+              ci.fulfillment_source, ci.dietary_type, ci.prep_time_minutes, ci.is_sponsored,
+              (
+                CASE WHEN $1 = '' THEN 1.0
+                     ELSE COALESCE(ts_rank_cd(ci.search_tsv, plainto_tsquery('english', $1)), 0) * 2.0 +
+                          GREATEST(similarity(ci.name, $1), similarity(cat.name, $1))
+                END
+              )::REAL AS rank_score
+       FROM catalog_items ci
+       JOIN categories cat ON cat.id = ci.category_id
+       WHERE ci.publication_status IN ('PUBLISHED', 'OUT_OF_STOCK')
+         AND ($2::text IS NULL OR ci.dietary_type = $2)
+         AND ($3::integer IS NULL OR ci.prep_time_minutes <= $3)
+         AND (
+           $1 = ''
+           OR ci.search_tsv @@ plainto_tsquery('english', $1)
+           OR similarity(ci.name, $1) > 0.16
+           OR similarity(cat.name, $1) > 0.2
+           OR ci.name ILIKE '%' || $1 || '%'
+           OR cat.name ILIKE '%' || $1 || '%'
+           OR ci.ingredients_text ILIKE '%' || $1 || '%'
+           OR ci.sku ILIKE '%' || $1 || '%'
+         )
+       ORDER BY rank_score DESC, ci.name ASC
+       LIMIT 36`,
+      [q, dietary ?? null, prepLimit],
     );
-    return { results: res.rows, query };
+    return { results: res.rows, query: q };
   }
 
   @Get('favorites')

@@ -30,6 +30,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     catalog,
     hostels,
     storeConfig,
+    activeCoupons,
     categories,
     siteMedia,
     selectedHostel,
@@ -44,10 +45,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
     addToCart,
     toast,
     dismissToast,
+    searchCatalogApi,
+    recordSearch,
   } = useStore();
 
   const [query, setQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [apiSearchIds, setApiSearchIds] = useState<string[]>([]);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
   const [draftHostelId, setDraftHostelId] = useState(selectedHostel.hostelId);
   const [draftBlockCode, setDraftBlockCode] = useState(roomAddress.blockCode);
@@ -79,6 +83,24 @@ export function Shell({ children }: { children: React.ReactNode }) {
     setLocationModalOpen(false);
   };
 
+  React.useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setApiSearchIds([]);
+      return;
+    }
+    let active = true;
+    const tmr = setTimeout(() => {
+      void searchCatalogApi(trimmed).then((ids) => {
+        if (active) setApiSearchIds(ids);
+      });
+    }, 180);
+    return () => {
+      active = false;
+      clearTimeout(tmr);
+    };
+  }, [query, searchCatalogApi]);
+
   const totalQty = cartItems.reduce((s, i) => s + i.quantity, 0);
 
   const suggestions =
@@ -86,6 +108,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       ? catalog
           .filter(
             (p) =>
+              apiSearchIds.includes(p.id) ||
               p.name.toLowerCase().includes(query.toLowerCase()) ||
               p.categoryName.toLowerCase().includes(query.toLowerCase()) ||
               p.sku.toLowerCase().includes(query.toLowerCase()),
@@ -108,10 +131,18 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const minOrderProgress = pricing
     ? Math.min(100, Math.round((pricing.subtotalPaise / Math.max(1, selectedHostel.minOrderPaise)) * 100))
     : 0;
+  const currentSubtotal = pricing?.subtotalPaise ?? 0;
+  const nextCouponNudge = activeCoupons
+    .filter((c) => c.minOrderPaise > currentSubtotal)
+    .sort((a, b) => a.minOrderPaise - b.minOrderPaise)[0];
+  const unlockedCoupon = activeCoupons
+    .filter((c) => c.minOrderPaise <= currentSubtotal)
+    .sort((a, b) => b.minOrderPaise - a.minOrderPaise)[0];
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setShowSuggestions(false);
+    recordSearch(query);
     router.push(`/search?q=${encodeURIComponent(query.trim())}`);
   };
 
@@ -382,6 +413,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 <span>
                   {minOrderGap > 0
                     ? `Add ${formatInrPaise(minOrderGap)} more to meet ${formatInrPaise(selectedHostel.minOrderPaise)} min order`
+                    : nextCouponNudge
+                    ? `Add ${formatInrPaise(nextCouponNudge.minOrderPaise - currentSubtotal)} more to unlock ${nextCouponNudge.code}`
+                    : unlockedCoupon
+                    ? `Coupon ${unlockedCoupon.code} unlocked for checkout!`
                     : 'Minimum order met! Ready for hostel room dispatch.'}
                 </span>
                 <span className="text-[#4B3ED4] font-extrabold">{minOrderProgress}%</span>
@@ -402,38 +437,74 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 </div>
               ) : (
                 <div className="rounded-2xl border border-[#E2E5F0] bg-white divide-y divide-[#ECEEF6]">
-                  {cartItems.map((item) => (
-                    <div key={item.variantId} className="flex items-center justify-between p-3.5">
-                      <div className="pr-3">
-                        <p className="text-xs font-bold text-[#141D38]">{item.title}</p>
-                        <p className="text-[11px] text-[#646E88]">
-                          {item.fulfillmentSource === 'CANTEEN_FRESH' ? 'Campus Canteen' : 'Nightbite Snacks'} · {formatInrPaise(item.unitPricePaise)}
-                        </p>
+                  {cartItems.map((item) => {
+                    const liveProd = catalog.find(
+                      (p) => p.variantId === item.variantId || p.variants?.some((v) => v.variantId === item.variantId),
+                    );
+                    const liveVar = liveProd?.variants?.find((v) => v.variantId === item.variantId);
+                    const itemStock = liveVar !== undefined ? liveVar.availableQty : liveProd?.availableQty ?? null;
+                    const itemInStock = liveVar !== undefined ? liveVar.inStock : liveProd?.inStock ?? true;
+                    const stockShortage = !itemInStock || (itemStock !== null && itemStock < item.quantity);
+                    const swapCandidate = stockShortage
+                      ? catalog.find(
+                          (p) =>
+                            p.id !== liveProd?.id &&
+                            p.inStock &&
+                            (p.availableQty === null || p.availableQty > 0) &&
+                            p.categorySlug === (liveProd?.categorySlug ?? p.categorySlug),
+                        )
+                      : undefined;
+                    return (
+                    <div key={item.variantId} className="p-3.5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div className="pr-3">
+                          <p className="text-xs font-bold text-[#141D38]">{item.title}</p>
+                          <p className="text-[11px] text-[#646E88]">
+                            {item.fulfillmentSource === 'CANTEEN_FRESH' ? 'Campus Canteen' : 'Nightbite Snacks'} · {formatInrPaise(item.unitPricePaise)}
+                          </p>
+                        </div>
+                        <div className="inline-flex items-center rounded-lg bg-[#141D38] text-white">
+                          <button
+                            type="button"
+                            onClick={() => decrementFromCart(item.variantId)}
+                            aria-label={`Remove one ${item.title}`}
+                            className="min-h-[30px] min-w-[28px] text-xs font-bold cursor-pointer flex items-center justify-center"
+                          >
+                            {item.quantity === 1 ? <Trash2 className="h-3 w-3" /> : '−'}
+                          </button>
+                          <span className="px-2 text-xs font-extrabold">{item.quantity}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (liveProd) addToCart(liveProd, item.customizations ?? {}, liveVar);
+                            }}
+                            aria-label={`Add one ${item.title}`}
+                            className="min-h-[30px] min-w-[28px] text-xs font-bold cursor-pointer"
+                          >
+                            +
+                          </button>
+                        </div>
                       </div>
-                      <div className="inline-flex items-center rounded-lg bg-[#141D38] text-white">
-                        <button
-                          type="button"
-                          onClick={() => decrementFromCart(item.variantId)}
-                          aria-label={`Remove one ${item.title}`}
-                          className="min-h-[30px] min-w-[28px] text-xs font-bold cursor-pointer flex items-center justify-center"
-                        >
-                          {item.quantity === 1 ? <Trash2 className="h-3 w-3" /> : '−'}
-                        </button>
-                        <span className="px-2 text-xs font-extrabold">{item.quantity}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const found = catalog.find((p) => p.variantId === item.variantId);
-                            if (found) addToCart(found);
-                          }}
-                          aria-label={`Add one ${item.title}`}
-                          className="min-h-[30px] min-w-[28px] text-xs font-bold cursor-pointer"
-                        >
-                          +
-                        </button>
-                      </div>
+                      {stockShortage && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 text-[11px] font-bold text-[#DC2626]">
+                          <span>{itemStock === 0 || !itemInStock ? 'Just went out of stock' : `Only ${itemStock} left`}</span>
+                          {swapCandidate && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                for (let k = 0; k < item.quantity; k += 1) decrementFromCart(item.variantId);
+                                addToCart(swapCandidate);
+                              }}
+                              className="rounded bg-[#141D38] px-2 py-0.5 text-[10px] font-extrabold text-white cursor-pointer"
+                            >
+                              Swap with {swapCandidate.name}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
               )}
 

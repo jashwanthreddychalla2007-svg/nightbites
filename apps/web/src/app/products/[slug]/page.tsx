@@ -1,8 +1,8 @@
 'use client';
 
-import React, { use, useState } from 'react';
+import React, { use, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Clock, Heart, ShieldAlert, ShoppingBag, Sparkles, Utensils } from 'lucide-react';
+import { Clock, Heart, ShieldAlert, ShoppingBag, Sparkles, Star, Utensils } from 'lucide-react';
 import { NbButton, NbProductCard } from '@nightbite/web-ui';
 import { computeCompliantDiscountBadge } from '@nightbite/business-rules';
 import { formatInrPaise } from '@nightbite/localization';
@@ -10,11 +10,31 @@ import { useStore } from '@/components/StoreContext';
 
 export default function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
-  const { catalog, cartItems, addToCart, decrementFromCart, favorites, toggleFavorite, setCartOpen } = useStore();
+  const { catalog, cartItems, addToCart, decrementFromCart, favorites, toggleFavorite, setCartOpen, getProductReviews } = useStore();
   const [spiceLevel, setSpiceLevel] = useState<'Mild' | 'Medium' | 'Spicy'>('Medium');
   const [cutlery, setCutlery] = useState<'No Cutlery (Eco)' | 'Include Spoon/Napkin'>('No Cutlery (Eco)');
+  const [selectedVariantId, setSelectedVariantId] = useState<string>('');
+  const [reviewSummary, setReviewSummary] = useState<{
+    avgRating: number | null;
+    reviewCount: number;
+    reviews: Array<{ id: string; rating: number; comment: string | null; reviewerLabel: string; createdAt: string }>;
+  } | null>(null);
 
   const product = catalog.find((p) => p.slug === slug);
+
+  useEffect(() => {
+    if (!product) return;
+    setSelectedVariantId(product.variantId);
+    let active = true;
+    void getProductReviews(product.slug)
+      .then((res) => {
+        if (active) setReviewSummary(res);
+      })
+      .catch(() => { /* optional review fetch */ });
+    return () => {
+      active = false;
+    };
+  }, [product, getProductReviews]);
 
   if (!product) {
     return (
@@ -26,15 +46,25 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
     );
   }
 
+  const variants = product.variants && product.variants.length > 0 ? product.variants : [];
+  const activeVariant = variants.find((v) => v.variantId === selectedVariantId) ?? variants[0];
+  const displayVariantId = activeVariant?.variantId ?? product.variantId;
+  const displayPricePaise = activeVariant?.sellingPricePaise ?? product.disclosure.sellingPricePaise;
+  const displayMrpPaise = activeVariant?.mrpPaise ?? product.disclosure.mrpPaise;
+  const displayPackQty = activeVariant?.packQuantity ?? product.disclosure.packQuantity;
+  const displayUnitPrice = activeVariant?.unitPriceDisplay ?? product.disclosure.unitPriceDisplay;
+  const displayAvailableQty = activeVariant !== undefined ? activeVariant.availableQty : product.availableQty;
+  const displayInStock = activeVariant !== undefined ? activeVariant.inStock : product.inStock;
+  const displaySku = activeVariant?.sku ?? product.sku;
+
   const isFav = favorites.includes(product.id);
-  const discount = computeCompliantDiscountBadge(
-    product.disclosure.sellingPricePaise,
-    product.disclosure.prior30dLowestPaise,
-  );
+  const discount = computeCompliantDiscountBadge(displayPricePaise, product.disclosure.prior30dLowestPaise);
   const isFresh = product.fulfillmentSource === 'CANTEEN_FRESH';
-  const isOutOfStock = !product.inStock || (product.availableQty !== null && product.availableQty <= 0);
-  const qtyInCart = cartItems.find((i) => i.variantId === product.variantId)?.quantity ?? 0;
+  const isOutOfStock = !displayInStock || (displayAvailableQty !== null && displayAvailableQty <= 0);
+  const qtyInCart = cartItems.find((i) => i.variantId === displayVariantId)?.quantity ?? 0;
   const similarProducts = catalog.filter((p) => p.id !== product.id).slice(0, 5);
+  const effectiveReviewCount = reviewSummary?.reviewCount ?? product.reviewCount ?? 0;
+  const effectiveAvgRating = reviewSummary?.avgRating ?? product.avgRating ?? null;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-7 space-y-10">
@@ -66,15 +96,23 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
         </div>
 
         <div className="md:col-span-6 space-y-5">
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-extrabold ${
-                isFresh ? 'bg-[#EEEDFC] text-[#4B3ED4]' : 'bg-[#F0FDF4] text-[#15803D]'
-              }`}
-            >
-              {isFresh ? <Utensils className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
-              {isFresh ? `Fresh Canteen · ~${product.prepTimeMinutes} mins` : 'Ready Stock · 15 mins'}
-            </span>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-extrabold ${
+                  isFresh ? 'bg-[#EEEDFC] text-[#4B3ED4]' : 'bg-[#F0FDF4] text-[#15803D]'
+                }`}
+              >
+                {isFresh ? <Utensils className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
+                {isFresh ? `Fresh Canteen · ~${product.prepTimeMinutes} mins` : 'Ready Stock · 15 mins'}
+              </span>
+              {effectiveReviewCount > 0 && effectiveAvgRating !== null && (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-[#FEF3C7] px-2.5 py-1 text-xs font-black text-[#B45309]">
+                  <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" />
+                  {effectiveAvgRating.toFixed(1)} ({effectiveReviewCount})
+                </span>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => toggleFavorite(product.id)}
@@ -89,28 +127,54 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
           <div>
             <h1 className="font-display text-2xl sm:text-3xl font-black text-[#141D38] leading-tight">{product.name}</h1>
             <p className="mt-1 text-xs text-[#646E88]">
-              {product.disclosure.packQuantity} · SKU <span className="font-mono">{product.sku}</span> · Sold by{' '}
+              {displayPackQty} · SKU <span className="font-mono">{displaySku}</span> · Sold by{' '}
               <strong className="text-[#141D38]">{product.sellerDisplayName}</strong>
             </p>
           </div>
 
+          {variants.length > 1 && (
+            <div className="space-y-2 text-xs">
+              <p className="font-extrabold text-[#141D38]">Select Pack Size / Variant</p>
+              <div className="flex flex-wrap gap-2">
+                {variants.map((v) => {
+                  const selected = v.variantId === displayVariantId;
+                  return (
+                    <button
+                      key={v.variantId}
+                      type="button"
+                      onClick={() => setSelectedVariantId(v.variantId)}
+                      className={`rounded-xl border px-3.5 py-2 font-bold cursor-pointer transition-colors text-left ${
+                        selected
+                          ? 'border-[#4B3ED4] bg-[#EEEDFC] text-[#141D38]'
+                          : 'border-[#E2E5F0] bg-white text-[#475069] hover:border-[#141D38]'
+                      }`}
+                    >
+                      <span className="block font-extrabold">{v.label}</span>
+                      <span className="text-[11px] text-[#4B3ED4]">{formatInrPaise(v.sellingPricePaise)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] p-4 space-y-1.5">
             <div className="flex items-baseline gap-3">
-              <span className="text-3xl font-black text-[#141D38]">{formatInrPaise(product.disclosure.sellingPricePaise)}</span>
+              <span className="text-3xl font-black text-[#141D38]">{formatInrPaise(displayPricePaise)}</span>
               <span className="text-xs text-[#646E88] line-through">
-                MRP {formatInrPaise(product.disclosure.mrpPaise)}
+                MRP {formatInrPaise(displayMrpPaise)}
               </span>
               <span className="text-[11px] font-semibold text-[#475069]">(Incl. of all taxes)</span>
             </div>
             <p className="text-xs text-[#475069]">
-              Unit Price: {product.disclosure.unitPriceDisplay}
+              Unit Price: {displayUnitPrice}
               {discount.hasGenuineReduction && ` · Lowest 30d prior price: ${formatInrPaise(discount.referencePriorPricePaise)}`}
             </p>
             <p className={`text-xs font-extrabold pt-1 ${!isOutOfStock ? 'text-[#15803D]' : 'text-[#DC2626]'}`}>
               {isOutOfStock
                 ? 'Out of Stock — Currently Unavailable'
-                : product.availableQty !== null
-                ? `In stock at campus store (${product.availableQty} units ready)`
+                : displayAvailableQty !== null
+                ? `In stock at campus store (${displayAvailableQty} units ready)`
                 : 'Prepared fresh to order'}
             </p>
           </div>
@@ -164,18 +228,18 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                 size="lg"
                 className="flex-1"
                 onClick={() => {
-                  const res = addToCart(product, isFresh ? { spiceLevel, cutlery } : {});
+                  const res = addToCart(product, isFresh ? { spiceLevel, cutlery } : {}, activeVariant);
                   if (res.ok) setCartOpen(true);
                 }}
               >
-                <ShoppingBag className="h-4 w-4 text-[#F9BA3E]" /> Add to Cart · {formatInrPaise(product.disclosure.sellingPricePaise)}
+                <ShoppingBag className="h-4 w-4 text-[#F9BA3E]" /> Add to Cart · {formatInrPaise(displayPricePaise)}
               </NbButton>
             ) : (
               <>
                 <div className="inline-flex h-[46px] items-center rounded-xl bg-[#141D38] text-white px-2">
                   <button
                     type="button"
-                    onClick={() => decrementFromCart(product.variantId)}
+                    onClick={() => decrementFromCart(displayVariantId)}
                     aria-label="Decrease quantity"
                     className="h-9 w-9 font-black text-base cursor-pointer"
                   >
@@ -184,7 +248,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
                   <span className="px-4 text-sm font-black">{qtyInCart}</span>
                   <button
                     type="button"
-                    onClick={() => addToCart(product, isFresh ? { spiceLevel, cutlery } : {})}
+                    onClick={() => addToCart(product, isFresh ? { spiceLevel, cutlery } : {}, activeVariant)}
                     aria-label="Increase quantity"
                     className="h-9 w-9 font-black text-base cursor-pointer"
                   >
@@ -223,6 +287,32 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
           </div>
         )}
       </section>
+
+      {reviewSummary && reviewSummary.reviews.length > 0 && (
+        <section className="rounded-2xl border border-[#E2E5F0] bg-white p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-extrabold text-[#141D38]">
+              Verified Resident Reviews ({reviewSummary.reviewCount})
+            </h2>
+            {reviewSummary.avgRating !== null && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-3 py-1 text-xs font-black text-[#B45309]">
+                <Star className="h-3.5 w-3.5 fill-[#F59E0B] text-[#F59E0B]" /> {reviewSummary.avgRating.toFixed(1)} / 5
+              </span>
+            )}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 text-xs">
+            {reviewSummary.reviews.map((r) => (
+              <div key={r.id} className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-3.5 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-extrabold text-[#141D38]">{r.reviewerLabel}</span>
+                  <span className="font-black text-[#B45309]">{r.rating} ★</span>
+                </div>
+                {r.comment && <p className="text-[#475069]">{r.comment}</p>}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="space-y-4">
         <h2 className="font-display text-lg font-extrabold text-[#141D38]">You Might Also Like</h2>

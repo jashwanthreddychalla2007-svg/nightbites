@@ -57,10 +57,48 @@ export class NightbiteApiClient {
     return this.request<{ products: CatalogProductView[] }>(`/products${qs ? `?${qs}` : ''}`);
   }
 
-  searchCatalog(campusId: string, query: string, dietary?: string) {
-    const sp = new URLSearchParams({ campusId, q: query });
+  searchCatalog(campusId: string | undefined, query: string, dietary?: string) {
+    const sp = new URLSearchParams({ q: query });
+    if (campusId) sp.set('campusId', campusId);
     if (dietary) sp.set('dietary', dietary);
-    return this.request<{ results: Array<{ catalog_item_id: string; name: string; slug?: string }> }>(`/search?${sp.toString()}`);
+    return this.request<{
+      results: Array<{
+        catalog_item_id: string;
+        name: string;
+        slug?: string;
+        sku?: string;
+        rank_score?: number;
+      }>;
+    }>(`/search?${sp.toString()}`);
+  }
+
+  getHighlights() {
+    return this.request<{ trendingIds: string[]; source: string }>('/highlights');
+  }
+
+  getProductReviews(slug: string) {
+    return this.request<{
+      avgRating: number | null;
+      reviewCount: number;
+      reviews: Array<{ id: string; rating: number; comment: string | null; reviewerLabel: string; createdAt: string }>;
+    }>(`/products/${encodeURIComponent(slug)}/reviews`);
+  }
+
+  getFavorites() {
+    return this.request<{ favorites: Array<{ id: string; slug: string; name: string }> }>('/favorites');
+  }
+
+  addFavorite(catalogItemId: string) {
+    return this.request<{ saved: boolean }>(`/favorites/${encodeURIComponent(catalogItemId)}`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  removeFavorite(catalogItemId: string) {
+    return this.request<{ removed: boolean }>(`/favorites/${encodeURIComponent(catalogItemId)}`, {
+      method: 'DELETE',
+    });
   }
 
   addToCart(body: { campusId: string; variantId: string; quantity: number; customizations?: Record<string, string> }) {
@@ -154,7 +192,54 @@ export class NightbiteApiClient {
   }
 
   getOrderInvoice(orderId: string) {
-    return this.request<{ order: Record<string, unknown>; invoices: Array<Record<string, unknown>> }>(`/orders/${orderId}/invoice`);
+    return this.request<{
+      order: Record<string, unknown>;
+      items: Array<Record<string, unknown>>;
+      sellers: Array<Record<string, unknown>>;
+      invoices: Array<Record<string, unknown>>;
+    }>(`/orders/${encodeURIComponent(orderId)}/invoice`);
+  }
+
+  submitOrderReview(orderId: string, body: { rating: number; comment?: string }) {
+    return this.request<{ submitted: boolean; reviewCount: number }>(`/orders/${encodeURIComponent(orderId)}/review`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  createPaymentIntent(orderId: string) {
+    return this.request<{
+      configured: boolean;
+      provider: string;
+      keyId?: string;
+      providerOrderId?: string;
+      amountPaise: number;
+      currency: string;
+      orderNumber: string;
+      message?: string;
+    }>(`/payments/orders/${encodeURIComponent(orderId)}/create-intent`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  verifyPaymentSignature(body: {
+    orderId: string;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  }) {
+    return this.request<{ verified: boolean; orderId: string; status: string }>('/payments/verify-signature', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  switchOrderToCod(orderId: string) {
+    return this.request<{ switched: boolean; orderId: string; paymentMethod: 'COD' }>(
+      `/payments/orders/${encodeURIComponent(orderId)}/switch-to-cod`,
+      { method: 'POST', body: JSON.stringify({}) },
+    );
   }
 
   getMySupportTickets() {
@@ -548,6 +633,24 @@ export class NightbiteApiClient {
     return this.request<{ failed: boolean }>(`/deliveries/${encodeURIComponent(deliveryId)}/fail`, {
       method: 'POST',
       body: JSON.stringify({ reason }),
+    });
+  }
+
+  addAdminProductVariant(
+    productId: string,
+    body: {
+      label: string;
+      packQuantity: string;
+      mrpPaise: number;
+      sellingPricePaise: number;
+      netWeightValue: number;
+      netWeightUnit: 'g' | 'kg' | 'ml' | 'l' | 'pcs';
+      initialStockQty: number;
+    },
+  ) {
+    return this.request<{ created: boolean; variantId: string }>(`/admin/products/${encodeURIComponent(productId)}/variants`, {
+      method: 'POST',
+      body: JSON.stringify(body),
     });
   }
 }

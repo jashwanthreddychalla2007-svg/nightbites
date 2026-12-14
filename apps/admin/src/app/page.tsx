@@ -519,6 +519,11 @@ export default function AdminPortalPage() {
   const [newCareEmail, setNewCareEmail] = useState('support@nightbite.example');
   const [newCarePhone, setNewCarePhone] = useState('+91-0000000000');
   const [productFormMsg, setProductFormMsg] = useState<string | null>(null);
+  const [variantTargetProduct, setVariantTargetProduct] = useState<CatalogProductView | null>(null);
+  const [varLabel, setVarLabel] = useState('Large Pack (90g)');
+  const [varPriceRupees, setVarPriceRupees] = useState('45');
+  const [varMrpRupees, setVarMrpRupees] = useState('50');
+  const [varStockQty, setVarStockQty] = useState('25');
 
   const [selectedHostelTab, setSelectedHostelTab] = useState<string>('ALL');
   const [orderStatusFilter, setOrderStatusFilter] = useState<string>('ALL');
@@ -1973,6 +1978,20 @@ export default function AdminPortalPage() {
                           <button
                             type="button"
                             onClick={() => {
+                              setVariantTargetProduct(p);
+                              setVarLabel(`Family Pack (${p.disclosure.packQuantity})`);
+                              setVarPriceRupees(String(Math.round((p.disclosure.sellingPricePaise * 1.5) / 100)));
+                              setVarMrpRupees(String(Math.round((p.disclosure.mrpPaise * 1.5) / 100)));
+                              setVarStockQty('20');
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#C7C3F6] bg-[#EEEDFC] px-2.5 py-1.5 font-bold text-[#4B3ED4] hover:bg-[#E0DEFA] cursor-pointer"
+                            aria-label={`Add variant for ${p.name}`}
+                          >
+                            + Pack
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
                               persistAdminProducts(products.filter((x) => x.id !== p.id));
                               addAudit('PRODUCT_DELETED', p.sku);
                               if (apiConnected) apiClient.deleteAdminProduct(p.id).catch((err) => handleApiError('Live product delete', err));
@@ -1988,6 +2007,58 @@ export default function AdminPortalPage() {
                   </tbody>
                 </table>
               </div>
+              {variantTargetProduct && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const sellP = Math.max(100, Math.round(Number(varPriceRupees) * 100));
+                    const mrpP = Math.max(sellP, Math.round(Number(varMrpRupees) * 100));
+                    const target = variantTargetProduct;
+                    setVariantTargetProduct(null);
+                    if (apiConnected) {
+                      try {
+                        await apiClient.addAdminProductVariant(target.id, {
+                          label: varLabel.trim(),
+                          packQuantity: varLabel.trim(),
+                          sellingPricePaise: sellP,
+                          mrpPaise: mrpP,
+                          netWeightValue: target.disclosure.netWeightValue,
+                          netWeightUnit: target.disclosure.netWeightUnit,
+                          initialStockQty: Math.max(0, Math.round(Number(varStockQty) || 0)),
+                        });
+                        showNotice('success', `Added variant "${varLabel}" for ${target.name}.`);
+                      } catch (err) {
+                        handleApiError('Add variant', err);
+                      }
+                    }
+                  }}
+                  className="rounded-2xl border border-[#C7C3F6] bg-[#F8F9FC] p-4 grid gap-3 sm:grid-cols-5 items-end text-xs"
+                >
+                  <div className="sm:col-span-5 flex items-center justify-between">
+                    <span className="font-black text-[#141D38]">Add Extra Pack Size / Variant for {variantTargetProduct.name}</span>
+                    <button type="button" onClick={() => setVariantTargetProduct(null)} className="text-[#646E88] hover:underline cursor-pointer">Cancel</button>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-bold mb-1">Variant / Pack Label *</label>
+                    <input required value={varLabel} onChange={(e) => setVarLabel(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold mb-1">Selling Price (₹) *</label>
+                    <input required type="number" min="1" value={varPriceRupees} onChange={(e) => setVarPriceRupees(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2" />
+                  </div>
+                  <div>
+                    <label className="block font-bold mb-1">MRP (₹) *</label>
+                    <input required type="number" min="1" value={varMrpRupees} onChange={(e) => setVarMrpRupees(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2" />
+                  </div>
+                  <div className="flex gap-2 items-end">
+                    <div className="flex-1">
+                      <label className="block font-bold mb-1">Stock</label>
+                      <input type="number" min="0" value={varStockQty} onChange={(e) => setVarStockQty(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-white px-2.5 py-2" />
+                    </div>
+                    <NbButton type="submit" size="sm">Save Variant</NbButton>
+                  </div>
+                </form>
+              )}
             </div>
           )}
           {activeTab === 'stock' && (

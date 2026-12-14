@@ -141,6 +141,18 @@ export interface LegalMetrologyDisclosure {
   fssaiLicenseNumber: string | null;
 }
 
+export interface CatalogProductVariantView {
+  variantId: string;
+  sku: string;
+  label: string;
+  packQuantity: string;
+  sellingPricePaise: Paise;
+  mrpPaise: Paise;
+  unitPriceDisplay: string;
+  availableQty: number | null;
+  inStock: boolean;
+}
+
 export interface CatalogProductView {
   id: string;
   variantId: string;
@@ -160,6 +172,9 @@ export interface CatalogProductView {
   inStock: boolean;
   availableQty: number | null;
   imageUrl: string;
+  avgRating?: number | null;
+  reviewCount?: number;
+  variants?: CatalogProductVariantView[];
   disclosure: LegalMetrologyDisclosure;
 }
 

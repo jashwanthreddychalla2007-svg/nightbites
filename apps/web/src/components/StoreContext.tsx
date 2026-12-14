@@ -16,6 +16,7 @@ import type {
   AdminCategoryView,
   AdminCouponView,
   CartItemInput,
+  CatalogProductVariantView,
   CatalogProductView,
   CustomerOrderStatus,
   CustomerRoomAddress,
@@ -252,11 +253,16 @@ interface StoreContextValue {
   banners: AdminBannerView[];
   categories: AdminCategoryView[];
   activeCoupons: CouponRuleInput[];
+  trendingIds: string[];
   siteMedia: SiteMediaConfig;
   updateStoreConfig: (patch: Partial<StoreConfigState>, actor?: string) => void;
   adminAuditEvents: AdminAuditEvent[];
   cartItems: CartItemInput[];
-  addToCart: (product: CatalogProductView, customizations?: Record<string, string>) => { ok: boolean; error?: string | undefined };
+  addToCart: (
+    product: CatalogProductView,
+    customizations?: Record<string, string>,
+    variantOverride?: CatalogProductVariantView,
+  ) => { ok: boolean; error?: string | undefined };
   reorderItems: (items: CartItemInput[]) => void;
   decrementFromCart: (variantId: string) => void;
   clearCart: () => void;
@@ -271,6 +277,19 @@ interface StoreContextValue {
   recentSearches: string[];
   recordSearch: (q: string) => void;
   clearRecentSearches: () => void;
+  searchCatalogApi: (q: string) => Promise<string[]>;
+  syncStore: () => Promise<void>;
+  createPaymentIntent: (orderId: string) => ReturnType<NightbiteApiClient['createPaymentIntent']>;
+  verifyPaymentSignature: (body: {
+    orderId: string;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  }) => Promise<{ verified: boolean; orderId: string; status: string }>;
+  switchOrderToCod: (orderId: string) => Promise<{ switched: boolean; orderId: string; paymentMethod: 'COD' }>;
+  submitOrderReview: (orderId: string, rating: number, comment?: string) => Promise<{ submitted: boolean; reviewCount: number }>;
+  getOrderInvoice: (orderId: string) => ReturnType<NightbiteApiClient['getOrderInvoice']>;
+  getProductReviews: (slug: string) => ReturnType<NightbiteApiClient['getProductReviews']>;
   orders: LocalOrderRecord[];
   placeOrder: (opts?: {
     note?: string | undefined;
@@ -325,13 +344,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [cartItems, setCartItems] = useState<CartItemInput[]>([]);
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
-  const [favorites, setFavorites] = useState<string[]>([SYNTHETIC_DEMO_CATALOG[0]!.id]);
-  const [recentSearches, setRecentSearches] = useState<string[]>(['cold brew', 'paneer wrap']);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [trendingIds, setTrendingIds] = useState<string[]>([]);
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [orders, setOrders] = useState<LocalOrderRecord[]>([]);
   const [supportTickets, setSupportTickets] = useState<SupportTicketRecord[]>([]);
   const [toast, setToast] = useState<string | null>(null);
 
   const customerTokenRef = useRef<string>('');
+  const campusIdRef = useRef<string | undefined>(undefined);
 
   const apiClient = useMemo(
     () =>
@@ -424,7 +445,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const cmpRes = await apiClient.getCampuses();
       setApiConnected(true);
       const campusId = cmpRes.campuses[0]?.campusId;
-      const [hRes, pRes, cfgRes, bRes, cpRes, catRes, smRes] = await Promise.all([
+      campusIdRef.current = campusId;
+      const [hRes, pRes, cfgRes, bRes, cpRes, catRes, smRes, hlRes] = await Promise.all([
         apiClient.getHostels(campusId),
         apiClient.getProducts(campusId ? { campusId } : {}),
         apiClient.getStoreConfig().catch(() => null),
@@ -432,7 +454,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         apiClient.getActiveCoupons().catch(() => null),
         apiClient.getCategories().catch(() => null),
         apiClient.getSiteMedia().catch(() => null),
+        apiClient.getHighlights().catch(() => null),
       ]);
+      if (hlRes && Array.isArray(hlRes.trendingIds)) {
+        setTrendingIds(hlRes.trendingIds);
+      }
 
       if (hRes.hostels.length > 0) {
         setHostels(hRes.hostels);
@@ -497,10 +523,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (customerTokenRef.current) {
-        const [ordRes, tktRes] = await Promise.all([
+        const [ordRes, tktRes, favRes] = await Promise.all([
           apiClient.getMyOrders().catch(() => null),
           apiClient.getMySupportTickets().catch(() => null),
+          apiClient.getFavorites().catch(() => null),
         ]);
+        if (favRes && Array.isArray(favRes.favorites)) {
+          setFavorites(favRes.favorites.map((f) => String(f.id)));
+        }
         if (ordRes && Array.isArray(ordRes.orders)) {
           let storedSess: Partial<CustomerSessionState> = {};
           try {
@@ -994,37 +1024,45 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addToCart = (
     product: CatalogProductView,
     customizations: Record<string, string> = {},
+    variantOverride?: CatalogProductVariantView,
   ): { ok: boolean; error?: string | undefined } => {
-    const isOutOfStock = !product.inStock || (product.availableQty !== null && product.availableQty <= 0);
+    const activeVariantId = variantOverride?.variantId ?? product.variantId;
+    const activePrice = variantOverride?.sellingPricePaise ?? product.disclosure.sellingPricePaise;
+    const activeMrp = variantOverride?.mrpPaise ?? product.disclosure.mrpPaise;
+    const activeStockQty = variantOverride !== undefined ? variantOverride.availableQty : product.availableQty;
+    const activeInStock = variantOverride !== undefined ? variantOverride.inStock : product.inStock;
+    const itemTitle = variantOverride ? `${product.name} (${variantOverride.packQuantity})` : product.name;
+
+    const isOutOfStock = !activeInStock || (activeStockQty !== null && activeStockQty <= 0);
     if (isOutOfStock) {
-      setToast(`${product.name} is currently out of stock.`);
+      setToast(`${itemTitle} is currently out of stock.`);
       return { ok: false, error: 'Product is out of stock.' };
     }
     const custKey = JSON.stringify(customizations);
     const existing = cartItems.find(
-      (i) => i.variantId === product.variantId && JSON.stringify(i.customizations ?? {}) === custKey,
+      (i) => i.variantId === activeVariantId && JSON.stringify(i.customizations ?? {}) === custKey,
     );
-    if (product.availableQty !== null && existing && existing.quantity >= product.availableQty) {
-      setToast(`Only ${product.availableQty} unit(s) of ${product.name} available in stock.`);
+    if (activeStockQty !== null && existing && existing.quantity >= activeStockQty) {
+      setToast(`Only ${activeStockQty} unit(s) of ${itemTitle} available in stock.`);
       return { ok: false, error: 'Stock limit reached.' };
     }
     const nextList: CartItemInput[] = existing
       ? cartItems.map((i) =>
-          i.variantId === product.variantId && JSON.stringify(i.customizations ?? {}) === custKey
+          i.variantId === activeVariantId && JSON.stringify(i.customizations ?? {}) === custKey
             ? { ...i, quantity: Math.min(25, i.quantity + 1) }
             : i,
         )
       : [
           ...cartItems,
           {
-            variantId: product.variantId,
+            variantId: activeVariantId,
             sellerId: product.sellerId,
             partnerId: product.fulfillmentSource === 'CANTEEN_FRESH' ? product.sellerId : null,
             fulfillmentSource: product.fulfillmentSource,
-            title: product.name,
+            title: itemTitle,
             quantity: 1,
-            unitPricePaise: product.disclosure.sellingPricePaise,
-            mrpPaise: product.disclosure.mrpPaise,
+            unitPricePaise: activePrice,
+            mrpPaise: activeMrp,
             gstRateBps: product.gstRateBps,
             taxClassification: product.taxClassification,
             customizations,
@@ -1037,7 +1075,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, error: check.message };
     }
     setCartItems(nextList);
-    setToast(`Added ${product.name}`);
+    setToast(`Added ${itemTitle}`);
     return { ok: true };
   };
 
@@ -1112,10 +1150,52 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [cartItems, selectedHostel.deliveryFeePaise, storeConfig.deliveryFeePaise, storeConfig.processingFeePaise, discountPaise]);
 
   const toggleFavorite = (productId: string) => {
-    setFavorites((prev) =>
-      prev.includes(productId) ? prev.filter((id) => id !== productId) : [...prev, productId],
-    );
+    const exists = favorites.includes(productId);
+    setFavorites((prev) => (exists ? prev.filter((id) => id !== productId) : [...prev, productId]));
+    setToast(exists ? 'Removed from favorites' : 'Saved to favorites');
+    if (apiConnected && customerTokenRef.current) {
+      const req = exists ? apiClient.removeFavorite(productId) : apiClient.addFavorite(productId);
+      void req.catch(() => { /* fallback stays synced locally */ });
+    }
   };
+
+  const searchCatalogApi = useCallback(
+    async (q: string): Promise<string[]> => {
+      if (!apiConnected || !q.trim()) return [];
+      try {
+        const res = await apiClient.searchCatalog(campusIdRef.current, q.trim());
+        return res.results.map((r) => String(r.catalog_item_id));
+      } catch {
+        return [];
+      }
+    },
+    [apiClient, apiConnected],
+  );
+
+  const submitOrderReview = async (orderId: string, rating: number, comment?: string) => {
+    const res = await apiClient.submitOrderReview(orderId, { rating, ...(comment?.trim() ? { comment: comment.trim() } : {}) });
+    setToast('Thank you for rating your order!');
+    void syncFromBackend();
+    return res;
+  };
+
+  const createPaymentIntent = (orderId: string) => apiClient.createPaymentIntent(orderId);
+  const verifyPaymentSignature = (body: {
+    orderId: string;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  }) => apiClient.verifyPaymentSignature(body);
+  const switchOrderToCod = async (orderId: string) => {
+    const res = await apiClient.switchOrderToCod(orderId);
+    setOrders((prev) =>
+      prev.map((o) => (o.orderId === orderId ? { ...o, status: 'CONFIRMED', paymentMethod: 'COD' } : o)),
+    );
+    void syncFromBackend();
+    return res;
+  };
+  const getOrderInvoice = (orderId: string) => apiClient.getOrderInvoice(orderId);
+  const getProductReviews = (slug: string) => apiClient.getProductReviews(slug);
 
   const recordSearch = (q: string) => {
     const cleaned = q.trim();
@@ -1360,6 +1440,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         banners,
         categories,
         activeCoupons: Object.values(dynamicCoupons).filter((c) => c.isActive),
+        trendingIds,
         siteMedia,
         updateStoreConfig,
         adminAuditEvents,
@@ -1379,6 +1460,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         recentSearches,
         recordSearch,
         clearRecentSearches,
+        searchCatalogApi,
+        syncStore: syncFromBackend,
+        createPaymentIntent,
+        verifyPaymentSignature,
+        switchOrderToCod,
+        submitOrderReview,
+        getOrderInvoice,
+        getProductReviews,
         orders,
         placeOrder,
         placeTestOrder,

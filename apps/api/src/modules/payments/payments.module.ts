@@ -13,6 +13,185 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 export class PaymentsController {
   constructor(private readonly db: DatabaseService) {}
 
+  @Post('orders/:orderId/create-intent')
+  @UseGuards(AuthGuard)
+  async createPaymentIntent(@Req() req: Request, @Param('orderId') orderId: string) {
+    const userId = req.principal!.userId;
+    const ordRes = await this.db.query<{
+      id: string;
+      order_number: string;
+      total_payable_paise: string;
+      order_status: string;
+      payment_status: string;
+    }>(
+      `SELECT id, order_number, total_payable_paise, order_status, payment_status
+       FROM orders WHERE id = $1 AND customer_id = $2 LIMIT 1`,
+      [orderId, userId],
+    );
+    if (ordRes.rowCount === 0) {
+      throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found.' });
+    }
+    const order = ordRes.rows[0]!;
+    if (order.order_status === 'CANCELLED') {
+      throw new BadRequestException({ code: 'ORDER_CANCELLED', message: 'Cancelled orders cannot be paid.' });
+    }
+    const amountPaise = Number(order.total_payable_paise);
+    if (order.payment_status === 'CAPTURED') {
+      return {
+        configured: true,
+        provider: 'already_captured',
+        amountPaise,
+        currency: 'INR',
+        orderNumber: order.order_number,
+      };
+    }
+
+    const rzpKeyId = (process.env.RAZORPAY_KEY_ID ?? '').trim();
+    const rzpSecret = (process.env.RAZORPAY_KEY_SECRET ?? '').trim();
+    if (!rzpKeyId || !rzpSecret) {
+      return {
+        configured: false,
+        provider: 'razorpay_pending_kyc',
+        amountPaise,
+        currency: 'INR',
+        orderNumber: order.order_number,
+        message: 'Online UPI gateway keys await merchant KYC activation. Use Switch to Pay on Room Delivery (COD) or retry after activation.',
+      };
+    }
+
+    const authHeader = Buffer.from(`${rzpKeyId}:${rzpSecret}`, 'utf8').toString('base64');
+    const rzpRes = await globalThis.fetch('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${authHeader}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount: amountPaise,
+        currency: 'INR',
+        receipt: order.order_number,
+        notes: { orderId: order.id },
+      }),
+    });
+    if (!rzpRes.ok) {
+      throw new BadRequestException({
+        code: 'PAYMENT_GATEWAY_UNAVAILABLE',
+        message: 'Unable to initiate Razorpay order. You may switch this order to Pay on Delivery (COD).',
+      });
+    }
+    const rzpData = (await rzpRes.json()) as { id: string };
+    await this.db.query(
+      `INSERT INTO payments (order_id, provider, provider_order_id, amount_paise, currency, status, idempotency_key, expires_at)
+       VALUES ($1, 'razorpay', $2, $3, 'INR', 'CREATED', $4, NOW() + INTERVAL '20 minutes')
+       ON CONFLICT (idempotency_key) DO UPDATE SET provider_order_id = EXCLUDED.provider_order_id, updated_at = NOW()`,
+      [order.id, rzpData.id, amountPaise, `intent:${order.id}:${rzpData.id}`],
+    );
+
+    return {
+      configured: true,
+      provider: 'razorpay',
+      keyId: rzpKeyId,
+      providerOrderId: rzpData.id,
+      amountPaise,
+      currency: 'INR',
+      orderNumber: order.order_number,
+    };
+  }
+
+  @Post('verify-signature')
+  @UseGuards(AuthGuard)
+  async verifyRazorpaySignature(
+    @Req() req: Request,
+    @Body()
+    body: {
+      orderId?: string;
+      razorpayOrderId?: string;
+      razorpayPaymentId?: string;
+      razorpaySignature?: string;
+    },
+  ) {
+    const rzpSecret = (process.env.RAZORPAY_KEY_SECRET ?? '').trim();
+    if (!rzpSecret) {
+      throw new ForbiddenException({ code: 'GATEWAY_NOT_CONFIGURED', message: 'Razorpay merchant secret is not configured.' });
+    }
+    const orderId = String(body.orderId ?? '').trim();
+    const rzpOrderId = String(body.razorpayOrderId ?? '').trim();
+    const rzpPaymentId = String(body.razorpayPaymentId ?? '').trim();
+    const rzpSig = String(body.razorpaySignature ?? '').trim();
+    if (!orderId || !rzpOrderId || !rzpPaymentId || !rzpSig) {
+      throw new BadRequestException({ code: 'MISSING_SIGNATURE_FIELDS', message: 'Incomplete payment verification fields.' });
+    }
+    if (!this.verifyHmacHex(`${rzpOrderId}|${rzpPaymentId}`, rzpSecret, rzpSig)) {
+      throw new UnauthorizedException({ code: 'INVALID_PAYMENT_SIGNATURE', message: 'Payment signature mismatch.' });
+    }
+
+    return this.db.withTransaction(async (client) => {
+      const payRes = await client.query<{ id: string; status: string }>(
+        `SELECT p.id, p.status
+         FROM payments p
+         JOIN orders o ON o.id = p.order_id
+         WHERE p.order_id = $1 AND o.customer_id = $2 AND p.provider_order_id = $3
+         LIMIT 1 FOR UPDATE`,
+        [orderId, req.principal!.userId, rzpOrderId],
+      );
+      if (payRes.rowCount === 0) {
+        throw new NotFoundException({ code: 'PAYMENT_INTENT_NOT_FOUND', message: 'Matching payment intent not found.' });
+      }
+      if (payRes.rows[0]!.status !== 'CAPTURED') {
+        await client.query(
+          `UPDATE payments SET status = 'CAPTURED', provider_payment_id = $2, captured_at = NOW(), updated_at = NOW() WHERE id = $1`,
+          [payRes.rows[0]!.id, rzpPaymentId],
+        );
+        await client.query(
+          `UPDATE orders SET payment_status = 'CAPTURED', order_status = 'CONFIRMED', confirmed_at = COALESCE(confirmed_at, NOW()), updated_at = NOW() WHERE id = $1`,
+          [orderId],
+        );
+        await client.query(
+          `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, reason)
+           VALUES ($1, 'PAYMENT_PENDING', 'CONFIRMED', $2, 'Razorpay signature verified')`,
+          [orderId, req.principal!.userId],
+        );
+      }
+      return { verified: true, orderId, status: 'CONFIRMED' };
+    });
+  }
+
+  @Post('orders/:orderId/switch-to-cod')
+  @UseGuards(AuthGuard)
+  async switchOrderToCod(@Req() req: Request, @Param('orderId') orderId: string) {
+    return this.db.withTransaction(async (client) => {
+      const ordRes = await client.query<{ id: string; order_status: string; payment_status: string; customer_note: string | null }>(
+        `SELECT id, order_status, payment_status, customer_note
+         FROM orders WHERE id = $1 AND customer_id = $2 FOR UPDATE`,
+        [orderId, req.principal!.userId],
+      );
+      if (ordRes.rowCount === 0) {
+        throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found.' });
+      }
+      const o = ordRes.rows[0]!;
+      if (o.order_status === 'CANCELLED' || o.payment_status === 'CAPTURED') {
+        throw new BadRequestException({ code: 'SWITCH_COD_INVALID', message: 'This order cannot be switched to COD.' });
+      }
+      const nextNote = String(o.customer_note ?? '').replace(/Pay:\s*UPI/i, 'Pay: COD');
+      await client.query(
+        `UPDATE orders
+         SET order_status = 'CONFIRMED',
+             payment_status = 'AUTHORIZED',
+             confirmed_at = COALESCE(confirmed_at, NOW()),
+             customer_note = $2,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [orderId, nextNote],
+      );
+      await client.query(
+        `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, reason)
+         VALUES ($1, $2, 'CONFIRMED', $3, 'Customer switched payment method to COD')`,
+        [orderId, o.order_status, req.principal!.userId],
+      );
+      return { switched: true, orderId, paymentMethod: 'COD' as const };
+    });
+  }
+
   @Post('webhooks/:provider')
   @HttpCode(200)
   async handleWebhook(

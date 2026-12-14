@@ -31,6 +31,9 @@ export default function CheckoutPage() {
     applyCouponCode,
     removeCouponCode,
     placeOrder,
+    createPaymentIntent,
+    verifyPaymentSignature,
+    syncStore,
   } = useStore();
 
   const [note, setNote] = useState('');
@@ -101,7 +104,73 @@ export default function CheckoutPage() {
     setSubmitting(true);
     try {
       const created = await placeOrder({ note, paymentMethod, deliverySlot });
-      router.push(`/payment-status?orderId=${encodeURIComponent(created.orderId)}`);
+      if (paymentMethod !== 'UPI_ONLINE') {
+        router.push(`/payment-status?orderId=${encodeURIComponent(created.orderId)}`);
+        return;
+      }
+
+      const intent = await createPaymentIntent(created.orderId).catch(() => null);
+      if (!intent?.configured || !intent.providerOrderId || !intent.keyId) {
+        router.push(`/payment-status?orderId=${encodeURIComponent(created.orderId)}&gatewayPending=1`);
+        return;
+      }
+
+      await new Promise<void>((resolve, reject) => {
+        const scriptId = 'razorpay-checkout-sdk';
+        const existing = document.getElementById(scriptId);
+        if (existing) {
+          resolve();
+          return;
+        }
+        const script = document.createElement('script');
+        script.id = scriptId;
+        script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error('Razorpay checkout script failed to load.'));
+        document.body.appendChild(script);
+      });
+
+      const RazorpayCtor = (window as unknown as {
+        Razorpay?: new (opts: Record<string, unknown>) => { open: () => void };
+      }).Razorpay;
+      if (!RazorpayCtor) {
+        router.push(`/payment-status?orderId=${encodeURIComponent(created.orderId)}&gatewayPending=1`);
+        return;
+      }
+
+      const rzp = new RazorpayCtor({
+        key: intent.keyId,
+        amount: intent.amountPaise,
+        currency: intent.currency,
+        name: 'NIGHTBITE',
+        description: `Order ${created.orderNumber}`,
+        order_id: intent.providerOrderId,
+        handler: async (resp: {
+          razorpay_order_id?: string;
+          razorpay_payment_id?: string;
+          razorpay_signature?: string;
+        }) => {
+          try {
+            await verifyPaymentSignature({
+              orderId: created.orderId,
+              razorpayOrderId: String(resp.razorpay_order_id ?? intent.providerOrderId),
+              razorpayPaymentId: String(resp.razorpay_payment_id ?? ''),
+              razorpaySignature: String(resp.razorpay_signature ?? ''),
+            });
+            await syncStore();
+            router.push(`/payment-status?orderId=${encodeURIComponent(created.orderId)}`);
+          } catch {
+            router.push(`/payment-status?orderId=${encodeURIComponent(created.orderId)}&gatewayPending=1`);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            router.push(`/payment-status?orderId=${encodeURIComponent(created.orderId)}&gatewayPending=1`);
+          },
+        },
+        theme: { color: '#4B3ED4' },
+      });
+      rzp.open();
     } catch (err) {
       setOrderError(err instanceof Error ? err.message : 'Unable to place order right now.');
       setSubmitting(false);

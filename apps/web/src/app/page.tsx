@@ -85,7 +85,7 @@ function CategoryCarouselRow({
 }
 
 export default function HomePage() {
-  const { catalog, roomAddress, customerSession, storeConfig, banners, categories, siteMedia } = useStore();
+  const { catalog, roomAddress, customerSession, storeConfig, banners, categories, siteMedia, orders, trendingIds } = useStore();
   const [slideIdx, setSlideIdx] = useState(0);
 
   const categoryCards =
@@ -115,6 +115,23 @@ export default function HomePage() {
   const activeBanner = carouselSlides[safeSlideIdx] ?? carouselSlides[0]!;
   const ourSnacks = catalog.filter((p) => p.fulfillmentSource === 'NIGHTBITE_STOCK');
   const canteenMeals = catalog.filter((p) => p.fulfillmentSource === 'CANTEEN_FRESH');
+  const budgetUnder49 = catalog.filter((p) => p.inStock && p.disclosure.sellingPricePaise <= 4900);
+  const buyAgainItems = customerSession.isSignedIn
+    ? Array.from(
+        new Set(
+          orders
+            .flatMap((o) => o.items)
+            .map((i) => catalog.find((p) => p.variantId === i.variantId || p.variants?.some((v) => v.variantId === i.variantId) || p.name === i.title)?.id)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      )
+        .map((id) => catalog.find((p) => p.id === id))
+        .filter((p): p is CatalogProductView => Boolean(p))
+    : [];
+  const trendingProducts =
+    trendingIds.length > 0
+      ? trendingIds.map((id) => catalog.find((p) => p.id === id)).filter((p): p is CatalogProductView => Boolean(p))
+      : catalog.filter((p) => p.inStock).slice(0, 6);
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 pt-4 pb-12">
@@ -261,6 +278,13 @@ export default function HomePage() {
       </section>
 
       <div className="space-y-8 pt-2">
+        {buyAgainItems.length > 0 && (
+          <CategoryCarouselRow title="BUY AGAIN · QUICK REORDER" seeAllHref="/orders" products={buyAgainItems} />
+        )}
+        <CategoryCarouselRow title="TRENDING ON CAMPUS" seeAllHref="/browse" products={trendingProducts} />
+        {budgetUnder49.length > 0 && (
+          <CategoryCarouselRow title="STUDENT BUDGET · UNDER ₹49" seeAllHref="/offers" products={budgetUnder49} />
+        )}
         <CategoryCarouselRow title="OUR SNACKS & BEVERAGES (NIGHTBITE PANTRY)" seeAllHref="/snacks" products={ourSnacks} />
         <CategoryCarouselRow title="ORDER FROM CAMPUS CANTEEN (COOKED FRESH)" seeAllHref="/fresh-meals" products={canteenMeals} />
       </div>

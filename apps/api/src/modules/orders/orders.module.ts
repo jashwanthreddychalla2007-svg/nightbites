@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Module, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { randomUUID } from 'node:crypto';
-import { cancelOrderSchema, checkoutCreateOrderSchema } from '@nightbite/validation';
+import { cancelOrderSchema, checkoutCreateOrderSchema, orderReviewSchema } from '@nightbite/validation';
 import {
   calculateAuthoritativeOrderTotals,
   calculatePartnerCommissionSplit,
@@ -285,7 +285,8 @@ export class OrdersController {
       const roomStr = body.roomNumber?.trim() || 'Gate';
       const dropStr = body.dropPreference?.trim() || 'ROOM_DOOR';
       const payMethod: 'COD' | 'UPI' = body.paymentMethod === 'UPI' ? 'UPI' : 'COD';
-      const paymentStatus = payMethod === 'UPI' ? 'CAPTURED' : 'AUTHORIZED';
+      const orderStatus = payMethod === 'UPI' ? 'PAYMENT_PENDING' : 'CONFIRMED';
+      const paymentStatus = payMethod === 'UPI' ? 'INITIATED' : 'AUTHORIZED';
       const formattedNote = [
         `Block ${blockStr} · Room ${roomStr} · ${dropStr}`,
         `Pay: ${payMethod}`,
@@ -303,9 +304,10 @@ export class OrdersController {
            confirmed_at, estimated_delivery_start, estimated_delivery_end
          ) VALUES (
            $1, $2, $3, $4, $5, $6,
-           'CONFIRMED', $7, $8, $9, 0,
-           $10, $11, $12, $13,
-           NOW(), NOW() + make_interval(mins => $14), NOW() + make_interval(mins => $15)
+           $7, $8, $9, $10, 0,
+           $11, $12, $13, $14,
+           CASE WHEN $7 = 'CONFIRMED' THEN NOW() ELSE NULL END,
+           NOW() + make_interval(mins => $15), NOW() + make_interval(mins => $16)
          )`,
         [
           orderId,
@@ -314,6 +316,7 @@ export class OrdersController {
           hostel.campus_id,
           hostel.id,
           hostel.delivery_location_id,
+          orderStatus,
           paymentStatus,
           pricing.subtotalPaise,
           pricing.discountPaise,
@@ -405,14 +408,14 @@ export class OrdersController {
 
       await client.query(
         `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, reason)
-         VALUES ($1, 'PAYMENT_PENDING', 'CONFIRMED', $2, $3)`,
-        [orderId, userId, `Order placed via ${payMethod} (${blockStr} / Room ${roomStr})`],
+         VALUES ($1, 'PAYMENT_PENDING', $2, $3, $4)`,
+        [orderId, orderStatus, userId, `Order placed via ${payMethod} (${blockStr} / Room ${roomStr})`],
       );
 
       return {
         orderId,
         orderNumber,
-        status: 'CONFIRMED',
+        status: orderStatus,
         createdAt: new Date().toISOString(),
         handoverOtp,
         hostelId: hostel.id,
@@ -457,21 +460,96 @@ export class OrdersController {
   @Get(':orderId/invoice')
   async getOrderInvoice(@Req() req: Request, @Param('orderId') orderId: string) {
     const orderRes = await this.db.query(
-      `SELECT id, order_number AS "orderNumber", subtotal_paise AS "subtotalPaise", discount_paise AS "discountPaise",
-              tax_paise AS "taxPaise", delivery_fee_paise AS "deliveryFeePaise", total_payable_paise AS "totalPayablePaise"
-       FROM orders WHERE id = $1 AND customer_id = $2`,
+      `SELECT o.id, o.order_number AS "orderNumber", o.order_status AS "orderStatus", o.payment_status AS "paymentStatus",
+              o.subtotal_paise AS "subtotalPaise", o.discount_paise AS "discountPaise",
+              o.tax_paise AS "taxPaise", o.delivery_fee_paise AS "deliveryFeePaise",
+              o.total_payable_paise AS "totalPayablePaise",
+              GREATEST(0, o.total_payable_paise - (o.subtotal_paise - o.discount_paise + o.delivery_fee_paise)) AS "processingFeePaise",
+              o.coupon_code AS "couponCode", o.customer_note AS "customerNote", o.created_at AS "createdAt",
+              h.code AS "hostelCode", h.name AS "hostelName", dl.label AS "deliveryLocationLabel"
+       FROM orders o
+       JOIN hostels h ON h.id = o.hostel_id
+       JOIN delivery_locations dl ON dl.id = o.delivery_location_id
+       WHERE o.id = $1 AND o.customer_id = $2`,
       [orderId, req.principal!.userId],
     );
     if (orderRes.rowCount === 0) {
       throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found.' });
     }
+    const itemsRes = await this.db.query(
+      `SELECT oi.item_name_snapshot AS title, oi.variant_label_snapshot AS "variantLabel",
+              oi.quantity, oi.unit_price_paise AS "unitPricePaise", oi.line_total_paise AS "lineTotalPaise",
+              oi.tax_classification AS "taxClassification", oi.gst_rate_bps AS "gstRateBps",
+              ci.sku, s.display_name AS "sellerName", s.legal_name AS "sellerLegalName",
+              s.fssai_license_number AS "fssaiLicenseNumber", s.gstin, s.registered_address AS "sellerAddress"
+       FROM order_items oi
+       JOIN product_variants pv ON pv.id = oi.variant_id
+       JOIN catalog_items ci ON ci.id = pv.catalog_item_id
+       JOIN sellers s ON s.id = ci.seller_id
+       WHERE oi.order_id = $1`,
+      [orderId],
+    );
     const invRes = await this.db.query(
       `SELECT invoice_number AS "invoiceNumber", invoice_type AS "invoiceType", subtotal_paise AS "subtotalPaise",
               tax_paise AS "taxPaise", total_paise AS "totalPaise", issued_at AS "issuedAt"
        FROM invoices WHERE order_id = $1 ORDER BY invoice_type ASC`,
       [orderId],
     );
-    return { order: orderRes.rows[0], invoices: invRes.rows };
+    const sellersMap = new Map<string, Record<string, unknown>>();
+    for (const row of itemsRes.rows) {
+      const key = String(row.sellerLegalName ?? row.sellerName);
+      if (!sellersMap.has(key)) {
+        sellersMap.set(key, {
+          sellerName: row.sellerName,
+          legalName: row.sellerLegalName,
+          fssaiLicenseNumber: row.fssaiLicenseNumber,
+          gstin: row.gstin,
+          registeredAddress: row.sellerAddress,
+        });
+      }
+    }
+    return {
+      order: orderRes.rows[0],
+      items: itemsRes.rows,
+      sellers: Array.from(sellersMap.values()),
+      invoices: invRes.rows,
+    };
+  }
+
+  @Post(':orderId/review')
+  async submitOrderReview(
+    @Req() req: Request,
+    @Param('orderId') orderId: string,
+    @Body(new ZodValidationPipe(orderReviewSchema)) body: ReturnType<typeof orderReviewSchema.parse>,
+  ) {
+    const userId = req.principal!.userId;
+    const ordRes = await this.db.query<{ order_status: CustomerOrderStatus }>(
+      `SELECT order_status FROM orders WHERE id = $1 AND customer_id = $2 LIMIT 1`,
+      [orderId, userId],
+    );
+    if (ordRes.rowCount === 0) {
+      throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found.' });
+    }
+    if (ordRes.rows[0]!.order_status !== 'DELIVERED') {
+      throw new BadRequestException({ code: 'ORDER_NOT_DELIVERED', message: 'Ratings unlock once your order is delivered.' });
+    }
+    const itemsRes = await this.db.query<{ catalog_item_id: string }>(
+      `SELECT DISTINCT pv.catalog_item_id
+       FROM order_items oi
+       JOIN product_variants pv ON pv.id = oi.variant_id
+       WHERE oi.order_id = $1`,
+      [orderId],
+    );
+    for (const row of itemsRes.rows) {
+      await this.db.query(
+        `INSERT INTO reviews (order_id, user_id, catalog_item_id, rating, comment, is_verified_purchase)
+         VALUES ($1, $2, $3, $4, $5, TRUE)
+         ON CONFLICT (order_id, catalog_item_id) DO UPDATE
+         SET rating = EXCLUDED.rating, comment = EXCLUDED.comment`,
+        [orderId, userId, row.catalog_item_id, body.rating, body.comment ?? null],
+      );
+    }
+    return { submitted: true, reviewCount: itemsRes.rowCount ?? 0 };
   }
 
   @Post(':orderId/cancel')

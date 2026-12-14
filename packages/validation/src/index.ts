@@ -308,3 +308,22 @@ export const adminSiteMediaSchema = z
     categoryImages: z.record(z.string().min(1).max(60), z.string().min(1).max(600000)),
   })
   .strict();
+
+export const orderReviewSchema = z
+  .object({
+    rating: z.number().int().min(1).max(5),
+    comment: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+export const adminVariantSchema = z
+  .object({
+    label: z.string().trim().min(1).max(60),
+    packQuantity: z.string().trim().min(1).max(40),
+    mrpPaise: z.number().int().positive(),
+    sellingPricePaise: z.number().int().positive(),
+    netWeightValue: z.number().positive().default(100),
+    netWeightUnit: z.enum(['g', 'kg', 'ml', 'l', 'pcs']).default('g'),
+    initialStockQty: z.number().int().min(0).default(20),
+  })
+  .strict();
