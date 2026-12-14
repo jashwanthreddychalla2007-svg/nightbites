@@ -773,6 +773,25 @@ export class AdminController {
        SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
       [key, JSON.stringify(body.value), req.principal!.userId],
     );
+    if (key === 'pilot.assumptions') {
+      const maint = typeof body.value.maintenanceMode === 'boolean' ? body.value.maintenanceMode : null;
+      const canteenAcc = typeof body.value.canteenAccepting === 'boolean' ? body.value.canteenAccepting : null;
+      const canteenCap = typeof body.value.canteenCapacity === 'number' ? Math.round(body.value.canteenCapacity) : null;
+      if (maint !== null || canteenAcc !== null || canteenCap !== null) {
+        await this.db.query(
+          `INSERT INTO hostel_store_settings (hostel_id, maintenance_mode, canteen_accepting, canteen_capacity, updated_by, updated_at)
+           SELECT h.id, COALESCE($1::boolean, FALSE), COALESCE($2::boolean, TRUE), COALESCE($3::int, 15), $4, NOW()
+           FROM hostels h
+           ON CONFLICT (hostel_id) DO UPDATE
+           SET maintenance_mode = COALESCE($1::boolean, hostel_store_settings.maintenance_mode),
+               canteen_accepting = COALESCE($2::boolean, hostel_store_settings.canteen_accepting),
+               canteen_capacity = COALESCE($3::int, hostel_store_settings.canteen_capacity),
+               updated_by = $4,
+               updated_at = NOW()`,
+          [maint, canteenAcc, canteenCap, req.principal!.userId],
+        );
+      }
+    }
     await this.db.query(
       `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
        VALUES ($1, 'SETTING_UPDATED', 'application_setting', $2, $3, $4::jsonb)`,
@@ -975,15 +994,17 @@ export class AdminController {
   ) {
     const cleanHostelId = body.hostelId?.trim() || null;
     if (cleanHostelId) {
+      const clearMaint = body.mode === 'MANUAL_OPEN';
       await this.db.query(
-        `INSERT INTO hostel_store_settings (hostel_id, availability_mode, manual_reason, updated_by, updated_at)
-         VALUES ($1::uuid, $2, $3, $4, NOW())
+        `INSERT INTO hostel_store_settings (hostel_id, availability_mode, manual_reason, maintenance_mode, updated_by, updated_at)
+         VALUES ($1::uuid, $2, $3, FALSE, $4, NOW())
          ON CONFLICT (hostel_id) DO UPDATE
          SET availability_mode = EXCLUDED.availability_mode,
              manual_reason = EXCLUDED.manual_reason,
+             maintenance_mode = CASE WHEN $5::boolean THEN FALSE ELSE hostel_store_settings.maintenance_mode END,
              updated_by = EXCLUDED.updated_by,
              updated_at = NOW()`,
-        [cleanHostelId, body.mode, body.manualReason ?? '', req.principal!.userId],
+        [cleanHostelId, body.mode, body.manualReason ?? '', req.principal!.userId, clearMaint],
       );
       await this.db.query(
         `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
@@ -1004,6 +1025,29 @@ export class AdminController {
        ON CONFLICT (key) DO UPDATE
        SET value_json = EXCLUDED.value_json, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
       [JSON.stringify(payload), req.principal!.userId],
+    );
+    const clearMaintGlobal = body.mode === 'MANUAL_OPEN';
+    if (clearMaintGlobal) {
+      await this.db.query(
+        `UPDATE application_settings
+         SET value_json = value_json || '{"maintenanceMode":false,"campusSuspended":false}'::jsonb,
+             updated_by = $1,
+             updated_at = NOW()
+         WHERE key = 'pilot.assumptions'`,
+        [req.principal!.userId],
+      );
+    }
+    await this.db.query(
+      `INSERT INTO hostel_store_settings (hostel_id, availability_mode, manual_reason, maintenance_mode, updated_by, updated_at)
+       SELECT h.id, $1, $2, FALSE, $3, NOW()
+       FROM hostels h
+       ON CONFLICT (hostel_id) DO UPDATE
+       SET availability_mode = EXCLUDED.availability_mode,
+           manual_reason = EXCLUDED.manual_reason,
+           maintenance_mode = CASE WHEN $4::boolean THEN FALSE ELSE hostel_store_settings.maintenance_mode END,
+           updated_by = EXCLUDED.updated_by,
+           updated_at = NOW()`,
+      [body.mode, body.manualReason ?? '', req.principal!.userId, clearMaintGlobal],
     );
     await this.db.query(
       `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
@@ -1049,6 +1093,14 @@ export class AdminController {
              ON CONFLICT (campus_id, day_of_week) DO UPDATE
              SET opens_at = EXCLUDED.opens_at, closes_at = EXCLUDED.closes_at, is_active = EXCLUDED.is_active`,
             [campusId, day.dayOfWeek, `${day.opensAt}:00`, `${day.closesAt}:00`, day.isActive],
+          );
+          await client.query(
+            `INSERT INTO hostel_operating_hours (hostel_id, day_of_week, opens_at, closes_at, is_active)
+             SELECT h.id, $1, $2::time, $3::time, $4
+             FROM hostels h
+             ON CONFLICT (hostel_id, day_of_week) DO UPDATE
+             SET opens_at = EXCLUDED.opens_at, closes_at = EXCLUDED.closes_at, is_active = EXCLUDED.is_active`,
+            [day.dayOfWeek, `${day.opensAt}:00`, `${day.closesAt}:00`, day.isActive],
           );
         }
       }

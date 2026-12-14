@@ -3485,16 +3485,32 @@ export default function AdminPortalPage() {
               soundAlertsEnabled={soundAlertsEnabled}
               onChangeManualReason={setManualReason}
               onChangeAvailabilityMode={(mode) => {
+                const clearingLock = mode === 'MANUAL_OPEN';
                 setAvailabilityMode(mode);
-                persistAdminConfig({ availabilityMode: mode, manualReason });
+                if (clearingLock) {
+                  setMaintenanceMode(false);
+                  setCampusSuspended(false);
+                }
+                persistAdminConfig({
+                  availabilityMode: mode,
+                  manualReason,
+                  ...(clearingLock ? { maintenanceMode: false, campusSuspended: false } : {}),
+                });
                 addAudit('STORE_AVAILABILITY_UPDATED', `${workspaceScopeLabel}: ${mode}${manualReason ? ` · ${manualReason}` : ''}`);
-                showNotice('success', `Store availability mode updated to ${mode} (${workspaceScopeLabel}).`);
+                showNotice(
+                  'success',
+                  mode === 'MANUAL_OPEN'
+                    ? `Store opened LIVE (${workspaceScopeLabel}).`
+                    : `Store availability mode updated to ${mode} (${workspaceScopeLabel}).`,
+                );
                 if (apiConnected) {
                   apiClient
                     .updateAdminStoreAvailability({ mode, manualReason, hostelId: scopedHostelId ?? null })
                     .then((res) => {
                       if (res.storeConfig) {
                         setAvailabilityMode(res.storeConfig.availabilityMode);
+                        setMaintenanceMode(res.storeConfig.maintenanceMode);
+                        setCampusSuspended(res.storeConfig.campusSuspended);
                         setWeeklyHours(res.storeConfig.weeklyHours);
                       }
                     })

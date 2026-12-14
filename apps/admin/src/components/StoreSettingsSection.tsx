@@ -186,6 +186,25 @@ export function StoreSettingsSection(props: StoreSettingsSectionProps) {
           </button>
         </div>
 
+        {(props.maintenanceMode || props.campusSuspended) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-2.5 text-xs font-bold text-[#DC2626]">
+            <span>
+              Blocked: {props.maintenanceMode ? 'Maintenance Mode is ACTIVE' : 'Emergency Campus Suspension is ACTIVE'}. Customers see Store CLOSED until cleared.
+            </span>
+            <NbButton
+              type="button"
+              size="sm"
+              variant="danger"
+              onClick={() => {
+                if (props.maintenanceMode) props.onToggleMaintenance();
+                if (props.campusSuspended) props.onToggleCampusSuspended();
+              }}
+            >
+              Clear Lock &amp; Go Live
+            </NbButton>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-3 text-xs">
           <label htmlFor="store-override-reason" className="font-bold text-[#475069]">
             Override / Status Note (Optional):
