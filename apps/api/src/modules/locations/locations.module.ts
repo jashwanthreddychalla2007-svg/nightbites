@@ -55,7 +55,7 @@ export class LocationsController {
               h.room_delivery_authorized AS "roomDeliveryAuthorized",
               dl.id AS "deliveryLocationId", dl.label AS "locationLabel",
               dl.handover_instructions AS "handoverInstructions",
-              sz.delivery_fee_paise AS "deliveryFeePaise", sz.min_order_paise AS "minOrderPaise",
+              sz.delivery_fee_paise::int AS "deliveryFeePaise", sz.min_order_paise::int AS "minOrderPaise",
               sz.estimated_delivery_min_minutes AS "estimatedMinutesMin",
               sz.estimated_delivery_max_minutes AS "estimatedMinutesMax",
               COALESCE((

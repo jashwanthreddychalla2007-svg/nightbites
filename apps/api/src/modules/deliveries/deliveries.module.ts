@@ -300,17 +300,23 @@ export class DeliveriesController {
   @Post(':deliveryId/pickup')
   @Roles('rider', 'operations_manager', 'super_admin')
   async confirmPickup(@Req() req: Request, @Param('deliveryId') deliveryId: string) {
-    const res = await this.db.query<{ order_id: string }>(
-      `UPDATE deliveries SET delivery_status = 'OUT_FOR_DELIVERY', picked_up_at = NOW()
-       WHERE id = $1 AND delivery_status IN ('ASSIGNED', 'PICKING_UP')
-       RETURNING order_id`,
+    const res = await this.db.query<{ order_id: string; rider_user_id: string | null }>(
+      `UPDATE deliveries d
+       SET delivery_status = 'OUT_FOR_DELIVERY', picked_up_at = NOW(), updated_at = NOW()
+       FROM riders r
+       WHERE d.id = $1 AND r.id = d.rider_id AND d.delivery_status IN ('ASSIGNED', 'PICKING_UP')
+       RETURNING d.order_id, r.user_id AS rider_user_id`,
       [deliveryId],
     );
     if (res.rowCount! > 0) {
-      await this.db.query(`UPDATE orders SET order_status = 'OUT_FOR_DELIVERY' WHERE id = $1`, [res.rows[0]!.order_id]);
+      await this.db.query(`UPDATE orders SET order_status = 'OUT_FOR_DELIVERY', updated_at = NOW() WHERE id = $1`, [
+        res.rows[0]!.order_id,
+      ]);
+      const actorProfileId = req.principal!.riderScopeId ? res.rows[0]!.rider_user_id : req.principal!.userId;
       await this.db.query(
-        `INSERT INTO delivery_events (delivery_id, event_type, created_by) VALUES ($1, 'PICKUP_CONFIRMED', $2)`,
-        [deliveryId, req.principal!.userId],
+        `INSERT INTO delivery_events (delivery_id, event_type, notes, created_by)
+         VALUES ($1, 'PICKUP_CONFIRMED', 'Picked up by delivery runner', $2)`,
+        [deliveryId, actorProfileId ?? null],
       );
     }
     return { outForDelivery: true };
@@ -319,13 +325,19 @@ export class DeliveriesController {
   @Post(':deliveryId/fail')
   @Roles('rider', 'operations_manager', 'super_admin')
   async reportFailure(@Req() req: Request, @Param('deliveryId') deliveryId: string, @Body() body: { reason: string }) {
+    const reasonText = String(body.reason ?? 'Customer unreachable at handover').slice(0, 200);
     await this.db.query(
-      `UPDATE deliveries SET delivery_status = 'FAILED', failure_reason = $2, pii_access_expires_at = NOW() WHERE id = $1`,
-      [deliveryId, String(body.reason ?? 'Customer unreachable at handover').slice(0, 200)],
+      `UPDATE deliveries SET delivery_status = 'FAILED', failure_reason = $2, pii_access_expires_at = NOW(), updated_at = NOW() WHERE id = $1`,
+      [deliveryId, reasonText],
     );
+    const rRes = await this.db.query<{ user_id: string | null }>(
+      `SELECT r.user_id FROM deliveries d LEFT JOIN riders r ON r.id = d.rider_id WHERE d.id = $1 LIMIT 1`,
+      [deliveryId],
+    );
+    const actorProfileId = req.principal!.riderScopeId ? (rRes.rows[0]?.user_id ?? null) : req.principal!.userId;
     await this.db.query(
       `INSERT INTO delivery_events (delivery_id, event_type, notes, created_by) VALUES ($1, 'DELIVERY_FAILED', $2, $3)`,
-      [deliveryId, String(body.reason ?? '').slice(0, 200), req.principal!.userId],
+      [deliveryId, reasonText, actorProfileId],
     );
     return { failed: true };
   }

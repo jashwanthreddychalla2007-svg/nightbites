@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   MapPin,
   Search,
@@ -23,6 +23,8 @@ import { CATEGORIES, PILOT_HOSTELS } from '@/data/catalog';
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const hideMobileDock = pathname === '/login' || pathname === '/checkout';
   const {
     locale,
     catalog,
@@ -259,7 +261,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </button>
       </header>
 
-      <main className="flex-1 pb-24 md:pb-8 bg-white">{children}</main>
+      <main className={`flex-1 bg-white ${hideMobileDock ? 'pb-8' : 'pb-24 md:pb-8'}`}>{children}</main>
+      {!hideMobileDock && (
       <div className="fixed bottom-0 left-0 right-0 z-40 md:hidden border-t border-[#E2E5F0] bg-white">
         {totalQty > 0 && pricing && (
           <div className="flex items-center justify-between bg-[#141D38] px-4 py-2.5 text-xs font-extrabold text-white">
@@ -275,6 +278,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <Link href="/dashboard" className="flex flex-col items-center py-2 text-[#475069]"><User className="h-4 w-4 mb-0.5" />Account</Link>
         </nav>
       </div>
+      )}
       {locationModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Select Hostel Room">
           <form onSubmit={saveLocationModal} className="w-full max-w-md rounded-3xl border border-[#E2E5F0] bg-white p-6 space-y-4 shadow-xl text-sm">
@@ -479,7 +483,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       )}
 
       {toast && (
-        <div role="status" className="fixed bottom-20 right-4 z-50 flex items-center gap-3 rounded-xl bg-[#141D38] text-white px-4 py-2.5 text-xs font-bold shadow-lg border border-[#4B3ED4]/40">
+        <div role="status" className="fixed bottom-24 md:bottom-6 right-4 z-50 flex items-center gap-3 rounded-xl bg-[#141D38] text-white px-4 py-2.5 text-xs font-bold shadow-lg border border-[#4B3ED4]/40">
           <span className="h-2 w-2 rounded-full bg-[#F9BA3E]" aria-hidden="true" />
           <span>{toast}</span>
           <button type="button" onClick={dismissToast} aria-label="Dismiss notice" className="text-[#9CA3AF] cursor-pointer">✕</button>

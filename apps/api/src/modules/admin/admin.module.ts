@@ -1005,12 +1005,28 @@ export class AdminController {
   async listAdminHostels() {
     const res = await this.db.query(
       `SELECT h.id AS "hostelId", h.code AS "hostelCode", h.name AS "hostelName",
+              h.is_pilot AS "isPilot",
               h.is_serviceable AS "isServiceable", h.room_delivery_authorized AS "roomDeliveryAuthorized",
+              dl.id AS "deliveryLocationId",
+              COALESCE(dl.label, h.code || ' Room & Lobby Delivery') AS "locationLabel",
+              COALESCE(dl.handover_instructions, 'Deliver to selected block & room with 6-digit OTP.') AS "handoverInstructions",
+              COALESCE(sz.delivery_fee_paise, 1500)::int AS "deliveryFeePaise",
+              COALESCE(sz.min_order_paise, 7900)::int AS "minOrderPaise",
+              COALESCE(sz.estimated_delivery_min_minutes, 12)::int AS "estimatedMinutesMin",
+              COALESCE(sz.estimated_delivery_max_minutes, 22)::int AS "estimatedMinutesMax",
               COALESCE((
                 SELECT json_agg(json_build_object('id', hb.id, 'code', hb.code, 'name', hb.name, 'isActive', hb.is_active) ORDER BY hb.code)
                 FROM hostel_blocks hb WHERE hb.hostel_id = h.id
               ), '[]'::json) AS blocks
        FROM hostels h
+       LEFT JOIN LATERAL (
+         SELECT d.id, d.label, d.handover_instructions, d.service_zone_id
+         FROM delivery_locations d
+         WHERE d.hostel_id = h.id AND d.is_approved = TRUE AND d.is_active = TRUE
+         ORDER BY d.created_at ASC
+         LIMIT 1
+       ) dl ON TRUE
+       LEFT JOIN service_zones sz ON sz.id = dl.service_zone_id
        ORDER BY h.code ASC`,
     );
     return { hostels: res.rows };

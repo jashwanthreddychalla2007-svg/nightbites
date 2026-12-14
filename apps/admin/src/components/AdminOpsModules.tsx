@@ -373,7 +373,7 @@ export function RidersPanel({
               setCreating(false);
             }
           }}
-          className="grid gap-3 sm:grid-cols-6 text-xs items-end"
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs items-end"
         >
           <div>
             <label className="block font-bold mb-1">Assigned Hostel *</label>

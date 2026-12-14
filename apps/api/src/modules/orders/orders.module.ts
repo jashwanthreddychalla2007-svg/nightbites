@@ -189,11 +189,16 @@ export class OrdersController {
           });
         }
         if (pr.fulfillment_source === 'NIGHTBITE_STOCK') {
-          const decRes = await client.query<{ id: string }>(
+          const decRes = await client.query<{ variant_id: string }>(
             `UPDATE inventory_balances
-             SET quantity_on_hand = quantity_on_hand - $2
-             WHERE variant_id = $1 AND (quantity_on_hand - quantity_reserved) >= $2
-             RETURNING id`,
+             SET quantity_on_hand = quantity_on_hand - $2,
+                 updated_at = NOW()
+             WHERE ctid = (
+               SELECT ctid FROM inventory_balances
+               WHERE variant_id = $1 AND (quantity_on_hand - quantity_reserved) >= $2
+               LIMIT 1
+             )
+             RETURNING variant_id`,
             [pr.variant_id, qty],
           );
           if (decRes.rowCount === 0) {

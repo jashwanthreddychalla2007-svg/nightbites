@@ -1385,8 +1385,10 @@ export default function AdminPortalPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 {hostels.map((h) => {
+                  const feePaise = Number(h.deliveryFeePaise ?? 1500);
+                  const minOrderPaise = Number(h.minOrderPaise ?? 7900);
                   const draftBlk = blockDraftByHostel[h.hostelId] ?? '';
-                  const draftFee = hostelFeeDrafts[h.hostelId] ?? String(Math.round(h.deliveryFeePaise / 100));
+                  const draftFee = hostelFeeDrafts[h.hostelId] ?? String(Math.round(feePaise / 100));
                   return (
                     <div key={h.hostelId} className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-4 shadow-xs">
                       <div className="flex items-start justify-between">
@@ -1398,7 +1400,7 @@ export default function AdminPortalPage() {
                             </span>
                           </div>
                           <h3 className="font-display font-extrabold text-base mt-1">{h.hostelName}</h3>
-                          <p className="text-[11px] text-[#646E88]">Fee: {formatInrPaise(h.deliveryFeePaise)} · Min: {formatInrPaise(h.minOrderPaise)}</p>
+                          <p className="text-[11px] text-[#646E88]">Fee: {formatInrPaise(feePaise)} · Min: {formatInrPaise(minOrderPaise)}</p>
                         </div>
                         {hostels.length > 1 && (
                           <button
