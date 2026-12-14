@@ -7,6 +7,7 @@ import {
   DEFAULT_PILOT_ASSUMPTIONS,
   evaluateCouponDiscount,
   evaluateWeeklyStoreStatus,
+  rankProductsByMerchandising,
   validateUnifiedCartSources,
   type CouponRuleInput,
 } from '@nightbite/business-rules';
@@ -465,8 +466,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         try { localStorage.setItem(HOSTELS_STORAGE_KEY, JSON.stringify(hRes.hostels)); } catch { /* ignore */ }
       }
       if (pRes.products.length > 0) {
-        setCatalog(pRes.products);
-        try { localStorage.setItem(CATALOG_STORAGE_KEY, JSON.stringify(pRes.products)); } catch { /* ignore */ }
+        const rankedProducts = rankProductsByMerchandising(pRes.products);
+        setCatalog(rankedProducts);
+        try { localStorage.setItem(CATALOG_STORAGE_KEY, JSON.stringify(rankedProducts)); } catch { /* ignore */ }
       }
       if (bRes && Array.isArray(bRes.banners)) {
         const activeBanners = bRes.banners.filter((b) => b.isActive);
@@ -581,7 +583,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const savedCatalog = localStorage.getItem(CATALOG_STORAGE_KEY);
         if (savedCatalog) {
           const parsed = JSON.parse(savedCatalog) as CatalogProductView[];
-          if (Array.isArray(parsed) && parsed.length > 0) setCatalog(parsed);
+          if (Array.isArray(parsed) && parsed.length > 0) setCatalog(rankProductsByMerchandising(parsed));
         }
       } catch { /* ignore */ }
       try {
@@ -1152,6 +1154,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const toggleFavorite = (productId: string) => {
     const exists = favorites.includes(productId);
     setFavorites((prev) => (exists ? prev.filter((id) => id !== productId) : [...prev, productId]));
+    setCatalog((prev) =>
+      rankProductsByMerchandising(
+        prev.map((item) =>
+          item.id === productId
+            ? { ...item, likesCount: Math.max(0, (item.likesCount ?? 0) + (exists ? -1 : 1)) }
+            : item,
+        ),
+      ),
+    );
     setToast(exists ? 'Removed from favorites' : 'Saved to favorites');
     if (apiConnected && customerTokenRef.current) {
       const req = exists ? apiClient.removeFavorite(productId) : apiClient.addFavorite(productId);

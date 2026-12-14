@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { SlidersHorizontal, Sparkles } from 'lucide-react';
 import { NbProductCard } from '@nightbite/web-ui';
+import { isCatalogProductAvailable, rankProductsByMerchandising } from '@nightbite/business-rules';
 import type { CatalogProductView } from '@nightbite/domain-types';
 import { useStore } from './StoreContext';
 import { CATEGORIES } from '@/data/catalog';
@@ -28,10 +29,23 @@ export function CatalogGridView({
       if (source !== 'ALL' && p.fulfillmentSource !== source) return false;
       return true;
     });
-    if (sortBy === 'price_asc') return [...list].sort((a, b) => a.disclosure.sellingPricePaise - b.disclosure.sellingPricePaise);
-    if (sortBy === 'price_desc') return [...list].sort((a, b) => b.disclosure.sellingPricePaise - a.disclosure.sellingPricePaise);
-    if (sortBy === 'prep_asc') return [...list].sort((a, b) => a.prepTimeMinutes - b.prepTimeMinutes);
-    return list;
+    const byAvailabilityFirst = (a: CatalogProductView, b: CatalogProductView) =>
+      (isCatalogProductAvailable(b) ? 1 : 0) - (isCatalogProductAvailable(a) ? 1 : 0);
+
+    if (sortBy === 'price_asc') {
+      return [...list].sort(
+        (a, b) => byAvailabilityFirst(a, b) || a.disclosure.sellingPricePaise - b.disclosure.sellingPricePaise,
+      );
+    }
+    if (sortBy === 'price_desc') {
+      return [...list].sort(
+        (a, b) => byAvailabilityFirst(a, b) || b.disclosure.sellingPricePaise - a.disclosure.sellingPricePaise,
+      );
+    }
+    if (sortBy === 'prep_asc') {
+      return [...list].sort((a, b) => byAvailabilityFirst(a, b) || a.prepTimeMinutes - b.prepTimeMinutes);
+    }
+    return rankProductsByMerchandising(list);
   }, [products, dietary, source, sortBy]);
 
   return (
@@ -106,7 +120,7 @@ export function CatalogGridView({
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
             className="rounded-lg border border-[#E2E5F0] bg-white px-2.5 py-1.5 font-bold text-[#141D38]"
           >
-            <option value="relevance">Relevance</option>
+            <option value="relevance">Popular &amp; Top Selling</option>
             <option value="price_asc">Price: Low to High</option>
             <option value="price_desc">Price: High to Low</option>
             <option value="prep_asc">Fastest Ready</option>

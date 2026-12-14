@@ -1,5 +1,6 @@
 import type {
   CartItemInput,
+  CatalogProductView,
   CustomerOrderStatus,
   OrderPricingBreakdown,
   Paise,
@@ -443,4 +444,158 @@ export function validateUploadMagicBytes(bytes: Uint8Array, declaredMime: string
     return bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
   }
   return false;
+}
+
+const RESTOCK_RECOVERY_WINDOW_MS = 72 * 60 * 60 * 1000;
+
+/**
+ * Determines whether a catalogue item can currently be purchased.
+ */
+export function isCatalogProductAvailable(
+  product: Pick<CatalogProductView, 'inStock' | 'availableQty'>,
+): boolean {
+  return Boolean(product.inStock && (product.availableQty === null || product.availableQty > 0));
+}
+
+/**
+ * Computes the non-manipulative merchandising score from real demand signals:
+ * recent 7d & 30d units sold, customer likes (favorites), verified review quality,
+ * restock recovery grace boost for proven bestsellers, and transparent sponsored tie-break.
+ */
+export function computeMerchandisingScore(
+  product: Pick<
+    CatalogProductView,
+    | 'unitsSold7d'
+    | 'unitsSold30d'
+    | 'likesCount'
+    | 'reviewCount'
+    | 'avgRating'
+    | 'restockedAt'
+    | 'isSponsored'
+    | 'inStock'
+    | 'availableQty'
+  >,
+  now: Date = new Date(),
+): number {
+  const unitsSold7d = Math.max(0, Number(product.unitsSold7d ?? 0) || 0);
+  const unitsSold30d = Math.max(0, Number(product.unitsSold30d ?? 0) || 0);
+  const likesCount = Math.max(0, Number(product.likesCount ?? 0) || 0);
+  const reviewCount = Math.max(0, Number(product.reviewCount ?? 0) || 0);
+  const avgRating =
+    typeof product.avgRating === 'number' && Number.isFinite(product.avgRating) ? product.avgRating : null;
+
+  const salesScore = Math.log1p(unitsSold7d) * 28 + Math.log1p(unitsSold30d) * 18;
+  const likesScore = Math.log1p(likesCount) * 16;
+  const ratingScore =
+    avgRating !== null && reviewCount > 0 && avgRating > 2.5
+      ? (avgRating - 2.5) * Math.min(reviewCount, 12) * 2.5
+      : 0;
+
+  let restockBoost = 0;
+  if (
+    isCatalogProductAvailable(product) &&
+    (unitsSold30d > 0 || likesCount > 0) &&
+    typeof product.restockedAt === 'string' &&
+    product.restockedAt.length > 0
+  ) {
+    const restockedMs = Date.parse(product.restockedAt);
+    if (Number.isFinite(restockedMs)) {
+      const ageMs = now.getTime() - restockedMs;
+      if (ageMs >= 0 && ageMs <= RESTOCK_RECOVERY_WINDOW_MS) {
+        restockBoost = 6;
+      }
+    }
+  }
+
+  const sponsoredTieBreak = product.isSponsored ? 2 : 0;
+  return Math.round((salesScore + likesScore + ratingScore + restockBoost + sponsoredTieBreak) * 10000) / 10000;
+}
+
+/**
+ * Ranks products with available items strictly above out-of-stock items, then by descending
+ * merchandising score (high-selling + high-liked items first), so OOS items drop to the
+ * bottom and automatically climb back up when restocked.
+ */
+export function rankProductsByMerchandising<T extends CatalogProductView>(
+  products: readonly T[],
+  options: { now?: Date } = {},
+): T[] {
+  const now = options.now ?? new Date();
+  return [...products].sort((a, b) => {
+    const aAvail = isCatalogProductAvailable(a) ? 1 : 0;
+    const bAvail = isCatalogProductAvailable(b) ? 1 : 0;
+    if (aAvail !== bAvail) return bAvail - aAvail;
+
+    const scoreDiff = computeMerchandisingScore(b, now) - computeMerchandisingScore(a, now);
+    if (Math.abs(scoreDiff) > 0.0001) return scoreDiff;
+
+    const soldDiff = (b.unitsSold30d ?? 0) - (a.unitsSold30d ?? 0);
+    if (soldDiff !== 0) return soldDiff;
+
+    const likesDiff = (b.likesCount ?? 0) - (a.likesCount ?? 0);
+    if (likesDiff !== 0) return likesDiff;
+
+    return a.name.localeCompare(b.name);
+  });
+}
+
+function productToCartCandidate(product: CatalogProductView): CartItemInput {
+  return {
+    variantId: product.variantId,
+    sellerId: product.sellerId,
+    partnerId: product.fulfillmentSource === 'CANTEEN_FRESH' ? product.sellerId : null,
+    fulfillmentSource: product.fulfillmentSource,
+    title: product.name,
+    quantity: 1,
+    unitPricePaise: product.disclosure.sellingPricePaise,
+    mrpPaise: product.disclosure.mrpPaise,
+    gstRateBps: product.gstRateBps,
+    taxClassification: product.taxClassification,
+  };
+}
+
+/**
+ * Selects high-selling, in-stock cross-sell add-ons for Cart Drawer / Checkout Bag:
+ * - Excludes items already in cart (any matching variant) and out-of-stock SKUs
+ * - Enforces single-canteen-partner + max-2-pickup-points safety rule
+ * - Prioritizes complementary categories + highest real merchandising score
+ */
+export function selectCartCrossSellRecommendations<T extends CatalogProductView>(params: {
+  catalog: readonly T[];
+  cartItems: readonly CartItemInput[];
+  limit?: number;
+  now?: Date;
+  config?: Pick<PilotAssumptionsConfig, 'maxPartnersPerOrder' | 'maxPickupPoints'>;
+}): T[] {
+  const { catalog, cartItems, limit = 4, now = new Date(), config = DEFAULT_PILOT_ASSUMPTIONS } = params;
+  if (limit <= 0) return [];
+
+  const cartVariantIds = new Set(cartItems.map((c) => c.variantId));
+  const cartProductMeta = cartItems
+    .map((c) => catalog.find((p) => p.variantId === c.variantId || p.variants?.some((v) => v.variantId === c.variantId)))
+    .filter((p): p is T => Boolean(p));
+  const cartCategories = new Set(cartProductMeta.map((p) => p.categorySlug));
+
+  const eligible = catalog.filter((product) => {
+    if (!isCatalogProductAvailable(product)) return false;
+    if (cartVariantIds.has(product.variantId)) return false;
+    if (product.variants?.some((v) => cartVariantIds.has(v.variantId))) return false;
+    const candidateCart = [...cartItems, productToCartCandidate(product)];
+    return validateUnifiedCartSources(candidateCart, config).valid;
+  });
+
+  return [...eligible]
+    .sort((a, b) => {
+      const aCompl = cartCategories.size > 0 && !cartCategories.has(a.categorySlug) ? 12 : 0;
+      const bCompl = cartCategories.size > 0 && !cartCategories.has(b.categorySlug) ? 12 : 0;
+      const aImpulse = a.disclosure.sellingPricePaise <= 8000 ? 4 : 0;
+      const bImpulse = b.disclosure.sellingPricePaise <= 8000 ? 4 : 0;
+
+      const aTotal = computeMerchandisingScore(a, now) + aCompl + aImpulse;
+      const bTotal = computeMerchandisingScore(b, now) + bCompl + bImpulse;
+      if (Math.abs(bTotal - aTotal) > 0.0001) return bTotal - aTotal;
+
+      return a.name.localeCompare(b.name);
+    })
+    .slice(0, limit);
 }

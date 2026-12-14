@@ -16,6 +16,7 @@ import {
   Utensils,
 } from 'lucide-react';
 import { NbProductCard } from '@nightbite/web-ui';
+import { isCatalogProductAvailable, rankProductsByMerchandising } from '@nightbite/business-rules';
 import { CATEGORIES, HERO_BANNERS } from '@/data/catalog';
 import { useStore } from '@/components/StoreContext';
 import type { CatalogProductView } from '@nightbite/domain-types';
@@ -113,9 +114,12 @@ export default function HomePage() {
     : HERO_BANNERS;
   const safeSlideIdx = slideIdx % carouselSlides.length;
   const activeBanner = carouselSlides[safeSlideIdx] ?? carouselSlides[0]!;
-  const ourSnacks = catalog.filter((p) => p.fulfillmentSource === 'NIGHTBITE_STOCK');
-  const canteenMeals = catalog.filter((p) => p.fulfillmentSource === 'CANTEEN_FRESH');
-  const budgetUnder49 = catalog.filter((p) => p.inStock && p.disclosure.sellingPricePaise <= 4900);
+  const ourSnacks = rankProductsByMerchandising(catalog.filter((p) => p.fulfillmentSource === 'NIGHTBITE_STOCK'));
+  const canteenMeals = rankProductsByMerchandising(catalog.filter((p) => p.fulfillmentSource === 'CANTEEN_FRESH'));
+  const budgetUnder49 = rankProductsByMerchandising(
+    catalog.filter((p) => isCatalogProductAvailable(p) && p.disclosure.sellingPricePaise <= 4900),
+  );
+  const availableRanked = rankProductsByMerchandising(catalog.filter(isCatalogProductAvailable));
   const buyAgainItems = customerSession.isSignedIn
     ? Array.from(
         new Set(
@@ -128,10 +132,18 @@ export default function HomePage() {
         .map((id) => catalog.find((p) => p.id === id))
         .filter((p): p is CatalogProductView => Boolean(p))
     : [];
-  const trendingProducts =
+  const trendingCandidates =
     trendingIds.length > 0
-      ? trendingIds.map((id) => catalog.find((p) => p.id === id)).filter((p): p is CatalogProductView => Boolean(p))
-      : catalog.filter((p) => p.inStock).slice(0, 6);
+      ? trendingIds
+          .map((id) => catalog.find((p) => p.id === id))
+          .filter((p): p is CatalogProductView => Boolean(p))
+          .filter(isCatalogProductAvailable)
+      : [];
+  const trendingSeen = new Set(trendingCandidates.map((p) => p.id));
+  const trendingProducts = rankProductsByMerchandising([
+    ...trendingCandidates,
+    ...availableRanked.filter((p) => !trendingSeen.has(p.id)),
+  ]).slice(0, 6);
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 pt-4 pb-12">

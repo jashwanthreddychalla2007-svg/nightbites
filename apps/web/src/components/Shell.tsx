@@ -17,6 +17,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { NbButton } from '@nightbite/web-ui';
+import { rankProductsByMerchandising, selectCartCrossSellRecommendations } from '@nightbite/business-rules';
 import { formatInrPaise, t } from '@nightbite/localization';
 import { useStore } from './StoreContext';
 import { CATEGORIES, PILOT_HOSTELS } from '@/data/catalog';
@@ -116,16 +117,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
           .slice(0, 5)
       : [];
 
-  const impulseItems = catalog
-    .filter(
-      (p) =>
-        p.inStock &&
-        (p.availableQty === null || p.availableQty > 0) &&
-        !cartItems.some((c) => c.variantId === p.variantId) &&
-        p.fulfillmentSource === 'NIGHTBITE_STOCK' &&
-        p.disclosure.sellingPricePaise <= 6000,
-    )
-    .slice(0, 3);
+  const cartCrossSellItems = React.useMemo(
+    () => selectCartCrossSellRecommendations({ catalog, cartItems, limit: 3 }),
+    [catalog, cartItems],
+  );
 
   const minOrderGap = pricing ? Math.max(0, selectedHostel.minOrderPaise - pricing.subtotalPaise) : selectedHostel.minOrderPaise;
   const minOrderProgress = pricing
@@ -446,13 +441,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
                     const itemInStock = liveVar !== undefined ? liveVar.inStock : liveProd?.inStock ?? true;
                     const stockShortage = !itemInStock || (itemStock !== null && itemStock < item.quantity);
                     const swapCandidate = stockShortage
-                      ? catalog.find(
-                          (p) =>
-                            p.id !== liveProd?.id &&
-                            p.inStock &&
-                            (p.availableQty === null || p.availableQty > 0) &&
-                            p.categorySlug === (liveProd?.categorySlug ?? p.categorySlug),
-                        )
+                      ? rankProductsByMerchandising(
+                          catalog.filter(
+                            (p) =>
+                              p.id !== liveProd?.id &&
+                              p.inStock &&
+                              (p.availableQty === null || p.availableQty > 0) &&
+                              p.categorySlug === (liveProd?.categorySlug ?? p.categorySlug),
+                          ),
+                        )[0]
                       : undefined;
                     return (
                     <div key={item.variantId} className="p-3.5 space-y-2">
@@ -508,23 +505,32 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 </div>
               )}
 
-              {impulseItems.length > 0 && (
+              {cartCrossSellItems.length > 0 && (
                 <div className="rounded-2xl border border-[#E2E5F0] bg-white p-3.5 space-y-2.5">
-                  <p className="text-xs font-extrabold text-[#141D38]">Pair With Quick Snacks</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-extrabold text-[#141D38]">Popular Add-Ons for Your Cart</p>
+                    <span className="text-[10px] font-bold text-[#4B3ED4]">Top Selling</span>
+                  </div>
                   <div className="grid grid-cols-3 gap-2">
-                    {impulseItems.map((p) => (
-                      <div key={p.id} className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-2 text-center space-y-1">
-                        <img src={p.imageUrl} alt={p.name} className="mx-auto h-10 w-10 object-contain" />
-                        <p className="line-clamp-1 text-[10px] font-bold text-[#141D38]">{p.name}</p>
-                        <button
-                          type="button"
-                          onClick={() => addToCart(p)}
-                          className="w-full rounded-md border border-[#4B3ED4]/35 bg-[#EEEDFC] py-1 text-[10px] font-extrabold text-[#4B3ED4] hover:bg-[#4B3ED4] hover:text-white cursor-pointer"
-                        >
-                          + {formatInrPaise(p.disclosure.sellingPricePaise)}
-                        </button>
-                      </div>
-                    ))}
+                    {cartCrossSellItems.map((p) => {
+                      const sold = p.unitsSold30d ?? 0;
+                      const likes = p.likesCount ?? 0;
+                      const tag = sold > 0 ? `${sold} sold` : likes > 0 ? `${likes} liked` : 'Quick pick';
+                      return (
+                        <div key={p.id} className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-2 text-center space-y-1">
+                          <img src={p.imageUrl} alt={p.name} className="mx-auto h-10 w-10 object-contain" />
+                          <p className="line-clamp-1 text-[10px] font-bold text-[#141D38]">{p.name}</p>
+                          <p className="text-[9px] font-bold text-[#646E88]">{tag}</p>
+                          <button
+                            type="button"
+                            onClick={() => addToCart(p)}
+                            className="w-full rounded-md border border-[#4B3ED4]/35 bg-[#EEEDFC] py-1 text-[10px] font-extrabold text-[#4B3ED4] hover:bg-[#4B3ED4] hover:text-white cursor-pointer"
+                          >
+                            + {formatInrPaise(p.disclosure.sellingPricePaise)}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

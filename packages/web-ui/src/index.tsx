@@ -52,6 +52,18 @@ export function NbProductCard({
   const isFresh = product.fulfillmentSource === 'CANTEEN_FRESH';
   const isOutOfStock = !product.inStock || (product.availableQty !== null && product.availableQty <= 0);
   const lowStock = !isOutOfStock && product.availableQty !== null && product.availableQty > 0 && product.availableQty <= 5;
+  const soldCount = product.unitsSold30d ?? 0;
+  const likesCount = product.likesCount ?? 0;
+  const hasRealRating = typeof product.avgRating === 'number' && (product.reviewCount ?? 0) > 0;
+  const socialProofBadge = !isOutOfStock
+    ? hasRealRating
+      ? `★ ${product.avgRating!.toFixed(1)}`
+      : soldCount > 0
+        ? `${soldCount} sold`
+        : likesCount > 0
+          ? `♥ ${likesCount}`
+          : null
+    : null;
 
   return (
     <article className="group flex flex-col justify-between rounded-2xl border border-[#E2E5F0] bg-white p-3 shadow-[0_1px_2px_rgba(20,29,56,0.04)] transition-all hover:border-[#4B3ED4]/45 hover:shadow-md">
@@ -66,6 +78,11 @@ export function NbProductCard({
               }`}
               loading="lazy"
             />
+            {socialProofBadge && (
+              <span className="absolute top-2 left-2 rounded-md border border-[#E2E5F0] bg-white/95 px-1.5 py-0.5 text-[10px] font-extrabold text-[#141D38] shadow-xs">
+                {socialProofBadge}
+              </span>
+            )}
             {isOutOfStock && (
               <span className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#141D38]/92 px-2.5 py-1 text-[10px] font-black tracking-wider text-white shadow-xs">
                 OUT OF STOCK

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { CatalogGridView } from '@/components/CatalogGridView';
 import { useStore } from '@/components/StoreContext';
+import { isCatalogProductAvailable, rankProductsByMerchandising } from '@nightbite/business-rules';
 
 function SearchContent() {
   const searchParams = useSearchParams();
@@ -63,7 +64,7 @@ function SearchContent() {
   }, [catalog, query, apiMatchIds, priceBand, brandFilter]);
 
   const popularFallback = useMemo(
-    () => catalog.filter((p) => p.inStock && (p.availableQty === null || p.availableQty > 0)).slice(0, 4),
+    () => rankProductsByMerchandising(catalog.filter(isCatalogProductAvailable)).slice(0, 4),
     [catalog],
   );
 

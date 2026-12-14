@@ -6,15 +6,19 @@ import {
   canCancelOrder,
   canTransitionOrderStatus,
   computeCompliantDiscountBadge,
+  computeMerchandisingScore,
   evaluateCouponDiscount,
   evaluateWeeklyStoreStatus,
   formatOperatingWindowBadge,
+  isCatalogProductAvailable,
   isWithinIstOperatingWindow,
+  rankProductsByMerchandising,
+  selectCartCrossSellRecommendations,
   validateUnifiedCartSources,
   validateUploadMagicBytes,
 } from '../../packages/business-rules/src/index.js';
 import { updateProfileSchema } from '../../packages/validation/src/index.js';
-import type { CartItemInput } from '../../packages/domain-types/src/index.js';
+import type { CartItemInput, CatalogProductView } from '../../packages/domain-types/src/index.js';
 
 const ownedSnack: CartItemInput = {
   variantId: '66666666-6666-4666-8666-666666666601',
@@ -173,5 +177,162 @@ describe('NIGHTBITE Business Rules & Validation', () => {
     expect(
       evaluateWeeklyStoreStatus({ mode: 'MANUAL_CLOSED', weeklyHours: schedule, now: new Date('2026-12-13T19:30:00Z') }).isOpenNow,
     ).toBe(false);
+  });
+
+  const makeMockCatalogProduct = (overrides: Partial<CatalogProductView> & Pick<CatalogProductView, 'id' | 'name'>): CatalogProductView => ({
+    variantId: `${overrides.id}-var`,
+    sku: `SKU-${overrides.id}`,
+    slug: overrides.id,
+    categorySlug: 'chips-snacks',
+    categoryName: 'Chips & Packaged Snacks',
+    sellerId: '11111111-1111-4111-8111-111111111101',
+    sellerDisplayName: 'Nightbite Pantry',
+    fulfillmentSource: 'NIGHTBITE_STOCK',
+    dietaryType: 'VEG',
+    prepTimeMinutes: 3,
+    isSponsored: false,
+    taxClassification: 'PACKAGED_GOODS_GST',
+    gstRateBps: 1200,
+    inStock: true,
+    availableQty: 25,
+    imageUrl: '/images/products/chips.svg',
+    avgRating: null,
+    reviewCount: 0,
+    unitsSold7d: 0,
+    unitsSold30d: 0,
+    likesCount: 0,
+    restockedAt: null,
+    disclosure: {
+      genericName: overrides.name,
+      packQuantity: '1 Unit',
+      netWeightValue: 90,
+      netWeightUnit: 'g',
+      unitPriceDisplay: '₹50/100g',
+      mrpPaise: 5000,
+      sellingPricePaise: 4500,
+      prior30dLowestPaise: 4500,
+      countryOfOrigin: 'India',
+      manufacturerDetails: 'Nightbite Pantry',
+      importerDetails: null,
+      consumerCareEmail: 'support@nightbite.example',
+      consumerCarePhone: '+91-9876543210',
+      storageRequirements: 'Store in a cool dry place.',
+      ingredientsText: 'Approved ingredients.',
+      allergens: [],
+      fssaiLicenseNumber: null,
+    },
+    ...overrides,
+  });
+
+  it('ranks high-selling & high-liked items first, drops OOS to bottom, and restores rank on restock', () => {
+    const now = new Date('2026-12-14T12:00:00Z');
+    const topSeller = makeMockCatalogProduct({
+      id: 'noodles-1',
+      name: 'Hot Cup Masala Noodles',
+      unitsSold7d: 18,
+      unitsSold30d: 45,
+      likesCount: 12,
+      avgRating: 4.8,
+      reviewCount: 8,
+      availableQty: 20,
+      inStock: true,
+    });
+    const secondSeller = makeMockCatalogProduct({
+      id: 'chips-2',
+      name: 'Kettle Masala Crunch Chips',
+      unitsSold7d: 9,
+      unitsSold30d: 22,
+      likesCount: 7,
+      avgRating: 4.5,
+      reviewCount: 4,
+      availableQty: 15,
+      inStock: true,
+    });
+    const lowDemand = makeMockCatalogProduct({
+      id: 'biscuits-3',
+      name: 'Butter Crunch Cookies',
+      unitsSold7d: 1,
+      unitsSold30d: 2,
+      likesCount: 1,
+      availableQty: 30,
+      inStock: true,
+    });
+
+    // Step 1: High-selling / liked item leads #1
+    const initial = rankProductsByMerchandising([lowDemand, secondSeller, topSeller], { now });
+    expect(initial.map((p) => p.id)).toEqual(['noodles-1', 'chips-2', 'biscuits-3']);
+
+    // Step 2: Top seller hits OOS -> automatically drops to bottom, #2 becomes #1
+    const oosTop = { ...topSeller, availableQty: 0, inStock: false };
+    expect(isCatalogProductAvailable(oosTop)).toBe(false);
+    const afterOos = rankProductsByMerchandising([oosTop, secondSeller, lowDemand], { now });
+    expect(afterOos.map((p) => p.id)).toEqual(['chips-2', 'biscuits-3', 'noodles-1']);
+
+    // Step 3: Restocked -> preserved historical demand + likes (+ recovery grace) brings it right back to #1
+    const restockedTop = {
+      ...oosTop,
+      availableQty: 40,
+      inStock: true,
+      restockedAt: '2026-12-14T11:55:00Z',
+    };
+    expect(computeMerchandisingScore(restockedTop, now)).toBeGreaterThan(computeMerchandisingScore(secondSeller, now));
+    const afterRestock = rankProductsByMerchandising([lowDemand, secondSeller, restockedTop], { now });
+    expect(afterRestock.map((p) => p.id)).toEqual(['noodles-1', 'chips-2', 'biscuits-3']);
+  });
+
+  it('selects high-selling in-stock cross-sell items for Cart while respecting unified canteen limit', () => {
+    const now = new Date('2026-12-14T12:00:00Z');
+    const inCartWrap = makeMockCatalogProduct({
+      id: 'wrap-canteen-a',
+      variantId: '66666666-6666-4666-8666-666666666605',
+      name: 'Paneer Tikka Wrap',
+      categorySlug: 'fresh-meals',
+      sellerId: '22222222-2222-4222-8222-222222222201',
+      fulfillmentSource: 'CANTEEN_FRESH',
+      unitsSold7d: 25,
+      unitsSold30d: 60,
+      availableQty: null,
+      inStock: true,
+    });
+    const conflictingCanteenB = makeMockCatalogProduct({
+      id: 'momos-canteen-b',
+      name: 'Steamed Veg Momos',
+      categorySlug: 'fresh-meals',
+      sellerId: '22222222-2222-4222-8222-222222222299',
+      fulfillmentSource: 'CANTEEN_FRESH',
+      unitsSold7d: 40,
+      unitsSold30d: 90,
+      availableQty: null,
+      inStock: true,
+    });
+    const topDrink = makeMockCatalogProduct({
+      id: 'cold-brew',
+      name: 'Cold Brew Iced Coffee',
+      categorySlug: 'cold-beverages',
+      unitsSold7d: 14,
+      unitsSold30d: 35,
+      likesCount: 9,
+      availableQty: 18,
+      inStock: true,
+    });
+    const oosHighSeller = makeMockCatalogProduct({
+      id: 'oos-chocolate',
+      name: 'Dark Roast Chocolate Bar',
+      categorySlug: 'chocolates-sweets',
+      unitsSold7d: 50,
+      unitsSold30d: 100,
+      availableQty: 0,
+      inStock: false,
+    });
+
+    const suggestions = selectCartCrossSellRecommendations({
+      catalog: [inCartWrap, conflictingCanteenB, topDrink, oosHighSeller],
+      cartItems: [canteenA],
+      limit: 3,
+      now,
+    });
+
+    // Excludes item already in cart, OOS item, and conflicting second canteen partner
+    expect(suggestions.map((s) => s.id)).toEqual(['cold-brew']);
   });
 });

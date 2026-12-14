@@ -340,7 +340,15 @@ export class AdminController {
 
       const nextPubStatus =
         body.publicationStatus ??
-        (body.inStock === false ? 'OUT_OF_STOCK' : body.inStock === true ? 'PUBLISHED' : undefined);
+        (body.inStock === false
+          ? 'OUT_OF_STOCK'
+          : body.inStock === true
+            ? 'PUBLISHED'
+            : typeof body.availableQty === 'number'
+              ? body.availableQty <= 0
+                ? 'OUT_OF_STOCK'
+                : 'PUBLISHED'
+              : undefined);
 
       if (
         body.name ||
@@ -413,14 +421,14 @@ export class AdminController {
 
       if (typeof body.availableQty === 'number') {
         const invUpdated = await client.query(
-          `UPDATE inventory_balances SET quantity_on_hand = $2 WHERE variant_id = $1`,
+          `UPDATE inventory_balances SET quantity_on_hand = $2, updated_at = NOW() WHERE variant_id = $1`,
           [row.variant_id, body.availableQty],
         );
         if (invUpdated.rowCount === 0) {
           await client.query(
             `INSERT INTO inventory_balances (warehouse_id, variant_id, quantity_on_hand, quantity_reserved, reorder_threshold)
              SELECT id, $1, $2, 0, 5 FROM warehouses LIMIT 1
-             ON CONFLICT (warehouse_id, variant_id) DO UPDATE SET quantity_on_hand = EXCLUDED.quantity_on_hand`,
+             ON CONFLICT (warehouse_id, variant_id) DO UPDATE SET quantity_on_hand = EXCLUDED.quantity_on_hand, updated_at = NOW()`,
             [row.variant_id, body.availableQty],
           );
         }

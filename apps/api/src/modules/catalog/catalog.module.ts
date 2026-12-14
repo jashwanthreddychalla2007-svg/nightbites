@@ -94,6 +94,30 @@ export class CatalogController {
               (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 0) > 0)) AS "inStock",
               rv.avg_rating AS "avgRating",
               COALESCE(rv.review_count, 0)::int AS "reviewCount",
+              COALESCE(sales.units_sold_7d, 0)::int AS "unitsSold7d",
+              COALESCE(sales.units_sold_30d, 0)::int AS "unitsSold30d",
+              COALESCE(favs.likes_count, 0)::int AS "likesCount",
+              (CASE WHEN ci.fulfillment_source = 'CANTEEN_FRESH' THEN ci.updated_at ELSE ib.restocked_at END) AS "restockedAt",
+              ROUND((
+                LN(1 + GREATEST(0, COALESCE(sales.units_sold_7d, 0))) * 28.0 +
+                LN(1 + GREATEST(0, COALESCE(sales.units_sold_30d, 0))) * 18.0 +
+                LN(1 + GREATEST(0, COALESCE(favs.likes_count, 0))) * 16.0 +
+                CASE
+                  WHEN COALESCE(rv.review_count, 0) > 0 AND COALESCE(rv.avg_rating, 0) > 2.5
+                  THEN (rv.avg_rating - 2.5) * LEAST(rv.review_count, 12) * 2.5
+                  ELSE 0
+                END +
+                CASE
+                  WHEN (COALESCE(sales.units_sold_30d, 0) > 0 OR COALESCE(favs.likes_count, 0) > 0)
+                       AND COALESCE(
+                         CASE WHEN ci.fulfillment_source = 'CANTEEN_FRESH' THEN ci.updated_at ELSE ib.restocked_at END,
+                         '1970-01-01'::timestamptz
+                       ) >= NOW() - INTERVAL '72 hours'
+                  THEN 6.0
+                  ELSE 0
+                END +
+                CASE WHEN ci.is_sponsored THEN 2.0 ELSE 0 END
+              )::numeric, 4)::float AS "merchScore",
               COALESCE((
                 SELECT json_agg(json_build_object(
                   'variantId', pv2.id,
@@ -129,7 +153,22 @@ export class CatalogController {
          WHERE r2.catalog_item_id = ci.id
        ) rv ON TRUE
        LEFT JOIN LATERAL (
-         SELECT COALESCE(SUM(ib2.quantity_sellable), 0)::int AS quantity_sellable
+         SELECT COALESCE(SUM(CASE WHEN o.created_at >= NOW() - INTERVAL '7 days' THEN oi.quantity ELSE 0 END), 0)::int AS units_sold_7d,
+                COALESCE(SUM(oi.quantity), 0)::int AS units_sold_30d
+         FROM order_items oi
+         JOIN orders o ON o.id = oi.order_id AND o.order_status <> 'CANCELLED'
+         JOIN product_variants pv_s ON pv_s.id = oi.variant_id
+         WHERE pv_s.catalog_item_id = ci.id
+           AND o.created_at >= NOW() - INTERVAL '30 days'
+       ) sales ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT COUNT(*)::int AS likes_count
+         FROM favorites f2
+         WHERE f2.catalog_item_id = ci.id
+       ) favs ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT COALESCE(SUM(ib2.quantity_sellable), 0)::int AS quantity_sellable,
+                MAX(ib2.updated_at) AS restocked_at
          FROM inventory_balances ib2
          JOIN warehouses w ON w.id = ib2.warehouse_id
          WHERE ib2.variant_id = pv.id
@@ -142,7 +181,12 @@ export class CatalogController {
          AND ($2::text IS NULL OR cat.slug = $2)
          AND ($3::text IS NULL OR ci.dietary_type = $3)
          AND ($4::text IS NULL OR ci.fulfillment_source = $4)
-       ORDER BY ci.name ASC`,
+       ORDER BY
+         (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 0) > 0)) DESC,
+         "merchScore" DESC,
+         COALESCE(sales.units_sold_30d, 0) DESC,
+         COALESCE(favs.likes_count, 0) DESC,
+         ci.name ASC`,
       [campusId ?? null, categorySlug ?? null, dietary ?? null, source ?? null],
     );
     const products = res.rows.map((r) => ({
@@ -166,6 +210,11 @@ export class CatalogController {
       imageUrl: String(r.imageUrl ?? '/images/products/chips.svg'),
       avgRating: r.avgRating === null || r.avgRating === undefined ? null : Number(r.avgRating),
       reviewCount: Number(r.reviewCount ?? 0),
+      unitsSold7d: Number(r.unitsSold7d ?? 0),
+      unitsSold30d: Number(r.unitsSold30d ?? 0),
+      likesCount: Number(r.likesCount ?? 0),
+      merchScore: r.merchScore === null || r.merchScore === undefined ? 0 : Number(r.merchScore),
+      restockedAt: r.restockedAt ? String(r.restockedAt) : null,
       variants: Array.isArray(r.variants) ? r.variants : [],
       disclosure: {
         genericName: String(r.genericName ?? r.name),
@@ -217,16 +266,33 @@ export class CatalogController {
   @Get('highlights')
   async getHighlights() {
     const res = await this.db.query<{ id: string }>(
-      `SELECT pv.catalog_item_id AS id
-       FROM order_items oi
-       JOIN orders o ON o.id = oi.order_id AND o.order_status <> 'CANCELLED'
-       JOIN product_variants pv ON pv.id = oi.variant_id
-       WHERE o.created_at >= NOW() - INTERVAL '30 days'
-       GROUP BY pv.catalog_item_id
-       ORDER BY SUM(oi.quantity) DESC
+      `SELECT ci.id
+       FROM catalog_items ci
+       JOIN product_variants pv ON pv.catalog_item_id = ci.id AND pv.is_active = TRUE
+       LEFT JOIN LATERAL (
+         SELECT COALESCE(SUM(oi.quantity), 0)::int AS units_sold_30d
+         FROM order_items oi
+         JOIN orders o ON o.id = oi.order_id AND o.order_status <> 'CANCELLED'
+         JOIN product_variants pv_s ON pv_s.id = oi.variant_id
+         WHERE pv_s.catalog_item_id = ci.id
+           AND o.created_at >= NOW() - INTERVAL '30 days'
+       ) sales ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT COUNT(*)::int AS likes_count FROM favorites f WHERE f.catalog_item_id = ci.id
+       ) favs ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT COALESCE(SUM(ib.quantity_sellable), 0)::int AS qty
+         FROM inventory_balances ib
+         WHERE ib.variant_id = pv.id
+       ) stock ON TRUE
+       WHERE ci.publication_status = 'PUBLISHED'
+         AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(stock.qty, 0) > 0)
+         AND (COALESCE(sales.units_sold_30d, 0) > 0 OR COALESCE(favs.likes_count, 0) > 0)
+       GROUP BY ci.id, sales.units_sold_30d, favs.likes_count
+       ORDER BY (COALESCE(sales.units_sold_30d, 0) * 3 + COALESCE(favs.likes_count, 0) * 2) DESC, ci.id ASC
        LIMIT 12`,
     );
-    return { trendingIds: res.rows.map((r) => r.id), source: 'orders_30d' };
+    return { trendingIds: res.rows.map((r) => r.id), source: 'orders_30d_and_likes' };
   }
 
   @Get('products/:slug/reviews')

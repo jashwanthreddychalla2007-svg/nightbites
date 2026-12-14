@@ -174,6 +174,11 @@ export interface CatalogProductView {
   imageUrl: string;
   avgRating?: number | null;
   reviewCount?: number;
+  unitsSold7d?: number;
+  unitsSold30d?: number;
+  likesCount?: number;
+  merchScore?: number;
+  restockedAt?: string | null;
   variants?: CatalogProductVariantView[];
   disclosure: LegalMetrologyDisclosure;
 }
