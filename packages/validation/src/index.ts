@@ -261,6 +261,7 @@ export const adminHostelStoreSettingsSchema = z
     canteenAccepting: z.boolean().optional(),
     canteenCapacity: z.number().int().min(0).max(500).optional(),
     maintenanceMode: z.boolean().optional(),
+    isServiceable: z.boolean().optional(),
   })
   .strict();
 

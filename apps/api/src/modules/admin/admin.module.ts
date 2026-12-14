@@ -904,24 +904,24 @@ export class AdminController {
          )
          VALUES (
            $1::uuid,
-           COALESCE($2, 1500),
-           COALESCE($3, 0),
-           COALESCE($4, 0),
-           COALESCE($5, 1200),
-           COALESCE($6, TRUE),
-           COALESCE($7, 15),
-           COALESCE($8, FALSE),
+           COALESCE($2::int, 1500),
+           COALESCE($3::int, 0),
+           COALESCE($4::int, 0),
+           COALESCE($5::int, 1200),
+           COALESCE($6::boolean, TRUE),
+           COALESCE($7::int, 15),
+           COALESCE($8::boolean, FALSE),
            $9,
            NOW()
          )
          ON CONFLICT (hostel_id) DO UPDATE
-         SET delivery_fee_paise = COALESCE($2, hostel_store_settings.delivery_fee_paise),
-             processing_fee_paise = COALESCE($3, hostel_store_settings.processing_fee_paise),
-             min_order_paise = COALESCE($4, hostel_store_settings.min_order_paise),
-             commission_bps = COALESCE($5, hostel_store_settings.commission_bps),
-             canteen_accepting = COALESCE($6, hostel_store_settings.canteen_accepting),
-             canteen_capacity = COALESCE($7, hostel_store_settings.canteen_capacity),
-             maintenance_mode = COALESCE($8, hostel_store_settings.maintenance_mode),
+         SET delivery_fee_paise = COALESCE($2::int, hostel_store_settings.delivery_fee_paise),
+             processing_fee_paise = COALESCE($3::int, hostel_store_settings.processing_fee_paise),
+             min_order_paise = COALESCE($4::int, hostel_store_settings.min_order_paise),
+             commission_bps = COALESCE($5::int, hostel_store_settings.commission_bps),
+             canteen_accepting = COALESCE($6::boolean, hostel_store_settings.canteen_accepting),
+             canteen_capacity = COALESCE($7::int, hostel_store_settings.canteen_capacity),
+             maintenance_mode = COALESCE($8::boolean, hostel_store_settings.maintenance_mode),
              updated_by = $9,
              updated_at = NOW()`,
         [
@@ -937,11 +937,18 @@ export class AdminController {
         ],
       );
 
+      if (body.isServiceable !== undefined) {
+        await client.query(`UPDATE hostels SET is_serviceable = $2::boolean, updated_at = NOW() WHERE id = $1::uuid`, [
+          hostelId,
+          body.isServiceable,
+        ]);
+      }
+
       if (body.deliveryFeePaise !== undefined || body.minOrderPaise !== undefined) {
         await client.query(
           `UPDATE service_zones sz
-           SET delivery_fee_paise = COALESCE($2, sz.delivery_fee_paise),
-               min_order_paise = COALESCE($3, sz.min_order_paise)
+           SET delivery_fee_paise = COALESCE($2::int, sz.delivery_fee_paise),
+               min_order_paise = COALESCE($3::int, sz.min_order_paise)
            FROM delivery_locations dl
            WHERE dl.service_zone_id = sz.id AND dl.hostel_id = $1::uuid`,
           [hostelId, body.deliveryFeePaise ?? null, body.minOrderPaise ?? null],
@@ -950,8 +957,8 @@ export class AdminController {
 
       await client.query(
         `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
-         VALUES ($1, $2, 'HOSTEL_STORE_SETTINGS_UPDATED', 'hostel_store_settings', $2::text, $3, $4::jsonb)`,
-        [req.principal!.userId, hostelId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+         VALUES ($1, $2::uuid, 'HOSTEL_STORE_SETTINGS_UPDATED', 'hostel_store_settings', $5, $3, $4::jsonb)`,
+        [req.principal!.userId, hostelId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body), hostelId],
       );
 
       return loadStoreConfigSnapshot(client, campusId, hostelId);
@@ -980,8 +987,8 @@ export class AdminController {
       );
       await this.db.query(
         `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
-         VALUES ($1, $2, 'STORE_AVAILABILITY_UPDATED', 'hostel_store_settings', $2::text, $3, $4::jsonb)`,
-        [req.principal!.userId, cleanHostelId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+         VALUES ($1, $2::uuid, 'STORE_AVAILABILITY_UPDATED', 'hostel_store_settings', $5, $3, $4::jsonb)`,
+        [req.principal!.userId, cleanHostelId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body), cleanHostelId],
       );
       return { updated: true, storeConfig: await loadStoreConfigSnapshot(this.db, undefined, cleanHostelId) };
     }
@@ -1754,12 +1761,13 @@ export class AdminController {
 
       await client.query(
         `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
-         VALUES ($1, $2, 'HOSTEL_CREATED', 'hostel', $2::text, $3, $4::jsonb)`,
+         VALUES ($1, $2::uuid, 'HOSTEL_CREATED', 'hostel', $5, $3, $4::jsonb)`,
         [
           req.principal!.userId,
           hostelId,
           (req.headers['x-correlation-id'] as string) ?? 'none',
           JSON.stringify({ code, blocks: body.blocks, warehouseId, clonedFrom: body.cloneFromHostelId ?? null }),
+          hostelId,
         ],
       );
 

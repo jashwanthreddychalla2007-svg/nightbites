@@ -1538,9 +1538,6 @@ export default function AdminPortalPage() {
                       estimatedMinutesMax: 22,
                       blocks: blocks.map((b) => ({ id: `${id}-${b}`, code: b, name: `Block ${b}`, isActive: true })),
                     };
-                    persistAdminHostels([...hostels, nextHostel]);
-                    addAudit('HOSTEL_ADDED', `Added ${code} (${nextHostel.hostelName}) with blocks ${blocks.join(', ')}`);
-                    showNotice('success', `Provisioned ${code} (${nextHostel.hostelName}) with dedicated pantry warehouse & store settings.`);
                     if (apiConnected) {
                       try {
                         await apiClient.createAdminHostel({
@@ -1557,12 +1554,20 @@ export default function AdminPortalPage() {
                           apiClient.getAdminHostels(),
                           apiClient.getAdminInventoryMatrix().catch(() => null),
                         ]);
-                        if (hRes.hostels.length > 0) setHostels(hRes.hostels);
+                        if (hRes.hostels.length > 0) persistAdminHostels(hRes.hostels);
                         if (mxRes?.rows) setInventoryMatrix(mxRes.rows);
+                        addAudit('HOSTEL_ADDED', `Added ${code} (${nextHostel.hostelName}) with blocks ${blocks.join(', ')}`);
+                        showNotice('success', `Provisioned ${code} (${nextHostel.hostelName}) with dedicated pantry warehouse & store settings.`);
+                        setNewHostelName('');
+                        setShowAddHostelForm(false);
                       } catch (err) {
                         handleApiError('Live API hostel sync', err);
                       }
+                      return;
                     }
+                    persistAdminHostels([...hostels, nextHostel]);
+                    addAudit('HOSTEL_ADDED', `Added ${code} (${nextHostel.hostelName}) with blocks ${blocks.join(', ')}`);
+                    showNotice('success', `Provisioned ${code} (${nextHostel.hostelName}).`);
                     setNewHostelName('');
                     setShowAddHostelForm(false);
                   }}
