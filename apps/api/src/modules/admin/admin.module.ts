@@ -1947,17 +1947,43 @@ export class AdminController {
     }
 
     return this.db.withTransaction(async (client) => {
-      const ordRes = await client.query<{ id: string; delivery_location_id: string; delivery_fee_paise: string }>(
-        `SELECT id, delivery_location_id, delivery_fee_paise
+      const ordRes = await client.query<{
+        id: string;
+        order_status: string;
+        delivery_location_id: string;
+        delivery_fee_paise: string;
+      }>(
+        `SELECT id, order_status, delivery_location_id, delivery_fee_paise
          FROM orders
          WHERE id::text = $1 OR UPPER(order_number) = UPPER($1)
-         LIMIT 1`,
+         FOR UPDATE`,
         [cleanOrderKey],
       );
       if (ordRes.rowCount === 0) {
         throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: `Order "${cleanOrderKey}" not found.` });
       }
       const order = ordRes.rows[0]!;
+      if (['CANCELLED', 'DELIVERED', 'FAILED_REFUNDED'].includes(order.order_status)) {
+        throw new BadRequestException({
+          code: 'ORDER_LOCKED',
+          message: `Cannot assign a rider because order is already ${order.order_status}.`,
+        });
+      }
+
+      const existingDel = await client.query<{ rider_id: string | null; delivery_status: string }>(
+        `SELECT rider_id, delivery_status FROM deliveries WHERE order_id = $1 FOR UPDATE`,
+        [order.id],
+      );
+      if (
+        existingDel.rowCount! > 0 &&
+        existingDel.rows[0]!.rider_id &&
+        existingDel.rows[0]!.delivery_status !== 'FAILED'
+      ) {
+        throw new BadRequestException({
+          code: 'RIDER_ALREADY_ASSIGNED',
+          message: 'A delivery rider is already assigned and locked for this order.',
+        });
+      }
 
       const riderRes = await client.query<{ id: string; display_name: string | null }>(
         `SELECT r.id, COALESCE(r.display_name, p.full_name, 'Campus Rider') AS display_name
@@ -1981,12 +2007,13 @@ export class AdminController {
       const riderName = rider.display_name || 'Campus Rider';
 
       const delRes = await client.query<{ id: string }>(
-        `INSERT INTO deliveries (order_id, rider_id, delivery_location_id, delivery_status, rider_payout_paise, assigned_at)
-         VALUES ($1, $2, $3, 'ASSIGNED', $4, NOW())
+        `INSERT INTO deliveries (order_id, rider_id, delivery_location_id, delivery_status, rider_payout_paise, assigned_at, pii_access_expires_at)
+         VALUES ($1, $2, $3, 'ASSIGNED', $4, NOW(), NOW() + INTERVAL '4 hours')
          ON CONFLICT (order_id) DO UPDATE
          SET rider_id = EXCLUDED.rider_id,
-             delivery_status = CASE WHEN deliveries.delivery_status = 'DELIVERED' THEN 'DELIVERED' ELSE 'ASSIGNED' END,
+             delivery_status = 'ASSIGNED',
              assigned_at = COALESCE(deliveries.assigned_at, NOW()),
+             pii_access_expires_at = NOW() + INTERVAL '4 hours',
              updated_at = NOW()
          RETURNING id`,
         [order.id, rider.id, order.delivery_location_id, Math.max(1500, Number(order.delivery_fee_paise ?? 1500))],
@@ -2051,50 +2078,121 @@ export class AdminController {
     @Param('orderId') orderId: string,
     @Body() body: { status: string; reason?: string },
   ) {
-    const allowed = new Set([
-      'CONFIRMED',
-      'IN_PREPARATION',
-      'READY_FOR_PICKUP',
-      'OUT_FOR_DELIVERY',
-      'DELIVERED',
-      'CANCELLED',
-    ]);
+    const allowed = new Set(['READY_FOR_PICKUP', 'CANCELLED']);
     if (!allowed.has(body.status)) {
-      throw new BadRequestException({ code: 'INVALID_STATUS', message: 'Unsupported order status.' });
+      throw new BadRequestException({
+        code: 'INVALID_ADMIN_STATUS',
+        message: 'Admin can only mark Ready for Pickup or Cancel Order. Delivery completion must come from the assigned Rider.',
+      });
     }
-    const existing = await this.db.query<{ order_status: string }>(
-      `SELECT order_status FROM orders WHERE id = $1`,
-      [orderId],
-    );
-    if (existing.rowCount === 0) {
-      throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found.' });
-    }
-    const prevStatus = existing.rows[0]!.order_status;
-    await this.db.query(
-      `UPDATE orders
-       SET order_status = $2,
-           delivered_at = CASE WHEN $2 = 'DELIVERED' THEN NOW() ELSE delivered_at END,
-           cancelled_at = CASE WHEN $2 = 'CANCELLED' THEN NOW() ELSE cancelled_at END,
-           updated_at = NOW()
-       WHERE id = $1`,
-      [orderId, body.status],
-    );
-    if (body.status === 'OUT_FOR_DELIVERY' || body.status === 'DELIVERED') {
-      await this.db.query(
-        `UPDATE deliveries
-         SET delivery_status = $2,
-             delivered_at = CASE WHEN $2 = 'DELIVERED' THEN NOW() ELSE delivered_at END,
-             updated_at = NOW()
-         WHERE order_id = $1`,
-        [orderId, body.status],
+
+    return this.db.withTransaction(async (client) => {
+      const existing = await client.query<{ order_status: string }>(
+        `SELECT order_status FROM orders WHERE id = $1 FOR UPDATE`,
+        [orderId],
       );
-    }
-    await this.db.query(
-      `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, reason)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [orderId, prevStatus, body.status, req.principal!.userId, body.reason ?? 'Admin dispatch update'],
-    );
-    return { updated: true, orderId, status: body.status };
+      if (existing.rowCount === 0) {
+        throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found.' });
+      }
+      const prevStatus = existing.rows[0]!.order_status;
+
+      if (['DELIVERED', 'CANCELLED', 'FAILED_REFUNDED'].includes(prevStatus)) {
+        throw new BadRequestException({
+          code: 'ORDER_ACTION_LOCKED',
+          message: `Order is already ${prevStatus} and cannot be modified again.`,
+        });
+      }
+
+      if (
+        body.status === 'READY_FOR_PICKUP' &&
+        !['PAYMENT_PENDING', 'CONFIRMED', 'IN_PREPARATION'].includes(prevStatus)
+      ) {
+        throw new BadRequestException({
+          code: 'READY_FOR_PICKUP_LOCKED',
+          message: `Ready for Pickup has already been applied (current status: ${prevStatus}).`,
+        });
+      }
+
+      const reasonText =
+        body.reason?.trim() ||
+        (body.status === 'READY_FOR_PICKUP'
+          ? 'Packed and marked Ready for Pickup by Operations'
+          : 'Cancelled by Nightbite Operations');
+
+      if (body.status === 'CANCELLED') {
+        const reservations = await client.query<{
+          id: string;
+          warehouse_id: string;
+          batch_id: string;
+          variant_id: string;
+          quantity: number;
+        }>(
+          `SELECT id, warehouse_id, batch_id, variant_id, quantity FROM inventory_reservations
+           WHERE order_id = $1 AND status IN ('RESERVED', 'COMMITTED') FOR UPDATE`,
+          [orderId],
+        );
+        for (const r of reservations.rows) {
+          await client.query(
+            `UPDATE inventory_batches
+             SET quantity_available = quantity_available + $2,
+                 quantity_reserved = GREATEST(0, quantity_reserved - $2)
+             WHERE id = $1`,
+            [r.batch_id, r.quantity],
+          );
+          await client.query(
+            `UPDATE inventory_balances
+             SET quantity_reserved = GREATEST(0, quantity_reserved - $3)
+             WHERE warehouse_id = $1 AND variant_id = $2`,
+            [r.warehouse_id, r.variant_id, r.quantity],
+          );
+          await client.query(
+            `UPDATE inventory_reservations SET status = 'RELEASED', updated_at = NOW() WHERE id = $1`,
+            [r.id],
+          );
+        }
+
+        await client.query(
+          `UPDATE orders
+           SET order_status = 'CANCELLED',
+               cancelled_at = NOW(),
+               cancellation_reason = $2,
+               updated_at = NOW()
+           WHERE id = $1`,
+          [orderId, reasonText],
+        );
+        await client.query(
+          `UPDATE fulfillment_groups SET fulfillment_status = 'CANCELLED', updated_at = NOW() WHERE order_id = $1`,
+          [orderId],
+        );
+        await client.query(
+          `UPDATE deliveries
+           SET delivery_status = 'FAILED',
+               failure_reason = $2,
+               pii_access_expires_at = NOW(),
+               updated_at = NOW()
+           WHERE order_id = $1 AND delivery_status <> 'DELIVERED'`,
+          [orderId, reasonText],
+        );
+      } else {
+        await client.query(
+          `UPDATE orders SET order_status = 'READY_FOR_PICKUP', updated_at = NOW() WHERE id = $1`,
+          [orderId],
+        );
+        await client.query(
+          `UPDATE fulfillment_groups
+           SET fulfillment_status = 'READY_FOR_PICKUP', ready_at = COALESCE(ready_at, NOW()), updated_at = NOW()
+           WHERE order_id = $1 AND fulfillment_status NOT IN ('CANCELLED', 'READY_FOR_PICKUP')`,
+          [orderId],
+        );
+      }
+
+      await client.query(
+        `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, reason)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [orderId, prevStatus, body.status, req.principal!.userId, reasonText],
+      );
+      return { updated: true, orderId, status: body.status };
+    });
   }
 
   @Get('support-tickets')

@@ -116,6 +116,11 @@ describe('NIGHTBITE Business Rules & Validation', () => {
 
   it('enforces order state machine & fresh-prep cancellation limits', () => {
     expect(canTransitionOrderStatus('CONFIRMED', 'IN_PREPARATION')).toBe(true);
+    expect(canTransitionOrderStatus('CONFIRMED', 'READY_FOR_PICKUP')).toBe(true);
+    expect(canTransitionOrderStatus('READY_FOR_PICKUP', 'READY_FOR_PICKUP')).toBe(false);
+    expect(canTransitionOrderStatus('READY_FOR_PICKUP', 'OUT_FOR_DELIVERY')).toBe(true);
+    expect(canTransitionOrderStatus('READY_FOR_PICKUP', 'CANCELLED')).toBe(true);
+    expect(canTransitionOrderStatus('OUT_FOR_DELIVERY', 'DELIVERED')).toBe(true);
     expect(canTransitionOrderStatus('DELIVERED', 'CANCELLED')).toBe(false);
     expect(canCancelOrder('CONFIRMED', false)).toBe(true);
     expect(canCancelOrder('CONFIRMED', true)).toBe(false);

@@ -23,6 +23,7 @@ import { NbButton } from '@nightbite/web-ui';
 import { rankProductsByMerchandising, selectCartCrossSellRecommendations } from '@nightbite/business-rules';
 import { formatHostelRoomAddress, formatInrPaise, t } from '@nightbite/localization';
 import { useStore } from './StoreContext';
+import { getCustomerOrderStatusMeta } from '@/lib/orderStatus';
 import { CATEGORIES, PILOT_HOSTELS } from '@/data/catalog';
 
 export function Shell({ children }: { children: React.ReactNode }) {
@@ -657,26 +658,31 @@ export function Shell({ children }: { children: React.ReactNode }) {
         activeLiveOrder &&
         !isAuthMinimal &&
         pathname !== '/checkout' &&
-        !pathname.startsWith('/orders/') && (
-          <Link
-            href={`/orders/${encodeURIComponent(activeLiveOrder.orderId)}/track`}
-            className="fixed bottom-16 left-4 right-4 md:bottom-5 md:left-5 md:right-auto md:max-w-sm z-40 flex items-center justify-between gap-3 rounded-2xl border border-[#C7C3F6] bg-[#141D38] px-4 py-2.5 text-xs text-white shadow-xl hover:bg-[#1E2A50] transition-colors"
-          >
-            <div className="min-w-0">
-              <p className="font-extrabold text-[#F9BA3E] flex items-center gap-1.5 text-[10px] uppercase tracking-wider">
-                <span className="h-2 w-2 rounded-full bg-[#22C55E] animate-pulse" />
-                Live Order #{activeLiveOrder.orderNumber}
-              </p>
-              <p className="font-bold truncate">
-                {activeLiveOrder.status.replace(/_/g, ' ')}
-                {activeLiveOrder.handoverOtpPreview ? ` · OTP ${activeLiveOrder.handoverOtpPreview}` : ''}
-              </p>
-            </div>
-            <span className="shrink-0 rounded-lg bg-[#4B3ED4] px-2.5 py-1 font-extrabold text-[11px]">
-              Track →
-            </span>
-          </Link>
-        )}
+        !pathname.startsWith('/orders/') &&
+        (() => {
+          const liveMeta = getCustomerOrderStatusMeta(activeLiveOrder.status, activeLiveOrder.assignedRiderName);
+          return (
+            <Link
+              href={`/orders/${encodeURIComponent(activeLiveOrder.orderId)}/track`}
+              className="fixed bottom-16 left-4 right-4 md:bottom-5 md:left-5 md:right-auto md:max-w-sm z-40 flex items-center justify-between gap-3 rounded-2xl border border-[#C7C3F6] bg-[#141D38] px-4 py-2.5 text-xs text-white shadow-xl hover:bg-[#1E2A50] transition-colors"
+            >
+              <div className="min-w-0">
+                <p className="font-extrabold text-[#F9BA3E] flex items-center gap-1.5 text-[10px] uppercase tracking-wider">
+                  <span className="h-2 w-2 rounded-full bg-[#22C55E] animate-pulse" />
+                  Live Order #{activeLiveOrder.orderNumber}
+                </p>
+                <p className="font-bold truncate">
+                  {liveMeta.label}
+                  {activeLiveOrder.assignedRiderName ? ` · Runner: ${activeLiveOrder.assignedRiderName}` : ''}
+                  {activeLiveOrder.handoverOtpPreview ? ` · OTP ${activeLiveOrder.handoverOtpPreview}` : ''}
+                </p>
+              </div>
+              <span className="shrink-0 rounded-lg bg-[#4B3ED4] px-2.5 py-1 font-extrabold text-[11px]">
+                Track →
+              </span>
+            </Link>
+          );
+        })()}
 
       {toast && (() => {
         const isWarn =
@@ -684,6 +690,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           toast.startsWith('Cannot ') ||
           toast.startsWith('At least ') ||
           toast.startsWith('A hostel ') ||
+          toast.toLowerCase().includes('cancelled') ||
           toast.toLowerCase().includes('fail') ||
           toast.toLowerCase().includes('error');
         const isHeart = toast.toLowerCase().includes('favorite');

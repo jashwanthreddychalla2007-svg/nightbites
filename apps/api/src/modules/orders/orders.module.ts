@@ -33,9 +33,25 @@ export class OrdersController {
               o.estimated_delivery_start AS "estimatedDeliveryStart",
               o.estimated_delivery_end AS "estimatedDeliveryEnd",
               o.created_at AS "createdAt",
+              o.updated_at AS "updatedAt",
+              o.delivered_at AS "deliveredAt",
+              o.cancelled_at AS "cancelledAt",
+              o.cancellation_reason AS "cancellationReason",
               d.delivery_status AS "deliveryStatus",
+              d.assigned_at AS "assignedAt",
+              d.picked_up_at AS "pickedUpAt",
               COALESCE(r.display_name, rp.full_name) AS "assignedRiderName",
               COALESCE(r.phone, rp.phone_e164) AS "assignedRiderPhone",
+              COALESCE((
+                SELECT json_agg(json_build_object(
+                  'fromStatus', osh.from_status,
+                  'toStatus', osh.to_status,
+                  'reason', osh.reason,
+                  'createdAt', osh.created_at
+                ) ORDER BY osh.created_at ASC)
+                FROM order_status_history osh
+                WHERE osh.order_id = o.id
+              ), '[]'::json) AS timeline,
               COALESCE((
                 SELECT json_agg(json_build_object(
                   'variantId', oi.variant_id,

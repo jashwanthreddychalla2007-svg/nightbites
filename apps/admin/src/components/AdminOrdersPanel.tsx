@@ -1,9 +1,12 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CheckCircle2,
+  Check,
+  ChevronDown,
   Eye,
+  Lock,
+  PackageCheck,
   RefreshCw,
   Search,
   Truck,
@@ -94,7 +97,6 @@ export function AdminOrdersPanel({
   onRefresh,
   onUpdateStatus,
   onAssignRider,
-  onMarkPaymentCollected,
 }: {
   orders: AdminOrderView[];
   hostels: HostelDeliveryPoint[];
@@ -105,17 +107,44 @@ export function AdminOrdersPanel({
   setOrderStatusFilter: (val: string) => void;
   riderPortalUrl?: string;
   onRefresh: () => void;
-  onUpdateStatus: (order: AdminOrderView, nextStatus: CustomerOrderStatus) => void;
+  onUpdateStatus: (order: AdminOrderView, nextStatus: 'READY_FOR_PICKUP' | 'CANCELLED') => Promise<void> | void;
   onAssignRider: (orderIdOrNumber: string, riderIdentifier: string, productSku?: string, note?: string) => Promise<void> | void;
-  onMarkPaymentCollected: (order: AdminOrderView) => void;
+  onMarkPaymentCollected?: (order: AdminOrderView) => void;
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [manualRider, setManualRider] = useState('');
   const [manualProductSku, setManualProductSku] = useState('');
   const [manualOrderKey, setManualOrderKey] = useState('');
   const [manualNote, setManualNote] = useState('');
+  const [manualAssignError, setManualAssignError] = useState<string | null>(null);
   const [assignBusy, setAssignBusy] = useState(false);
   const [detailOrder, setDetailOrder] = useState<AdminOrderView | null>(null);
+
+  // One-click in-flight & client-side lock guards so clicked options can never be clicked twice.
+  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+  const [busyActions, setBusyActions] = useState<Record<string, boolean>>({});
+  const [lockedReadyIds, setLockedReadyIds] = useState<Record<string, boolean>>({});
+  const [lockedCancelIds, setLockedCancelIds] = useState<Record<string, boolean>>({});
+  const [lockedAssignIds, setLockedAssignIds] = useState<Record<string, boolean>>({});
+  const panelRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!openMenuKey) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-nb-dropdown-root="true"]')) return;
+      setOpenMenuKey(null);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuKey(null);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenuKey]);
 
   const activeRiders = useMemo(() => riders.filter((r) => r.isActive), [riders]);
 
@@ -148,9 +177,84 @@ export function AdminOrdersPanel({
     return Array.from(map.entries());
   }, [filteredOrders]);
 
+  const triggerOrderAction = async (order: AdminOrderView, action: 'READY_FOR_PICKUP' | 'CANCELLED') => {
+    const lockKey = `${order.orderId}:${action}`;
+    if (busyActions[lockKey]) return;
+    if (action === 'READY_FOR_PICKUP') {
+      if (lockedReadyIds[order.orderId] || !['PAYMENT_PENDING', 'CONFIRMED', 'IN_PREPARATION'].includes(order.status)) {
+        return;
+      }
+      setLockedReadyIds((prev) => ({ ...prev, [order.orderId]: true }));
+    } else {
+      if (lockedCancelIds[order.orderId] || ['DELIVERED', 'CANCELLED', 'FAILED_REFUNDED'].includes(order.status)) {
+        return;
+      }
+      setLockedCancelIds((prev) => ({ ...prev, [order.orderId]: true }));
+    }
+
+    setOpenMenuKey(null);
+    setBusyActions((prev) => ({ ...prev, [lockKey]: true }));
+    try {
+      await onUpdateStatus(order, action);
+    } catch {
+      if (action === 'READY_FOR_PICKUP') {
+        setLockedReadyIds((prev) => ({ ...prev, [order.orderId]: false }));
+      } else {
+        setLockedCancelIds((prev) => ({ ...prev, [order.orderId]: false }));
+      }
+    } finally {
+      setBusyActions((prev) => ({ ...prev, [lockKey]: false }));
+    }
+  };
+
+  const triggerAssignRider = async (order: AdminOrderView, riderId: string) => {
+    const lockKey = `${order.orderId}:ASSIGN`;
+    const alreadyAssigned =
+      Boolean(order.assignedRiderId && order.deliveryStatus !== 'FAILED') ||
+      Boolean(lockedAssignIds[order.orderId]);
+    if (
+      busyActions[lockKey] ||
+      alreadyAssigned ||
+      ['DELIVERED', 'CANCELLED', 'FAILED_REFUNDED'].includes(order.status)
+    ) {
+      return;
+    }
+
+    setOpenMenuKey(null);
+    setLockedAssignIds((prev) => ({ ...prev, [order.orderId]: true }));
+    setBusyActions((prev) => ({ ...prev, [lockKey]: true }));
+    try {
+      await onAssignRider(order.orderId, riderId);
+    } catch {
+      setLockedAssignIds((prev) => ({ ...prev, [order.orderId]: false }));
+    } finally {
+      setBusyActions((prev) => ({ ...prev, [lockKey]: false }));
+    }
+  };
+
   const handleManualAssign = async (e: React.FormEvent) => {
     e.preventDefault();
+    setManualAssignError(null);
     if (!manualRider.trim() || !manualOrderKey.trim() || assignBusy) return;
+
+    const matchedOrder = orders.find(
+      (o) =>
+        o.orderId.toLowerCase() === manualOrderKey.trim().toLowerCase() ||
+        o.orderNumber.toLowerCase() === manualOrderKey.trim().toLowerCase(),
+    );
+    if (matchedOrder) {
+      if (['DELIVERED', 'CANCELLED', 'FAILED_REFUNDED'].includes(matchedOrder.status)) {
+        setManualAssignError(`Order #${matchedOrder.orderNumber} is ${STATUS_LABELS[matchedOrder.status]} and locked.`);
+        return;
+      }
+      if (matchedOrder.assignedRiderId && matchedOrder.deliveryStatus !== 'FAILED') {
+        setManualAssignError(
+          `Order #${matchedOrder.orderNumber} already has ${matchedOrder.assignedRiderName ?? 'a rider'} assigned and locked.`,
+        );
+        return;
+      }
+    }
+
     setAssignBusy(true);
     try {
       await onAssignRider(
@@ -159,6 +263,9 @@ export function AdminOrdersPanel({
         manualProductSku.trim() || undefined,
         manualNote.trim() || undefined,
       );
+      if (matchedOrder) {
+        setLockedAssignIds((prev) => ({ ...prev, [matchedOrder.orderId]: true }));
+      }
       setManualOrderKey('');
       setManualProductSku('');
       setManualNote('');
@@ -168,13 +275,13 @@ export function AdminOrdersPanel({
   };
 
   return (
-    <section className="space-y-4">
+    <section ref={panelRef} className="space-y-4">
       <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-4 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-xl font-black text-[#141D38]">Order Management</h2>
             <p className="text-xs text-[#646E88]">
-              Review hostel orders, verify Cash on Delivery / UPI collection, advance preparation states, and assign delivery riders.
+              Mark orders Ready for Pickup, assign delivery riders, or cancel orders. Pickup and Delivered status update directly from the Rider app.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -195,10 +302,9 @@ export function AdminOrdersPanel({
             >
               <option value="ALL">All Statuses ({orders.length})</option>
               <option value="CONFIRMED">Order Placed</option>
-              <option value="IN_PREPARATION">Preparing</option>
               <option value="READY_FOR_PICKUP">Ready for Pickup</option>
-              <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
-              <option value="DELIVERED">Delivered</option>
+              <option value="OUT_FOR_DELIVERY">Out for Delivery (Rider)</option>
+              <option value="DELIVERED">Delivered (Rider)</option>
               <option value="CANCELLED">Cancelled</option>
             </select>
             <NbButton size="sm" variant="secondary" onClick={onRefresh}>
@@ -230,9 +336,9 @@ export function AdminOrdersPanel({
             <p className="text-[#4B3ED4] font-semibold">Out for Delivery</p>
             <p className="text-lg font-black text-[#4B3ED4]">{orders.filter((o) => o.status === 'OUT_FOR_DELIVERY').length}</p>
           </div>
-          <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3">
-            <p className="text-[#DC2626] font-semibold">COD Pending Collect</p>
-            <p className="text-lg font-black text-[#DC2626]">{orders.filter((o) => o.paymentMethod === 'COD' && o.paymentStatus !== 'CAPTURED' && o.status !== 'CANCELLED').length}</p>
+          <div className="rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3">
+            <p className="text-[#15803D] font-semibold">Delivered by Rider</p>
+            <p className="text-lg font-black text-[#15803D]">{orders.filter((o) => o.status === 'DELIVERED').length}</p>
           </div>
         </div>
 
@@ -267,12 +373,17 @@ export function AdminOrdersPanel({
       >
         <div>
           <h3 className="font-display text-sm font-black uppercase tracking-wider text-[#141D38]">
-            Manual Delivery Assignment
+            Quick Rider Assignment
           </h3>
           <p className="text-[#646E88] mt-0.5">
-            Enter Rider name/phone/ID (from Delivery Staff), optional Product SKU, and Order # to assign immediately.
+            Assign an active rider once per order by Rider name/phone/ID and Order #. Locked automatically after assignment.
           </p>
         </div>
+        {manualAssignError && (
+          <div role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 font-bold text-[#DC2626]">
+            {manualAssignError}
+          </div>
+        )}
         <div className="grid gap-3 md:grid-cols-3">
           <div>
             <label htmlFor="ma-rider" className="block font-bold mb-1">Delivery Boy ID / Name / Phone *</label>
@@ -335,9 +446,10 @@ export function AdminOrdersPanel({
               setManualProductSku('');
               setManualOrderKey('');
               setManualNote('');
+              setManualAssignError(null);
             }}
           >
-            Cancel
+            Clear
           </NbButton>
           <NbButton type="submit" size="sm" variant="accent" disabled={assignBusy}>
             <UserCheck className="h-3.5 w-3.5" />
@@ -352,8 +464,8 @@ export function AdminOrdersPanel({
         </div>
       ) : (
         groupedByHostel.map(([code, hostelOrders]) => (
-          <div key={code} className="rounded-2xl border border-[#E2E5F0] bg-white overflow-hidden shadow-xs">
-            <div className="bg-[#F8F9FC] border-b border-[#E2E5F0] px-5 py-3 flex justify-between items-center">
+          <div key={code} className="rounded-2xl border border-[#E2E5F0] bg-white shadow-xs">
+            <div className="bg-[#F8F9FC] border-b border-[#E2E5F0] rounded-t-2xl px-5 py-3 flex justify-between items-center">
               <span className="font-display font-black text-sm text-[#141D38]">
                 {code} · {hostelOrders.length} Order(s)
               </span>
@@ -366,16 +478,53 @@ export function AdminOrdersPanel({
               {hostelOrders.map((o) => {
                 const isCodPending = o.paymentMethod === 'COD' && o.paymentStatus !== 'CAPTURED';
                 const ageMins = getOrderAgeMinutes(o.createdAt);
-                const isActiveOrder = o.status !== 'DELIVERED' && o.status !== 'CANCELLED';
+                const isTerminal = o.status === 'DELIVERED' || o.status === 'CANCELLED' || o.status === 'FAILED_REFUNDED';
+                const isActiveOrder = !isTerminal;
                 const isSlaDelayed = isActiveOrder && ageMins >= 15;
                 const statusBadgeStyle =
                   o.status === 'DELIVERED'
                     ? 'bg-[#DCFCE7] text-[#15803D]'
-                    : o.status === 'CANCELLED'
+                    : o.status === 'CANCELLED' || o.status === 'FAILED_REFUNDED'
                     ? 'bg-[#FEE2E2] text-[#DC2626]'
                     : o.status === 'OUT_FOR_DELIVERY'
                     ? 'bg-[#EEEDFC] text-[#4B3ED4]'
+                    : o.status === 'READY_FOR_PICKUP'
+                    ? 'bg-[#E0F2FE] text-[#0369A1]'
                     : 'bg-[#FEF7E6] text-[#B45309]';
+
+                const isReadyLocked =
+                  Boolean(lockedReadyIds[o.orderId]) ||
+                  !['PAYMENT_PENDING', 'CONFIRMED', 'IN_PREPARATION'].includes(o.status);
+                const isCancelLocked = Boolean(lockedCancelIds[o.orderId]) || isTerminal;
+                const isActionFullyLocked = isReadyLocked && isCancelLocked;
+                const isActionBusy =
+                  Boolean(busyActions[`${o.orderId}:READY_FOR_PICKUP`]) ||
+                  Boolean(busyActions[`${o.orderId}:CANCELLED`]);
+
+                const hasAssignedRider = Boolean(o.assignedRiderId && o.deliveryStatus !== 'FAILED');
+                const isAssignLocked =
+                  hasAssignedRider || Boolean(lockedAssignIds[o.orderId]) || isTerminal;
+                const isAssignBusy = Boolean(busyActions[`${o.orderId}:ASSIGN`]);
+
+                const actionMenuId = `${o.orderId}:action`;
+                const riderMenuId = `${o.orderId}:rider`;
+
+                const sortedRiders = [...activeRiders].sort((a, b) => {
+                  const aMatch = a.assignedHostelCode === 'ALL' || a.assignedHostelCode === o.hostelCode ? 0 : 1;
+                  const bMatch = b.assignedHostelCode === 'ALL' || b.assignedHostelCode === o.hostelCode ? 0 : 1;
+                  return aMatch - bMatch;
+                });
+
+                const actionTriggerLabel =
+                  o.status === 'DELIVERED'
+                    ? 'Delivered (Rider)'
+                    : o.status === 'CANCELLED'
+                    ? 'Cancelled'
+                    : o.status === 'OUT_FOR_DELIVERY'
+                    ? 'Out for Delivery'
+                    : o.status === 'READY_FOR_PICKUP' || isReadyLocked
+                    ? 'Ready for Pickup'
+                    : 'Order Action';
 
                 return (
                   <div key={o.orderId} className="p-4 space-y-3 text-xs">
@@ -436,61 +585,188 @@ export function AdminOrdersPanel({
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#F3F4F6]">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {o.status === 'CONFIRMED' && (
-                          <>
-                            <NbButton size="sm" variant="accent" onClick={() => onUpdateStatus(o, 'IN_PREPARATION')}>
-                              Accept
-                            </NbButton>
-                            <NbButton size="sm" variant="danger" onClick={() => onUpdateStatus(o, 'CANCELLED')}>
-                              Reject
-                            </NbButton>
-                          </>
-                        )}
-                        {o.status === 'IN_PREPARATION' && (
-                          <NbButton size="sm" variant="secondary" onClick={() => onUpdateStatus(o, 'READY_FOR_PICKUP')}>
-                            Ready for Pickup
-                          </NbButton>
-                        )}
-                        {o.status === 'READY_FOR_PICKUP' && (
-                          <NbButton size="sm" variant="accent" onClick={() => onUpdateStatus(o, 'OUT_FOR_DELIVERY')}>
-                            Dispatch
-                          </NbButton>
-                        )}
-                        {o.status === 'OUT_FOR_DELIVERY' && (
-                          <NbButton size="sm" onClick={() => onUpdateStatus(o, 'DELIVERED')}>
-                            Mark Delivered
-                          </NbButton>
-                        )}
-                        {o.status !== 'DELIVERED' && o.status !== 'CANCELLED' && (
-                          <NbButton size="sm" variant="secondary" onClick={() => onUpdateStatus(o, 'CANCELLED')}>
-                            Cancel Order
-                          </NbButton>
-                        )}
-                        {isCodPending && o.status !== 'CANCELLED' && (
-                          <NbButton size="sm" variant="secondary" onClick={() => onMarkPaymentCollected(o)}>
-                            <CheckCircle2 className="h-3.5 w-3.5 text-[#15803D]" /> Mark Collected
-                          </NbButton>
-                        )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {/* Chevron Order Action Dropdown (Ready for Pickup / Cancel Order — one-click locked) */}
+                        <div className="relative" data-nb-dropdown-root="true">
+                          {isActionFullyLocked ? (
+                            <button
+                              type="button"
+                              disabled
+                              aria-disabled="true"
+                              title="Order action locked"
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold cursor-not-allowed opacity-80 ${
+                                o.status === 'DELIVERED'
+                                  ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]'
+                                  : 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'
+                              }`}
+                            >
+                              <Lock className="h-3 w-3" />
+                              <span>{actionTriggerLabel}</span>
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isActionBusy}
+                                aria-haspopup="menu"
+                                aria-expanded={openMenuKey === actionMenuId}
+                                onClick={() => setOpenMenuKey((curr) => (curr === actionMenuId ? null : actionMenuId))}
+                                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                                  o.status === 'READY_FOR_PICKUP' || isReadyLocked
+                                    ? 'bg-[#E0F2FE] text-[#0369A1] border border-[#BAE6FD] hover:bg-[#BAE6FD]/60'
+                                    : o.status === 'OUT_FOR_DELIVERY'
+                                    ? 'bg-[#EEEDFC] text-[#4B3ED4] border border-[#C7C3F6] hover:bg-[#E0DEFA]'
+                                    : 'bg-[#141D38] text-white hover:bg-[#1E2A50]'
+                                }`}
+                              >
+                                <span>{isActionBusy ? 'Updating...' : actionTriggerLabel}</span>
+                                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openMenuKey === actionMenuId ? 'rotate-180' : ''}`} />
+                              </button>
 
-                        {o.status !== 'DELIVERED' && o.status !== 'CANCELLED' && (
-                          <select
-                            aria-label={`Assign rider for ${o.orderNumber}`}
-                            value={o.assignedRiderId ?? ''}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              if (val) void onAssignRider(o.orderId, val);
-                            }}
-                            className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] px-2.5 py-1.5 text-xs font-bold"
-                          >
-                            <option value="">Assign Delivery Boy...</option>
-                            {activeRiders.map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {r.displayName} ({r.assignedHostelCode})
-                              </option>
-                            ))}
-                          </select>
-                        )}
+                              {openMenuKey === actionMenuId && (
+                                <div
+                                  role="menu"
+                                  aria-label={`Order actions for #${o.orderNumber}`}
+                                  className="absolute left-0 top-full z-30 mt-1.5 w-56 rounded-xl border border-[#E2E5F0] bg-white p-1.5 shadow-lg space-y-1"
+                                >
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={isReadyLocked || isActionBusy}
+                                    aria-disabled={isReadyLocked}
+                                    onClick={() => void triggerOrderAction(o, 'READY_FOR_PICKUP')}
+                                    className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-bold transition-colors ${
+                                      isReadyLocked
+                                        ? 'bg-[#F0FDF4] text-[#15803D] opacity-75 cursor-not-allowed'
+                                        : 'text-[#141D38] hover:bg-[#EEEDFC] hover:text-[#4B3ED4] cursor-pointer'
+                                    }`}
+                                  >
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <PackageCheck className="h-3.5 w-3.5" />
+                                      Ready for Pickup
+                                    </span>
+                                    {isReadyLocked && (
+                                      <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-[#15803D]">
+                                        <Check className="h-3 w-3" /> Locked
+                                      </span>
+                                    )}
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    disabled={isCancelLocked || isActionBusy}
+                                    aria-disabled={isCancelLocked}
+                                    onClick={() => void triggerOrderAction(o, 'CANCELLED')}
+                                    className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-bold transition-colors ${
+                                      isCancelLocked
+                                        ? 'bg-[#FEF2F2] text-[#DC2626] opacity-70 cursor-not-allowed'
+                                        : 'text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer'
+                                    }`}
+                                  >
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <XCircle className="h-3.5 w-3.5" />
+                                      Cancel Order
+                                    </span>
+                                    {isCancelLocked && <Lock className="h-3 w-3" />}
+                                  </button>
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
+
+                        {/* Chevron Assign Rider Dropdown (One-click locked once assigned) */}
+                        <div className="relative" data-nb-dropdown-root="true">
+                          {isAssignLocked ? (
+                            <button
+                              type="button"
+                              disabled
+                              aria-disabled="true"
+                              title={
+                                hasAssignedRider
+                                  ? `Rider locked: ${o.assignedRiderName}`
+                                  : 'Rider assignment unavailable'
+                              }
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold cursor-not-allowed ${
+                                hasAssignedRider
+                                  ? 'border-[#C7C3F6] bg-[#EEEDFC] text-[#4B3ED4]'
+                                  : 'border-[#E2E5F0] bg-[#F8F9FC] text-[#94A3B8]'
+                              }`}
+                            >
+                              <Lock className="h-3 w-3" />
+                              <span>
+                                {hasAssignedRider
+                                  ? `Assigned: ${o.assignedRiderName ?? 'Rider'}`
+                                  : 'Assign Locked'}
+                              </span>
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isAssignBusy}
+                                aria-haspopup="menu"
+                                aria-expanded={openMenuKey === riderMenuId}
+                                onClick={() => setOpenMenuKey((curr) => (curr === riderMenuId ? null : riderMenuId))}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E5F0] bg-[#F8F9FC] px-3 py-1.5 text-xs font-bold text-[#141D38] hover:border-[#4B3ED4] hover:bg-[#EEEDFC]/60 transition-colors cursor-pointer"
+                              >
+                                <Truck className="h-3.5 w-3.5 text-[#4B3ED4]" />
+                                <span>{isAssignBusy ? 'Assigning...' : 'Assign Rider'}</span>
+                                <ChevronDown className={`h-3.5 w-3.5 text-[#646E88] transition-transform ${openMenuKey === riderMenuId ? 'rotate-180' : ''}`} />
+                              </button>
+
+                              {openMenuKey === riderMenuId && (
+                                <div
+                                  role="menu"
+                                  aria-label={`Select rider for #${o.orderNumber}`}
+                                  className="absolute left-0 top-full z-30 mt-1.5 max-h-60 w-64 overflow-y-auto rounded-xl border border-[#E2E5F0] bg-white p-1.5 shadow-lg space-y-1"
+                                >
+                                  {sortedRiders.length === 0 ? (
+                                    <p className="px-2.5 py-2 text-[11px] font-semibold text-[#646E88]">
+                                      No active riders available. Add one in Delivery Staff.
+                                    </p>
+                                  ) : (
+                                    sortedRiders.map((r) => {
+                                      const isHostelMatch =
+                                        r.assignedHostelCode === 'ALL' || r.assignedHostelCode === o.hostelCode;
+                                      return (
+                                        <button
+                                          key={r.id}
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={isAssignLocked || isAssignBusy}
+                                          onClick={() => void triggerAssignRider(o, r.id)}
+                                          className="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-bold text-[#141D38] hover:bg-[#EEEDFC] hover:text-[#4B3ED4] cursor-pointer transition-colors"
+                                        >
+                                          <span className="truncate">
+                                            {r.displayName}
+                                            <span className="ml-1 text-[10px] font-semibold text-[#646E88]">
+                                              ({r.assignedHostelCode})
+                                            </span>
+                                          </span>
+                                          <span className="shrink-0 flex items-center gap-1">
+                                            {isHostelMatch && (
+                                              <span className="rounded bg-[#DCFCE7] px-1.5 py-0.5 text-[9px] font-extrabold text-[#15803D]">
+                                                Hostel
+                                              </span>
+                                            )}
+                                            <span
+                                              className={`h-2 w-2 rounded-full ${
+                                                r.isOnline ? 'bg-[#22C55E]' : 'bg-[#CBD5E1]'
+                                              }`}
+                                              title={r.isOnline ? 'Online' : 'Offline'}
+                                            />
+                                          </span>
+                                        </button>
+                                      );
+                                    })
+                                  )}
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </div>
 
                       <div className="flex items-center gap-2">
@@ -498,7 +774,7 @@ export function AdminOrdersPanel({
                           size="sm"
                           variant="secondary"
                           onClick={() => {
-                            setManualOrderKey(o.orderNumber);
+                            if (!isAssignLocked) setManualOrderKey(o.orderNumber);
                             setDetailOrder(o);
                           }}
                         >
@@ -589,18 +865,19 @@ export function AdminOrdersPanel({
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-[#E2E5F0]">
-              {detailOrder.status !== 'DELIVERED' && detailOrder.status !== 'CANCELLED' && (
-                <NbButton
-                  size="sm"
-                  variant="danger"
-                  onClick={() => {
-                    onUpdateStatus(detailOrder, 'CANCELLED');
-                    setDetailOrder(null);
-                  }}
-                >
-                  <XCircle className="h-3.5 w-3.5" /> Cancel Order
-                </NbButton>
-              )}
+              {!['DELIVERED', 'CANCELLED', 'FAILED_REFUNDED'].includes(detailOrder.status) &&
+                !lockedCancelIds[detailOrder.orderId] && (
+                  <NbButton
+                    size="sm"
+                    variant="danger"
+                    onClick={() => {
+                      void triggerOrderAction(detailOrder, 'CANCELLED');
+                      setDetailOrder(null);
+                    }}
+                  >
+                    <XCircle className="h-3.5 w-3.5" /> Cancel Order
+                  </NbButton>
+                )}
               <NbButton size="sm" onClick={() => setDetailOrder(null)}>Done</NbButton>
             </div>
           </div>

@@ -145,6 +145,7 @@ export default function RiderPortalPage() {
   const [otpDrafts, setOtpDrafts] = useState<Record<string, string>>({});
   const [codCollectedDrafts, setCodCollectedDrafts] = useState<Record<string, boolean>>({});
   const [failDrafts, setFailDrafts] = useState<Record<string, string>>({});
+  const [busyTaskIds, setBusyTaskIds] = useState<Record<string, boolean>>({});
   const [detailTask, setDetailTask] = useState<RiderDeliveryTask | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notifFilter, setNotifFilter] = useState<'all' | 'unread'>('all');
@@ -250,7 +251,7 @@ export default function RiderPortalPage() {
     void refreshQueue();
     const timer = setInterval(() => {
       void refreshQueue();
-    }, 12000);
+    }, 8000);
     return () => clearInterval(timer);
   }, [token, refreshQueue]);
 
@@ -414,10 +415,18 @@ export default function RiderPortalPage() {
     );
   }
 
-  const assignedAwaitingPickup = deliveries.filter((d) => d.deliveryStatus === 'ASSIGNED' || d.deliveryStatus === 'PICKING_UP');
-  const outForDeliveryList = deliveries.filter((d) => d.deliveryStatus === 'OUT_FOR_DELIVERY' || d.deliveryStatus === 'ARRIVED_AT_HANDOVER');
+  const isTaskCancelled = (d: RiderDeliveryTask) =>
+    d.orderStatus === 'CANCELLED' || d.orderStatus === 'FAILED_REFUNDED';
+  const assignedAwaitingPickup = deliveries.filter(
+    (d) => !isTaskCancelled(d) && (d.deliveryStatus === 'ASSIGNED' || d.deliveryStatus === 'PICKING_UP'),
+  );
+  const outForDeliveryList = deliveries.filter(
+    (d) => !isTaskCancelled(d) && (d.deliveryStatus === 'OUT_FOR_DELIVERY' || d.deliveryStatus === 'ARRIVED_AT_HANDOVER'),
+  );
   const activeRuns = [...assignedAwaitingPickup, ...outForDeliveryList];
-  const completedHistory = deliveries.filter((d) => d.deliveryStatus === 'DELIVERED' || d.deliveryStatus === 'FAILED');
+  const completedHistory = deliveries.filter(
+    (d) => isTaskCancelled(d) || d.deliveryStatus === 'DELIVERED' || d.deliveryStatus === 'FAILED',
+  );
   const codTasks = deliveries.filter((d) => parseAddress(d.customerNote).payMethod === 'COD');
   const codCollectedTasks = codTasks.filter((d) => d.paymentStatus === 'CAPTURED');
   const codPendingTasks = codTasks.filter((d) => d.paymentStatus !== 'CAPTURED' && d.deliveryStatus !== 'FAILED');
@@ -443,15 +452,36 @@ export default function RiderPortalPage() {
     const addr = parseAddress(task.customerNote);
     const isCodPending = addr.payMethod === 'COD' && task.paymentStatus !== 'CAPTURED';
     const codChecked = codCollectedDrafts[task.id] ?? isCodPending;
+    const isCancelled = isTaskCancelled(task);
+    const isBusy = Boolean(busyTaskIds[task.id]);
 
     return (
       <article key={task.id} className="rounded-2xl border border-[#E2E5F0] bg-white p-4 space-y-3 text-xs shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-display text-base font-black text-[#141D38]">#{task.orderNumber}</span>
-            <span className="rounded-md bg-[#EEEDFC] px-2 py-0.5 text-[10px] font-extrabold text-[#4B3ED4]">
-              {task.deliveryStatus}
+            <span
+              className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
+                isCancelled
+                  ? 'bg-[#FEE2E2] text-[#DC2626]'
+                  : task.deliveryStatus === 'DELIVERED'
+                  ? 'bg-[#DCFCE7] text-[#15803D]'
+                  : 'bg-[#EEEDFC] text-[#4B3ED4]'
+              }`}
+            >
+              {isCancelled ? 'CANCELLED' : task.deliveryStatus}
             </span>
+            {!isCancelled && task.deliveryStatus === 'ASSIGNED' && (
+              <span
+                className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
+                  task.orderStatus === 'READY_FOR_PICKUP'
+                    ? 'bg-[#DCFCE7] text-[#15803D]'
+                    : 'bg-[#FEF3C7] text-[#92400E]'
+                }`}
+              >
+                {task.orderStatus === 'READY_FOR_PICKUP' ? 'Ready for Pickup ✓' : 'Packing at Desk'}
+              </span>
+            )}
           </div>
           <span
             className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
@@ -499,21 +529,26 @@ export default function RiderPortalPage() {
           </p>
         )}
 
-        {(task.deliveryStatus === 'ASSIGNED' || task.deliveryStatus === 'PICKING_UP') && (
+        {!isCancelled && (task.deliveryStatus === 'ASSIGNED' || task.deliveryStatus === 'PICKING_UP') && (
           <div className="flex flex-wrap gap-2">
             <NbButton
               className="flex-1"
+              disabled={isBusy}
               onClick={async () => {
+                if (busyTaskIds[task.id]) return;
+                setBusyTaskIds((prev) => ({ ...prev, [task.id]: true }));
                 try {
                   await apiClient.riderConfirmPickup(task.id);
                   setActionNotice({ type: 'success', text: `Picked up #${task.orderNumber} — out for delivery!` });
                   void refreshQueue();
                 } catch (err) {
                   setActionNotice({ type: 'error', text: err instanceof Error ? err.message : 'Pickup failed.' });
+                } finally {
+                  setBusyTaskIds((prev) => ({ ...prev, [task.id]: false }));
                 }
               }}
             >
-              <PackageCheck className="h-4 w-4 text-[#F9BA3E]" /> Acknowledge &amp; Pick Up
+              <PackageCheck className="h-4 w-4 text-[#F9BA3E]" /> {isBusy ? 'Confirming...' : 'Acknowledge & Pick Up'}
             </NbButton>
             <NbButton size="sm" variant="secondary" onClick={() => setDetailTask(task)}>
               Details
@@ -521,18 +556,22 @@ export default function RiderPortalPage() {
           </div>
         )}
 
-        {(task.deliveryStatus === 'OUT_FOR_DELIVERY' || task.deliveryStatus === 'ARRIVED_AT_HANDOVER') && (
+        {!isCancelled && (task.deliveryStatus === 'OUT_FOR_DELIVERY' || task.deliveryStatus === 'ARRIVED_AT_HANDOVER') && (
           <div className="space-y-3 pt-2 border-t border-[#F3F4F6]">
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
+                if (busyTaskIds[task.id]) return;
                 const otp = (otpDrafts[task.id] ?? '').trim();
+                setBusyTaskIds((prev) => ({ ...prev, [task.id]: true }));
                 try {
                   await apiClient.riderCompleteDelivery(task.id, { otp, collectCod: codChecked });
                   setActionNotice({ type: 'success', text: `#${task.orderNumber} delivered cleanly!` });
                   void refreshQueue();
                 } catch (err) {
                   setActionNotice({ type: 'error', text: err instanceof Error ? err.message : 'OTP verification failed.' });
+                } finally {
+                  setBusyTaskIds((prev) => ({ ...prev, [task.id]: false }));
                 }
               }}
               className="space-y-2.5"
@@ -561,8 +600,8 @@ export default function RiderPortalPage() {
                 </label>
               )}
               <div className="flex flex-wrap gap-2">
-                <NbButton type="submit" variant="accent" className="flex-1">
-                  <CheckCircle2 className="h-4 w-4" /> Verify OTP &amp; Deliver
+                <NbButton type="submit" variant="accent" className="flex-1" disabled={isBusy}>
+                  <CheckCircle2 className="h-4 w-4" /> {isBusy ? 'Verifying...' : 'Verify OTP & Deliver'}
                 </NbButton>
                 <NbButton type="button" size="sm" variant="secondary" onClick={() => setDetailTask(task)}>
                   Details
@@ -580,13 +619,18 @@ export default function RiderPortalPage() {
               <NbButton
                 size="sm"
                 variant="danger"
+                disabled={isBusy}
                 onClick={async () => {
+                  if (busyTaskIds[task.id]) return;
+                  setBusyTaskIds((prev) => ({ ...prev, [task.id]: true }));
                   try {
                     await apiClient.riderReportFailure(task.id, failDrafts[task.id] || 'Customer unreachable');
                     setActionNotice({ type: 'success', text: `Reported issue for #${task.orderNumber}.` });
                     void refreshQueue();
                   } catch (err) {
                     setActionNotice({ type: 'error', text: err instanceof Error ? err.message : 'Failed to submit report.' });
+                  } finally {
+                    setBusyTaskIds((prev) => ({ ...prev, [task.id]: false }));
                   }
                 }}
               >
@@ -596,7 +640,7 @@ export default function RiderPortalPage() {
           </div>
         )}
 
-        {(task.deliveryStatus === 'DELIVERED' || task.deliveryStatus === 'FAILED') && (
+        {(isCancelled || task.deliveryStatus === 'DELIVERED' || task.deliveryStatus === 'FAILED') && (
           <div className="flex items-center justify-between pt-2 border-t border-[#F3F4F6]">
             <span className="text-[11px] font-bold text-[#646E88]">
               {task.deliveredAt ? `Completed ${formatIst(task.deliveredAt)}` : 'PII Expired'}

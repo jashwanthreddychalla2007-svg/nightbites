@@ -1844,16 +1844,24 @@ export default function AdminPortalPage() {
                   })
                   .catch((err) => handleApiError('Failed to fetch live orders', err));
               }}
-              onUpdateStatus={(o, nextStatus) => {
+              onUpdateStatus={async (o, nextStatus) => {
+                if (apiConnected) {
+                  try {
+                    await apiClient.updateAdminOrderStatus(o.orderId, nextStatus);
+                  } catch (err) {
+                    handleApiError(`Live status sync (${o.orderNumber})`, err);
+                    throw err;
+                  }
+                }
                 const nextList = orders.map((row) => (row.orderId === o.orderId ? { ...row, status: nextStatus } : row));
                 persistAdminOrders(nextList);
                 addAudit('ORDER_STATUS_UPDATED', `${o.orderNumber} -> ${nextStatus}`);
-                showNotice('success', `Order ${o.orderNumber} marked ${nextStatus}.`);
-                if (apiConnected) {
-                  apiClient
-                    .updateAdminOrderStatus(o.orderId, nextStatus)
-                    .catch((err) => handleApiError(`Live status sync (${o.orderNumber})`, err));
-                }
+                showNotice(
+                  'success',
+                  nextStatus === 'READY_FOR_PICKUP'
+                    ? `Order ${o.orderNumber} marked Ready for Pickup (locked).`
+                    : `Order ${o.orderNumber} cancelled (locked).`,
+                );
               }}
               onAssignRider={async (orderIdOrNumber, riderIdentifier, productSku, note) => {
                 if (!apiConnected) {
@@ -1899,6 +1907,7 @@ export default function AdminPortalPage() {
                   showNotice('success', `Assigned ${res.riderName} (${res.deliveryStatus}) to order.`);
                 } catch (err) {
                   handleApiError('Assign delivery rider', err);
+                  throw err;
                 }
               }}
               onMarkPaymentCollected={(o) => {

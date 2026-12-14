@@ -7,6 +7,7 @@ import { canCancelOrder } from '@nightbite/business-rules';
 import { formatInrPaise } from '@nightbite/localization';
 import { NbButton } from '@nightbite/web-ui';
 import { useStore } from '@/components/StoreContext';
+import { getCustomerOrderStatusMeta } from '@/lib/orderStatus';
 
 export default function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -50,6 +51,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
 
   const retailItems = order.items.filter((i) => i.taxClassification === 'PACKAGED_GOODS_GST');
   const restaurantItems = order.items.filter((i) => i.taxClassification === 'ECO_SEC_9_5_RESTAURANT');
+  const statusMeta = getCustomerOrderStatusMeta(order.status, order.assignedRiderName);
   const eligibleCancel = canCancelOrder(
     order.status,
     order.status === 'IN_PREPARATION' && restaurantItems.length > 0,
@@ -59,9 +61,14 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     <div className="mx-auto max-w-3xl px-4 py-8 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5F0] pb-4">
         <div>
-          <h1 className="font-display text-2xl font-black text-[#141D38]">{order.orderNumber}</h1>
-          <p className="text-xs text-[#646E88] mt-0.5">
-            Status: <strong className="text-[#15803D]">{order.status}</strong> · {order.hostelLabel} ·{' '}
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-2xl font-black text-[#141D38]">{order.orderNumber}</h1>
+            <span className={`rounded-md px-2.5 py-0.5 text-[11px] font-extrabold ${statusMeta.badgeClass}`}>
+              {statusMeta.label}
+            </span>
+          </div>
+          <p className="text-xs text-[#646E88] mt-1">
+            {statusMeta.shortNote} · {order.hostelLabel} ·{' '}
             {order.paymentMethod === 'COD' ? 'Pay at Room Door (COD)' : 'Paid Online'}
           </p>
         </div>
@@ -92,6 +99,14 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
       </div>
 
       {cancelMsg && <p className="rounded-xl border border-[#C7C3F6] bg-[#EEEDFC] p-3 text-xs font-bold text-[#4B3ED4]">{cancelMsg}</p>}
+      {(order.status === 'CANCELLED' || order.status === 'FAILED_REFUNDED') && (
+        <div className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs text-[#DC2626] space-y-1">
+          <p className="font-black uppercase tracking-wider text-[11px]">Order Cancelled</p>
+          <p className="font-bold">
+            {order.cancellationReason || 'This order was cancelled before delivery.'}
+          </p>
+        </div>
+      )}
 
       {showInvoiceModal && (
         <section aria-label="Order Tax Invoice" className="rounded-2xl border-2 border-[#141D38] bg-white p-6 space-y-4 text-xs shadow-sm">

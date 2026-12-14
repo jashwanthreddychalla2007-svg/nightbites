@@ -18,6 +18,7 @@ import {
 import { NbButton } from '@nightbite/web-ui';
 import { formatHostelRoomAddress, formatInrPaise } from '@nightbite/localization';
 import { useStore } from '@/components/StoreContext';
+import { getCustomerOrderStatusMeta } from '@/lib/orderStatus';
 import { PILOT_CAMPUS } from '@/data/catalog';
 
 export default function CustomerDashboardPage() {
@@ -60,26 +61,30 @@ export default function CustomerDashboardPage() {
           <Link href="/account"><NbButton size="sm" variant="secondary"><User className="h-3.5 w-3.5" /> Account</NbButton></Link>
         </div>
       </header>
-      {activeOrder && (
-        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#C7C3F6] bg-[#EEEDFC] p-5">
-          <div className="space-y-1">
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#4B3ED4]">
-              <Clock className="h-4 w-4" /> LIVE ORDER IN PROGRESS · {activeOrder.status}
-            </span>
-            <p className="font-display text-lg font-black text-[#141D38]">
-              {activeOrder.orderNumber} · {formatInrPaise(activeOrder.pricing.totalPayablePaise)} ({activeOrder.hostelLabel})
-            </p>
-            {activeOrder.handoverOtpPreview && (
-              <p className="text-xs font-bold text-[#141D38]">
-                Room Handover OTP: <span className="rounded bg-[#141D38] px-2 py-0.5 font-mono text-white">{activeOrder.handoverOtpPreview}</span>
+      {activeOrder && (() => {
+        const activeMeta = getCustomerOrderStatusMeta(activeOrder.status, activeOrder.assignedRiderName);
+        return (
+          <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#C7C3F6] bg-[#EEEDFC] p-5">
+            <div className="space-y-1">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#4B3ED4]">
+                <Clock className="h-4 w-4" /> LIVE ORDER IN PROGRESS · {activeMeta.label.toUpperCase()}
+              </span>
+              <p className="font-display text-lg font-black text-[#141D38]">
+                {activeOrder.orderNumber} · {formatInrPaise(activeOrder.pricing.totalPayablePaise)} ({activeOrder.hostelLabel})
               </p>
-            )}
-          </div>
-          <Link href={`/orders/${activeOrder.orderId}/track`}>
-            <NbButton size="md">Track Live Status →</NbButton>
-          </Link>
-        </section>
-      )}
+              <p className="text-xs font-semibold text-[#475069]">{activeMeta.shortNote}</p>
+              {activeOrder.handoverOtpPreview && (
+                <p className="text-xs font-bold text-[#141D38]">
+                  Room Handover OTP: <span className="rounded bg-[#141D38] px-2 py-0.5 font-mono text-white">{activeOrder.handoverOtpPreview}</span>
+                </p>
+              )}
+            </div>
+            <Link href={`/orders/${activeOrder.orderId}/track`}>
+              <NbButton size="md">Track Live Status →</NbButton>
+            </Link>
+          </section>
+        );
+      })()}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
         <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-1.5 shadow-xs">
           <p className="flex items-center gap-1.5 font-bold text-[#646E88]"><Package className="h-4 w-4 text-[#4B3ED4]" /> Total Orders</p>
@@ -135,23 +140,29 @@ export default function CustomerDashboardPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {orders.slice(0, 5).map((o) => (
-                <div key={o.orderId} className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-extrabold text-[#141D38]">{o.orderNumber} · {formatHostelRoomAddress(o)}</p>
-                    <p className="text-xs text-[#646E88]">{o.paymentMethod} · {formatInrPaise(o.pricing.totalPayablePaise)}</p>
+              {orders.slice(0, 5).map((o) => {
+                const statusMeta = getCustomerOrderStatusMeta(o.status, o.assignedRiderName);
+                return (
+                  <div key={o.orderId} className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-extrabold text-[#141D38]">{o.orderNumber} · {formatHostelRoomAddress(o)}</p>
+                      <p className="text-xs text-[#646E88]">
+                        {o.paymentMethod} · {formatInrPaise(o.pricing.totalPayablePaise)}
+                        {o.assignedRiderName ? ` · Runner: ${o.assignedRiderName}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={`rounded-lg px-2.5 py-1 text-[11px] font-extrabold ${statusMeta.badgeClass}`}>
+                        {statusMeta.label}
+                      </span>
+                      <NbButton size="sm" variant="secondary" onClick={() => reorderItems(o.items)}>
+                        <RefreshCw className="h-3 w-3" /> Reorder
+                      </NbButton>
+                      <Link href={`/orders/${o.orderId}/track`}><NbButton size="sm">Track</NbButton></Link>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-lg bg-[#F0FDF4] px-2.5 py-1 text-[11px] font-extrabold text-[#15803D]">
-                      {o.status}
-                    </span>
-                    <NbButton size="sm" variant="secondary" onClick={() => reorderItems(o.items)}>
-                      <RefreshCw className="h-3 w-3" /> Reorder
-                    </NbButton>
-                    <Link href={`/orders/${o.orderId}/track`}><NbButton size="sm">Track</NbButton></Link>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

@@ -183,10 +183,17 @@ export class DeliveriesController {
     }
 
     return this.db.withTransaction(async (client) => {
-      const delRow = await client.query<{ order_id: string; delivery_status: string; customer_note: string | null }>(
-        `SELECT d.order_id, d.delivery_status, o.customer_note
+      const delRow = await client.query<{
+        order_id: string;
+        order_status: string;
+        delivery_status: string;
+        customer_note: string | null;
+        rider_user_id: string | null;
+      }>(
+        `SELECT d.order_id, o.order_status, d.delivery_status, o.customer_note, r.user_id AS rider_user_id
          FROM deliveries d
          JOIN orders o ON o.id = d.order_id
+         LEFT JOIN riders r ON r.id = d.rider_id
          WHERE d.id = $1 FOR UPDATE`,
         [deliveryId],
       );
@@ -194,7 +201,10 @@ export class DeliveriesController {
         throw new NotFoundException({ code: 'DELIVERY_NOT_FOUND', message: 'Delivery task not found.' });
       }
       const d = delRow.rows[0]!;
-      if (d.delivery_status === 'DELIVERED') {
+      if (['CANCELLED', 'FAILED_REFUNDED'].includes(d.order_status)) {
+        throw new BadRequestException({ code: 'ORDER_CANCELLED', message: 'This order was cancelled and cannot be delivered.' });
+      }
+      if (d.delivery_status === 'DELIVERED' || d.order_status === 'DELIVERED') {
         throw new BadRequestException({ code: 'ALREADY_DELIVERED', message: 'Delivery is already marked complete.' });
       }
 
@@ -249,10 +259,21 @@ export class DeliveriesController {
          WHERE id = $1`,
         [d.order_id, Boolean(body.collectCod)],
       );
+      const actorProfileId = req.principal!.riderScopeId ? d.rider_user_id : req.principal!.userId;
       await client.query(
-        `INSERT INTO delivery_events (delivery_id, event_type, notes)
-         VALUES ($1, 'DELIVERED', $2)`,
-        [deliveryId, body.collectCod ? 'Delivered & COD collected by rider' : 'Delivered with OTP verification'],
+        `INSERT INTO delivery_events (delivery_id, event_type, notes, created_by)
+         VALUES ($1, 'DELIVERED', $2, $3)`,
+        [deliveryId, body.collectCod ? 'Delivered & COD collected by rider' : 'Delivered with OTP verification', actorProfileId ?? null],
+      );
+      await client.query(
+        `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, reason)
+         VALUES ($1, $2, 'DELIVERED', $3, $4)`,
+        [
+          d.order_id,
+          d.order_status,
+          actorProfileId ?? null,
+          body.collectCod ? 'Delivered & COD collected by rider' : 'Delivered with handover OTP verification',
+        ],
       );
       return { delivered: true, orderId: d.order_id };
     });
@@ -300,26 +321,60 @@ export class DeliveriesController {
   @Post(':deliveryId/pickup')
   @Roles('rider', 'operations_manager', 'super_admin')
   async confirmPickup(@Req() req: Request, @Param('deliveryId') deliveryId: string) {
-    const res = await this.db.query<{ order_id: string; rider_user_id: string | null }>(
-      `UPDATE deliveries d
-       SET delivery_status = 'OUT_FOR_DELIVERY', picked_up_at = NOW(), updated_at = NOW()
-       FROM riders r
-       WHERE d.id = $1 AND r.id = d.rider_id AND d.delivery_status IN ('ASSIGNED', 'PICKING_UP')
-       RETURNING d.order_id, r.user_id AS rider_user_id`,
-      [deliveryId],
-    );
-    if (res.rowCount! > 0) {
-      await this.db.query(`UPDATE orders SET order_status = 'OUT_FOR_DELIVERY', updated_at = NOW() WHERE id = $1`, [
-        res.rows[0]!.order_id,
-      ]);
-      const actorProfileId = req.principal!.riderScopeId ? res.rows[0]!.rider_user_id : req.principal!.userId;
-      await this.db.query(
+    return this.db.withTransaction(async (client) => {
+      const checkRes = await client.query<{
+        order_id: string;
+        order_status: string;
+        delivery_status: string;
+        rider_user_id: string | null;
+      }>(
+        `SELECT d.order_id, o.order_status, d.delivery_status, r.user_id AS rider_user_id
+         FROM deliveries d
+         JOIN orders o ON o.id = d.order_id
+         JOIN riders r ON r.id = d.rider_id
+         WHERE d.id = $1 FOR UPDATE`,
+        [deliveryId],
+      );
+      if (checkRes.rowCount === 0) {
+        throw new NotFoundException({ code: 'DELIVERY_NOT_FOUND', message: 'Delivery task not found.' });
+      }
+      const row = checkRes.rows[0]!;
+      if (['CANCELLED', 'DELIVERED', 'FAILED_REFUNDED'].includes(row.order_status)) {
+        throw new BadRequestException({
+          code: 'ORDER_NOT_PICKABLE',
+          message: `Cannot pick up order in ${row.order_status} state.`,
+        });
+      }
+      if (!['ASSIGNED', 'PICKING_UP'].includes(row.delivery_status)) {
+        throw new BadRequestException({
+          code: 'ALREADY_PICKED_UP',
+          message: `Pickup already recorded (${row.delivery_status}).`,
+        });
+      }
+
+      await client.query(
+        `UPDATE deliveries
+         SET delivery_status = 'OUT_FOR_DELIVERY', picked_up_at = NOW(), updated_at = NOW()
+         WHERE id = $1`,
+        [deliveryId],
+      );
+      await client.query(
+        `UPDATE orders SET order_status = 'OUT_FOR_DELIVERY', updated_at = NOW() WHERE id = $1`,
+        [row.order_id],
+      );
+      const actorProfileId = req.principal!.riderScopeId ? row.rider_user_id : req.principal!.userId;
+      await client.query(
         `INSERT INTO delivery_events (delivery_id, event_type, notes, created_by)
          VALUES ($1, 'PICKUP_CONFIRMED', 'Picked up by delivery runner', $2)`,
         [deliveryId, actorProfileId ?? null],
       );
-    }
-    return { outForDelivery: true };
+      await client.query(
+        `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, reason)
+         VALUES ($1, $2, 'OUT_FOR_DELIVERY', $3, 'Picked up by assigned delivery runner')`,
+        [row.order_id, row.order_status, actorProfileId ?? null],
+      );
+      return { outForDelivery: true };
+    });
   }
 
   @Post(':deliveryId/fail')

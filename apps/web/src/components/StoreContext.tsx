@@ -64,6 +64,13 @@ export interface CustomerSessionState {
   accessToken?: string | undefined;
 }
 
+export interface OrderTimelineEntry {
+  fromStatus?: string | null;
+  toStatus: string;
+  reason?: string | null;
+  createdAt: string;
+}
+
 export interface LocalOrderRecord {
   orderId: string;
   orderNumber: string;
@@ -89,7 +96,12 @@ export interface LocalOrderRecord {
   deliveryStatus?: string | undefined;
   assignedRiderName?: string | undefined;
   assignedRiderPhone?: string | undefined;
+  assignedAt?: string | undefined;
+  pickedUpAt?: string | undefined;
+  deliveredAt?: string | undefined;
+  cancelledAt?: string | undefined;
   cancellationReason?: string | undefined;
+  timeline?: OrderTimelineEntry[] | undefined;
   isTestOrder: boolean;
 }
 
@@ -406,6 +418,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const campusIdRef = useRef<string | undefined>(undefined);
   const roomAddressRef = useRef<CustomerRoomAddress>(roomAddress);
   roomAddressRef.current = roomAddress;
+  const seenOrderStatesRef = useRef<Map<string, { status: CustomerOrderStatus; rider?: string | undefined }> | null>(null);
 
   const apiClient = useMemo(
     () =>
@@ -492,9 +505,63 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       deliveryStatus: typeof raw.deliveryStatus === 'string' ? raw.deliveryStatus : undefined,
       assignedRiderName: typeof raw.assignedRiderName === 'string' ? raw.assignedRiderName : undefined,
       assignedRiderPhone: typeof raw.assignedRiderPhone === 'string' ? raw.assignedRiderPhone : undefined,
+      assignedAt: typeof raw.assignedAt === 'string' ? raw.assignedAt : undefined,
+      pickedUpAt: typeof raw.pickedUpAt === 'string' ? raw.pickedUpAt : undefined,
+      deliveredAt: typeof raw.deliveredAt === 'string' ? raw.deliveredAt : undefined,
+      cancelledAt: typeof raw.cancelledAt === 'string' ? raw.cancelledAt : undefined,
+      cancellationReason: typeof raw.cancellationReason === 'string' ? raw.cancellationReason : undefined,
+      timeline: Array.isArray(raw.timeline)
+        ? raw.timeline.map((t) => {
+            const entry = (t ?? {}) as Record<string, unknown>;
+            return {
+              fromStatus: typeof entry.fromStatus === 'string' ? entry.fromStatus : null,
+              toStatus: String(entry.toStatus ?? ''),
+              reason: typeof entry.reason === 'string' ? entry.reason : null,
+              createdAt: String(entry.createdAt ?? new Date().toISOString()),
+            };
+          })
+        : undefined,
       isTestOrder: false,
     };
   }, []);
+
+  const applyOrdersSnapshot = useCallback(
+    (mapped: LocalOrderRecord[]) => {
+      const prevMap = seenOrderStatesRef.current;
+      if (prevMap !== null) {
+        for (const o of mapped) {
+          const prev = prevMap.get(o.orderId);
+          if (!prev) continue;
+          if (prev.status !== o.status) {
+            if (o.status === 'READY_FOR_PICKUP') {
+              setToast(`Order #${o.orderNumber} is Ready for Pickup!`);
+            } else if (o.status === 'OUT_FOR_DELIVERY') {
+              setToast(
+                o.assignedRiderName
+                  ? `Order #${o.orderNumber} picked up by ${o.assignedRiderName} — Out for Delivery!`
+                  : `Order #${o.orderNumber} is Out for Delivery to your room!`,
+              );
+            } else if (o.status === 'DELIVERED') {
+              setToast(`Order #${o.orderNumber} Delivered! Enjoy your Nightbite order.`);
+            } else if (o.status === 'CANCELLED') {
+              setToast(`Order #${o.orderNumber} was Cancelled.`);
+            } else if (o.status === 'FAILED_REFUNDED') {
+              setToast(`Order #${o.orderNumber} could not be completed.`);
+            }
+          } else if (!prev.rider && o.assignedRiderName) {
+            setToast(`Runner ${o.assignedRiderName} assigned to #${o.orderNumber}.`);
+          }
+        }
+      }
+      const nextMap = new Map<string, { status: CustomerOrderStatus; rider?: string | undefined }>();
+      for (const o of mapped) {
+        nextMap.set(o.orderId, { status: o.status, rider: o.assignedRiderName });
+      }
+      seenOrderStatesRef.current = nextMap;
+      setOrders(mapped);
+    },
+    [setToast],
+  );
 
   const syncFromBackend = useCallback(async () => {
     try {
@@ -619,7 +686,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const mapped = ordRes.orders.map((o) =>
             mapBackendOrder(o, storedSess.fullName || 'Campus Resident', storedSess.email || storedSess.phone || 'Verified Session'),
           );
-          setOrders(mapped);
+          applyOrdersSnapshot(mapped);
         }
         if (tktRes && Array.isArray(tktRes.tickets)) {
           const mappedTkts: SupportTicketRecord[] = tktRes.tickets.map((t) => ({
@@ -644,7 +711,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch {
       setApiConnected(false);
     }
-  }, [apiClient, mapBackendOrder]);
+  }, [apiClient, mapBackendOrder, applyOrdersSnapshot]);
 
   useEffect(() => {
     const loadFromStorage = () => {
@@ -790,6 +857,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
   }, [orders]);
 
+  const hasActiveOrders = orders.some((o) => !['DELIVERED', 'CANCELLED', 'FAILED_REFUNDED'].includes(o.status));
+
+  useEffect(() => {
+    if (!hasActiveOrders || !customerTokenRef.current) return;
+    let cancelled = false;
+    const pollOrders = async () => {
+      try {
+        const ordRes = await apiClient.getMyOrders();
+        if (cancelled || !ordRes || !Array.isArray(ordRes.orders)) return;
+        let storedSess: Partial<CustomerSessionState> = {};
+        try {
+          const rawSess = localStorage.getItem(SESSION_STORAGE_KEY);
+          if (rawSess) storedSess = JSON.parse(rawSess) as Partial<CustomerSessionState>;
+        } catch { /* ignore */ }
+        const mapped = ordRes.orders.map((o) =>
+          mapBackendOrder(o, storedSess.fullName || 'Campus Resident', storedSess.email || storedSess.phone || 'Verified Session'),
+        );
+        applyOrdersSnapshot(mapped);
+      } catch { /* ignore transient poll failure */ }
+    };
+    const fastTimer = setInterval(() => {
+      void pollOrders();
+    }, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(fastTimer);
+    };
+  }, [hasActiveOrders, apiClient, mapBackendOrder, applyOrdersSnapshot]);
+
   const selectedHostel = useMemo(() => {
     return (
       hostels.find((h) => h.hostelId === roomAddress.hostelId) ??
@@ -865,6 +961,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const signOutCustomer = () => {
     customerTokenRef.current = '';
+    seenOrderStatesRef.current = null;
     setCustomerSession(DEFAULT_CUSTOMER_SESSION);
     localStorage.removeItem(SESSION_STORAGE_KEY);
     localStorage.removeItem('nb_customer_token_v1');
