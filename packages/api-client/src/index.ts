@@ -445,7 +445,18 @@ export class NightbiteApiClient {
     });
   }
 
-  riderLogin(identifier: string) {
+  demoCustomerLogin(body: { email: string; passcode: string }) {
+    return this.request<{
+      verified: boolean;
+      accessToken: string;
+      user: { id: string; email: string; fullName: string };
+    }>('/auth/demo-customer-login', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  riderLogin(identifier: string, passcode?: string) {
     return this.request<{
       verified: boolean;
       accessToken: string;
@@ -453,13 +464,15 @@ export class NightbiteApiClient {
         id: string;
         displayName: string;
         phone: string;
+        username?: string | null;
+        staffCode?: string | null;
         vehicleType: string;
         assignedHostelCode: string;
         isOnline: boolean;
       };
     }>('/auth/rider-login', {
       method: 'POST',
-      body: JSON.stringify({ identifier }),
+      body: JSON.stringify({ identifier, passcode }),
     });
   }
 
@@ -469,6 +482,8 @@ export class NightbiteApiClient {
         id: string;
         displayName: string;
         phone: string;
+        username?: string | null;
+        staffCode?: string | null;
         vehicleType: string;
         assignedHostelCode: string;
         isOnline: boolean;

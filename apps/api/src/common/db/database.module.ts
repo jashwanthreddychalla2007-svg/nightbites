@@ -1,8 +1,8 @@
-import { Global, Injectable, Module, OnModuleDestroy } from '@nestjs/common';
+import { Global, Injectable, Module, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
 
 @Injectable()
-export class DatabaseService implements OnModuleDestroy {
+export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   private readonly pool: Pool;
 
   constructor() {
@@ -15,6 +15,26 @@ export class DatabaseService implements OnModuleDestroy {
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
     });
+  }
+
+  async onModuleInit(): Promise<void> {
+    if (!process.env.DATABASE_URL) return;
+    try {
+      await this.pool.query(`
+        ALTER TABLE riders
+          ADD COLUMN IF NOT EXISTS username TEXT,
+          ADD COLUMN IF NOT EXISTS staff_code TEXT,
+          ADD COLUMN IF NOT EXISTS passcode_hash TEXT;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_riders_username_lower
+          ON riders (LOWER(username))
+          WHERE username IS NOT NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_riders_staff_code_upper
+          ON riders (UPPER(staff_code))
+          WHERE staff_code IS NOT NULL;
+      `);
+    } catch {
+      // Skip automatic column sync if database is offline during local unit tests
+    }
   }
 
   query<T extends QueryResultRow = QueryResultRow>(text: string, params: unknown[] = []): Promise<QueryResult<T>> {

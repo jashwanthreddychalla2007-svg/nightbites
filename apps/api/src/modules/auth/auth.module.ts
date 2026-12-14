@@ -17,6 +17,7 @@ import { DatabaseService } from '../../common/db/database.module.js';
 import { AuthGuard } from '../../common/guards/auth.guard.js';
 import { RateLimitGuard } from '../../common/guards/rate-limit.guard.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { verifyPasscode } from '../../common/security/passcode.js';
 
 @Controller('auth')
 export class AuthController {
@@ -248,15 +249,86 @@ export class AuthController {
     };
   }
 
+  @Post('demo-customer-login')
+  @UseGuards(RateLimitGuard)
+  async demoCustomerLogin(
+    @Body() body: { email?: string; passcode?: string },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const expectedPasscode = (process.env.DEMO_CUSTOMER_PASSCODE ?? '').trim();
+    if (!expectedPasscode) {
+      throw new ForbiddenException({
+        code: 'DEMO_LOGIN_DISABLED',
+        message: 'Customer demo sign-in is disabled; use Continue with Google.',
+      });
+    }
+
+    const email = String(body.email ?? '').trim().toLowerCase();
+    const supplied = String(body.passcode ?? '').trim();
+    const allowedEmails = (process.env.DEMO_CUSTOMER_EMAIL ?? 'demo-customer@nightbite.in')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+
+    if (!email || !supplied || !allowedEmails.includes(email)) {
+      throw new ForbiddenException({ code: 'INVALID_DEMO_CREDENTIALS', message: 'Invalid demo customer credentials.' });
+    }
+
+    const suppliedBuf = Buffer.from(supplied, 'utf8');
+    const expectedBuf = Buffer.from(expectedPasscode, 'utf8');
+    if (suppliedBuf.length !== expectedBuf.length || !timingSafeEqual(suppliedBuf, expectedBuf)) {
+      throw new ForbiddenException({ code: 'INVALID_DEMO_CREDENTIALS', message: 'Invalid demo customer credentials.' });
+    }
+
+    const fullName = 'Nightbite Demo Student';
+    const existing = await this.db.query<{ id: string }>('SELECT id FROM profiles WHERE LOWER(email) = $1 LIMIT 1', [email]);
+    let userId: string;
+    if (existing.rowCount === 0) {
+      const created = await this.db.query<{ id: string }>(
+        `INSERT INTO profiles (email, phone_e164, full_name)
+         VALUES ($1, '+919876543210', $2) RETURNING id`,
+        [email, fullName],
+      );
+      userId = created.rows[0]!.id;
+      await this.db.query('INSERT INTO user_preferences (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [userId]);
+    } else {
+      userId = existing.rows[0]!.id;
+    }
+
+    const accessToken = this.signDevJwt({
+      sub: userId,
+      roles: ['customer'],
+      aal: 'aal1',
+      exp: Math.floor(Date.now() / 1000) + 3600 * 24,
+    });
+
+    res.cookie('nb_access_token', accessToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 24 * 3600 * 1000,
+    });
+
+    return {
+      verified: true,
+      accessToken,
+      user: { id: userId, email, fullName },
+    };
+  }
+
   @Post('rider-login')
   @UseGuards(RateLimitGuard)
   async riderLogin(
-    @Body() body: { identifier?: string },
+    @Body() body: { identifier?: string; passcode?: string },
     @Res({ passthrough: true }) res: Response,
   ) {
     const raw = String(body.identifier ?? '').trim();
+    const suppliedPasscode = String(body.passcode ?? '').trim();
     if (!raw) {
-      throw new ForbiddenException({ code: 'RIDER_IDENTIFIER_REQUIRED', message: 'Enter your registered phone number or rider name.' });
+      throw new ForbiddenException({
+        code: 'RIDER_IDENTIFIER_REQUIRED',
+        message: 'Enter your assigned rider username, staff code, or phone number.',
+      });
     }
     const digits = raw.replace(/\D/g, '');
     const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
@@ -266,6 +338,9 @@ export class AuthController {
       user_id: string | null;
       display_name: string;
       phone: string;
+      username: string | null;
+      staff_code: string | null;
+      passcode_hash: string | null;
       vehicle_type: string;
       assigned_hostel_code: string;
       is_online: boolean;
@@ -273,6 +348,9 @@ export class AuthController {
       `SELECT r.id, r.user_id,
               COALESCE(r.display_name, p.full_name, 'Campus Rider') AS display_name,
               COALESCE(r.phone, p.phone_e164, '') AS phone,
+              r.username,
+              r.staff_code,
+              r.passcode_hash,
               r.vehicle_type,
               COALESCE(r.assigned_hostel_code, 'ALL') AS assigned_hostel_code,
               COALESCE(ra.is_online, TRUE) AS is_online
@@ -282,6 +360,8 @@ export class AuthController {
        WHERE r.is_active = TRUE
          AND (
            r.id::text = $1
+           OR (r.username IS NOT NULL AND LOWER(r.username) = LOWER($1))
+           OR (r.staff_code IS NOT NULL AND UPPER(r.staff_code) = UPPER($1))
            OR LOWER(COALESCE(r.display_name, p.full_name, '')) = LOWER($1)
            OR ($2 <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(r.phone, p.phone_e164, ''), '\\D', '', 'g'), 10) = $2)
          )
@@ -292,11 +372,20 @@ export class AuthController {
     if (riderRes.rowCount === 0) {
       throw new ForbiddenException({
         code: 'RIDER_NOT_FOUND',
-        message: 'No active rider found matching that phone or name. Ask Ops Admin to add you in Delivery Staff.',
+        message: 'No active rider found matching that username, staff code, or phone. Ask Admin to add you in Delivery Staff.',
       });
     }
 
     const rider = riderRes.rows[0]!;
+    if (rider.passcode_hash) {
+      if (!suppliedPasscode || !verifyPasscode(suppliedPasscode, rider.passcode_hash)) {
+        throw new ForbiddenException({
+          code: 'INVALID_RIDER_CREDENTIALS',
+          message: 'Incorrect rider username or shift passcode.',
+        });
+      }
+    }
+
     const token = this.signDevJwt({
       sub: rider.user_id ?? rider.id,
       rider_id: rider.id,
@@ -319,6 +408,8 @@ export class AuthController {
         id: rider.id,
         displayName: rider.display_name,
         phone: rider.phone,
+        username: rider.username,
+        staffCode: rider.staff_code,
         vehicleType: rider.vehicle_type,
         assignedHostelCode: rider.assigned_hostel_code,
         isOnline: rider.is_online,

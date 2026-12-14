@@ -446,14 +446,12 @@ export default function AdminPortalPage() {
     [apiBaseUrl, adminToken],
   );
 
-  // Dynamic State (hydrated from API when connected, persisted locally as fallback)
   const [hostels, setHostels] = useState<HostelDeliveryPoint[]>(INITIAL_HOSTELS);
   const [products, setProducts] = useState<CatalogProductView[]>(INITIAL_PRODUCTS);
   const [orders, setOrders] = useState<AdminOrderRow[]>([]);
   const [tickets, setTickets] = useState<AdminTicketRow[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditRow[]>([]);
 
-  // Store Controls
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [campusSuspended, setCampusSuspended] = useState(false);
   const [commissionBps, setCommissionBps] = useState(DEFAULT_PILOT_ASSUMPTIONS.defaultCommissionBps);
@@ -466,7 +464,6 @@ export default function AdminPortalPage() {
   const [manualReason, setManualReason] = useState('');
   const [weeklyHours, setWeeklyHours] = useState<WeeklyOperatingDay[]>(DEFAULT_WEEKLY_HOURS);
 
-  // Admin Ops Modules & Live Header State
   const [banners, setBanners] = useState<AdminBannerView[]>(INITIAL_BANNERS);
   const [categories, setCategories] = useState<AdminCategoryView[]>(
     ADMIN_CATEGORIES.map((c, idx) => ({ id: c.slug, slug: c.slug, name: c.name, iconName: 'tag', sortOrder: idx + 1, isActive: true })),
@@ -484,7 +481,6 @@ export default function AdminPortalPage() {
   const seenOrderIdsRef = useRef<Set<string> | null>(null);
   const riderPortalUrl = process.env.NEXT_PUBLIC_RIDER_URL ?? 'http://localhost:3002';
 
-  // Forms
   const [showAddHostelForm, setShowAddHostelForm] = useState(false);
   const [newHostelCode, setNewHostelCode] = useState('BH-15');
   const [newHostelName, setNewHostelName] = useState('');
@@ -828,30 +824,10 @@ export default function AdminPortalPage() {
       .then(async () => {
         setApiConnected(true);
         try {
-          const [hRes, pRes, cfgRes, oRes, tRes, bRes, cRes, cpRes, rRes, smRes] = await Promise.all([
-            apiClient.getAdminHostels(),
-            apiClient.getAdminProducts(),
+          const [cfgRes, smRes] = await Promise.all([
             apiClient.getStoreConfig().catch(() => null),
-            apiClient.getAdminOrders().catch(() => null),
-            apiClient.getAdminSupportTickets().catch(() => null),
-            apiClient.getAdminBanners().catch(() => null),
-            apiClient.getAdminCategories().catch(() => null),
-            apiClient.getAdminCoupons().catch(() => null),
-            apiClient.getAdminRiders().catch(() => null),
             apiClient.getSiteMedia().catch(() => null),
           ]);
-          if (hRes.hostels.length > 0) setHostels(hRes.hostels);
-          if (pRes.products.length > 0) setProducts(pRes.products as unknown as CatalogProductView[]);
-          if (oRes && Array.isArray(oRes.orders)) {
-            const mappedOrders = oRes.orders.map((o) => normalizeAdminOrder(o));
-            setOrders(mappedOrders);
-            seenOrderIdsRef.current = new Set(mappedOrders.map((o) => o.orderId));
-          }
-          if (tRes && Array.isArray(tRes.tickets)) setTickets(tRes.tickets as unknown as AdminTicketRow[]);
-          if (bRes && Array.isArray(bRes.banners) && bRes.banners.length > 0) setBanners(bRes.banners);
-          if (cRes && Array.isArray(cRes.categories) && cRes.categories.length > 0) setCategories(cRes.categories);
-          if (cpRes && Array.isArray(cpRes.coupons) && cpRes.coupons.length > 0) setCoupons(cpRes.coupons);
-          if (rRes && Array.isArray(rRes.riders)) setRiders(rRes.riders);
           if (smRes?.siteMedia) {
             setSiteMedia((prev) => ({
               ...prev,
@@ -873,12 +849,44 @@ export default function AdminPortalPage() {
               setWeeklyHours(cfgRes.weeklyHours);
             }
           }
-        } catch {
-          // Public campus health OK; admin routes await valid Staff JWT token
-        }
+        } catch { /* ignore */ }
       })
       .catch(() => setApiConnected(false));
   }, [apiClient]);
+
+  useEffect(() => {
+    if (!authorized || !apiConnected || !adminToken) return;
+    let active = true;
+    Promise.all([
+      apiClient.getAdminHostels(),
+      apiClient.getAdminProducts(),
+      apiClient.getAdminOrders().catch(() => null),
+      apiClient.getAdminSupportTickets().catch(() => null),
+      apiClient.getAdminBanners().catch(() => null),
+      apiClient.getAdminCategories().catch(() => null),
+      apiClient.getAdminCoupons().catch(() => null),
+      apiClient.getAdminRiders().catch(() => null),
+    ])
+      .then(([hRes, pRes, oRes, tRes, bRes, cRes, cpRes, rRes]) => {
+        if (!active) return;
+        if (hRes.hostels.length > 0) setHostels(hRes.hostels);
+        if (pRes.products.length > 0) setProducts(pRes.products as unknown as CatalogProductView[]);
+        if (oRes && Array.isArray(oRes.orders)) {
+          const mappedOrders = oRes.orders.map((o) => normalizeAdminOrder(o));
+          setOrders(mappedOrders);
+          seenOrderIdsRef.current = new Set(mappedOrders.map((o) => o.orderId));
+        }
+        if (tRes && Array.isArray(tRes.tickets)) setTickets(tRes.tickets as unknown as AdminTicketRow[]);
+        if (bRes && Array.isArray(bRes.banners) && bRes.banners.length > 0) setBanners(bRes.banners);
+        if (cRes && Array.isArray(cRes.categories) && cRes.categories.length > 0) setCategories(cRes.categories);
+        if (cpRes && Array.isArray(cpRes.coupons) && cpRes.coupons.length > 0) setCoupons(cpRes.coupons);
+        if (rRes && Array.isArray(rRes.riders)) setRiders(rRes.riders);
+      })
+      .catch(() => { /* handled via session guard */ });
+    return () => {
+      active = false;
+    };
+  }, [authorized, apiConnected, adminToken, apiClient]);
 
   useEffect(() => {
     if (!authorized || !apiConnected || pollIntervalSec <= 0) return;
@@ -2604,11 +2612,27 @@ export default function AdminPortalPage() {
             <RidersPanel
               riders={riders}
               hostelCodes={hostels.map((h) => h.hostelCode)}
-              onCreate={(input) => {
+              riderPortalUrl={riderPortalUrl}
+              onCreate={async (input) => {
+                if (apiConnected) {
+                  try {
+                    const res = await apiClient.createAdminRider({ ...input, isActive: true, isOnline: true });
+                    setRiders((prev) => [res.rider, ...prev]);
+                    addAudit('RIDER_CREATED', `${input.displayName} (@${res.rider.username ?? input.username}, ${input.assignedHostelCode})`);
+                    showNotice('success', `Runner ${input.displayName} (${res.rider.username ?? input.username}) onboarded for ${input.assignedHostelCode}.`);
+                    return res.rider;
+                  } catch (err) {
+                    handleApiError('Add rider', err);
+                    return undefined;
+                  }
+                }
                 const temp: AdminRiderView = {
                   id: `rider-${Date.now()}`,
                   displayName: input.displayName,
                   phone: input.phone,
+                  username: input.username,
+                  staffCode: `NB-${input.assignedHostelCode.replace(/[^A-Z0-9]/g, '')}`,
+                  hasPasscode: true,
                   vehicleType: input.vehicleType,
                   assignedHostelCode: input.assignedHostelCode,
                   isActive: true,
@@ -2616,20 +2640,27 @@ export default function AdminPortalPage() {
                   activeDeliveriesCount: 0,
                 };
                 setRiders((prev) => [temp, ...prev]);
-                addAudit('RIDER_CREATED', `${input.displayName} (${input.assignedHostelCode})`);
+                addAudit('RIDER_CREATED', `${input.displayName} (@${input.username}, ${input.assignedHostelCode})`);
                 showNotice('success', `Runner ${input.displayName} onboarded.`);
-                if (apiConnected) {
-                  apiClient
-                    .createAdminRider({ ...input, isActive: true, isOnline: true })
-                    .then((res) => setRiders((prev) => prev.map((r) => (r.id === temp.id ? res.rider : r))))
-                    .catch((err) => handleApiError('Add rider', err));
-                }
+                return temp;
               }}
-              onUpdate={(id, patch) => {
-                setRiders((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-                addAudit('RIDER_UPDATED', `${id} ${JSON.stringify(patch)}`);
+              onUpdate={async (id, patch) => {
+                const { passcode: nextPasscode, ...restPatch } = patch;
+                setRiders((prev) =>
+                  prev.map((r) =>
+                    r.id === id
+                      ? { ...r, ...restPatch, hasPasscode: nextPasscode ? true : Boolean(r.hasPasscode) }
+                      : r,
+                  ),
+                );
+                addAudit('RIDER_UPDATED', `${id} (${patch.assignedHostelCode ?? (patch.passcode ? 'passcode_reset' : 'status')})`);
                 if (apiConnected) {
-                  apiClient.updateAdminRider(id, patch).catch((err) => handleApiError('Update rider', err));
+                  try {
+                    await apiClient.updateAdminRider(id, patch);
+                    showNotice('success', patch.passcode ? 'Rider passcode updated cleanly.' : 'Rider record updated.');
+                  } catch (err) {
+                    handleApiError('Update rider', err);
+                  }
                 }
               }}
             />

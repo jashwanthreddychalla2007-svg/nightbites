@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -15,6 +16,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import { randomInt } from 'node:crypto';
 import {
   adminBannerSchema,
   adminCategorySchema,
@@ -33,6 +35,7 @@ import { loadStoreConfigSnapshot } from '../../common/db/store-config.helper.js'
 import { AuthGuard } from '../../common/guards/auth.guard.js';
 import { Roles, RolesGuard } from '../../common/guards/roles.guard.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
+import { hashPasscode } from '../../common/security/passcode.js';
 
 @Controller('admin')
 @UseGuards(AuthGuard, RolesGuard)
@@ -821,6 +824,9 @@ export class AdminController {
       `SELECT r.id,
               COALESCE(r.display_name, p.full_name, 'Campus Rider') AS "displayName",
               COALESCE(r.phone, p.phone_e164, '') AS phone,
+              r.username,
+              r.staff_code AS "staffCode",
+              (r.passcode_hash IS NOT NULL) AS "hasPasscode",
               r.vehicle_type AS "vehicleType",
               COALESCE(r.assigned_hostel_code, 'ALL') AS "assignedHostelCode",
               r.is_active AS "isActive",
@@ -846,11 +852,26 @@ export class AdminController {
       if (!campusId) {
         throw new BadRequestException({ code: 'NO_CAMPUS', message: 'No active campus configured.' });
       }
+      const hostelUpper = body.assignedHostelCode.toUpperCase();
+      const hostelSlug = hostelUpper.toLowerCase().replace(/[^a-z0-9]/g, '') || 'all';
+      const nameSlug = body.displayName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'runner';
+      const username = (body.username?.trim().toLowerCase() || `${hostelSlug}.${nameSlug}.${randomInt(10, 99)}`).slice(0, 40);
+      const staffCode = (body.staffCode?.trim().toUpperCase() || `NB-${hostelUpper.replace(/[^A-Z0-9]/g, '')}-${randomInt(100, 999)}`).slice(0, 32);
+      const passcodeHash = body.passcode ? hashPasscode(body.passcode) : null;
+
+      const existingHandle = await client.query<{ id: string }>(
+        `SELECT id FROM riders WHERE LOWER(username) = LOWER($1) OR UPPER(staff_code) = UPPER($2) LIMIT 1`,
+        [username, staffCode],
+      );
+      if (existingHandle.rowCount! > 0) {
+        throw new ConflictException({ code: 'RIDER_USERNAME_TAKEN', message: `Username "${username}" is already assigned to another rider.` });
+      }
+
       const rRes = await client.query<{ id: string }>(
-        `INSERT INTO riders (campus_id, vehicle_type, is_active, display_name, phone, assigned_hostel_code)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO riders (campus_id, vehicle_type, is_active, display_name, phone, assigned_hostel_code, username, staff_code, passcode_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING id`,
-        [campusId, body.vehicleType, body.isActive, body.displayName, body.phone, body.assignedHostelCode.toUpperCase()],
+        [campusId, body.vehicleType, body.isActive, body.displayName, body.phone, hostelUpper, username, staffCode, passcodeHash],
       );
       const riderId = rRes.rows[0]!.id;
       await client.query(
@@ -859,10 +880,19 @@ export class AdminController {
          ON CONFLICT (rider_id) DO UPDATE SET is_online = EXCLUDED.is_online`,
         [riderId, body.isOnline],
       );
+      const safeAuditDiff = {
+        displayName: body.displayName,
+        phone: body.phone,
+        username,
+        staffCode,
+        assignedHostelCode: hostelUpper,
+        vehicleType: body.vehicleType,
+        hasPasscode: Boolean(passcodeHash),
+      };
       await client.query(
         `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
          VALUES ($1, 'RIDER_CREATED', 'rider', $2, $3, $4::jsonb)`,
-        [req.principal!.userId, riderId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+        [req.principal!.userId, riderId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(safeAuditDiff)],
       );
       return {
         created: true,
@@ -870,8 +900,11 @@ export class AdminController {
           id: riderId,
           displayName: body.displayName,
           phone: body.phone,
+          username,
+          staffCode,
+          hasPasscode: Boolean(passcodeHash),
           vehicleType: body.vehicleType,
-          assignedHostelCode: body.assignedHostelCode.toUpperCase(),
+          assignedHostelCode: hostelUpper,
           isActive: body.isActive,
           isOnline: body.isOnline,
           activeDeliveriesCount: 0,
@@ -885,15 +918,41 @@ export class AdminController {
   async updateRider(
     @Req() req: Request,
     @Param('riderId') riderId: string,
-    @Body() body: { isActive?: boolean; isOnline?: boolean; assignedHostelCode?: string; vehicleType?: 'ON_FOOT' | 'BICYCLE' | 'SCOOTER' },
+    @Body()
+    body: {
+      isActive?: boolean;
+      isOnline?: boolean;
+      assignedHostelCode?: string;
+      vehicleType?: 'ON_FOOT' | 'BICYCLE' | 'SCOOTER';
+      username?: string;
+      passcode?: string;
+    },
   ) {
+    const cleanUsername = body.username?.trim().toLowerCase() ?? null;
+    if (cleanUsername) {
+      const conflict = await this.db.query<{ id: string }>(
+        `SELECT id FROM riders WHERE LOWER(username) = LOWER($1) AND id <> $2 LIMIT 1`,
+        [cleanUsername, riderId],
+      );
+      if (conflict.rowCount! > 0) {
+        throw new ConflictException({ code: 'RIDER_USERNAME_TAKEN', message: `Username "${cleanUsername}" is already in use.` });
+      }
+    }
+    const cleanPasscode = body.passcode?.trim() ?? '';
+    if (cleanPasscode && cleanPasscode.length < 6) {
+      throw new BadRequestException({ code: 'PASSCODE_TOO_SHORT', message: 'Rider passcode must be at least 6 characters.' });
+    }
+    const newHash = cleanPasscode ? hashPasscode(cleanPasscode) : null;
+
     await this.db.query(
       `UPDATE riders
        SET is_active = COALESCE($2, is_active),
            assigned_hostel_code = COALESCE($3, assigned_hostel_code),
-           vehicle_type = COALESCE($4, vehicle_type)
+           vehicle_type = COALESCE($4, vehicle_type),
+           username = COALESCE($5, username),
+           passcode_hash = COALESCE($6, passcode_hash)
        WHERE id = $1`,
-      [riderId, body.isActive ?? null, body.assignedHostelCode?.toUpperCase() ?? null, body.vehicleType ?? null],
+      [riderId, body.isActive ?? null, body.assignedHostelCode?.toUpperCase() ?? null, body.vehicleType ?? null, cleanUsername, newHash],
     );
     if (body.isOnline !== undefined) {
       await this.db.query(
@@ -903,12 +962,20 @@ export class AdminController {
         [riderId, body.isOnline],
       );
     }
+    const safePatch = {
+      isActive: body.isActive,
+      isOnline: body.isOnline,
+      assignedHostelCode: body.assignedHostelCode?.toUpperCase(),
+      vehicleType: body.vehicleType,
+      username: cleanUsername ?? undefined,
+      passcodeReset: Boolean(newHash),
+    };
     await this.db.query(
       `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
        VALUES ($1, 'RIDER_UPDATED', 'rider', $2, $3, $4::jsonb)`,
-      [req.principal!.userId, riderId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+      [req.principal!.userId, riderId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(safePatch)],
     );
-    return { updated: true };
+    return { updated: true, hasPasscode: newHash ? true : undefined };
   }
 
   @Post('emergency-suspension')
@@ -1169,7 +1236,13 @@ export class AdminController {
          FROM riders r
          LEFT JOIN profiles p ON p.id = r.user_id
          WHERE r.is_active = TRUE
-           AND (r.id::text = $1 OR LOWER(COALESCE(r.display_name, p.full_name, '')) = LOWER($1) OR COALESCE(r.phone, p.phone_e164, '') = $1)
+           AND (
+             r.id::text = $1
+             OR (r.username IS NOT NULL AND LOWER(r.username) = LOWER($1))
+             OR (r.staff_code IS NOT NULL AND UPPER(r.staff_code) = UPPER($1))
+             OR LOWER(COALESCE(r.display_name, p.full_name, '')) = LOWER($1)
+             OR COALESCE(r.phone, p.phone_e164, '') = $1
+           )
          LIMIT 1`,
         [cleanRiderKey],
       );

@@ -53,6 +53,8 @@ export class DeliveriesController {
       `SELECT r.id,
               COALESCE(r.display_name, p.full_name, 'Campus Rider') AS "displayName",
               COALESCE(r.phone, p.phone_e164, '') AS phone,
+              r.username,
+              r.staff_code AS "staffCode",
               r.vehicle_type AS "vehicleType",
               COALESCE(r.assigned_hostel_code, 'ALL') AS "assignedHostelCode",
               COALESCE(ra.is_online, TRUE) AS "isOnline"

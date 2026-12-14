@@ -283,6 +283,15 @@ export const adminRiderSchema = z
   .object({
     displayName: z.string().trim().min(2).max(100),
     phone: z.string().trim().min(8).max(20),
+    username: z
+      .string()
+      .trim()
+      .min(3)
+      .max(40)
+      .regex(/^[a-zA-Z0-9._@-]+$/, 'Use letters, numbers, dots, underscores, @ or hyphens.')
+      .optional(),
+    passcode: z.string().trim().min(6).max(64).optional(),
+    staffCode: z.string().trim().min(3).max(32).optional(),
     vehicleType: z.enum(['ON_FOOT', 'BICYCLE', 'SCOOTER']).default('ON_FOOT'),
     assignedHostelCode: z.string().trim().min(2).max(20).default('ALL'),
     isActive: z.boolean().default(true),

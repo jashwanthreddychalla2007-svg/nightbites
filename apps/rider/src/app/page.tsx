@@ -36,6 +36,8 @@ interface RiderProfile {
   id: string;
   displayName: string;
   phone: string;
+  username?: string | null;
+  staffCode?: string | null;
   vehicleType: string;
   assignedHostelCode: string;
   isOnline: boolean;
@@ -249,7 +251,7 @@ export default function RiderPortalPage() {
     setAuthError(null);
     setAuthBusy(true);
     try {
-      const res = await apiClient.riderLogin(identifier.trim());
+      const res = await apiClient.riderLogin(identifier.trim(), pinCode.trim() || undefined);
       setToken(res.accessToken);
       setRider(res.rider);
       seenDeliveryIdsRef.current = null;
@@ -344,7 +346,7 @@ export default function RiderPortalPage() {
             <form onSubmit={handleLogin} className="space-y-4 text-sm">
               <div>
                 <label htmlFor="rider-identifier" className="block text-xs font-bold mb-1">
-                  Phone Number / Rider Name *
+                  Username / Staff Code / Phone *
                 </label>
                 <div className="relative">
                   <User className="h-4 w-4 text-[#646E88] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -355,7 +357,7 @@ export default function RiderPortalPage() {
                     autoComplete="username"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="e.g. +9198XXXXXXXX or runner name"
+                    placeholder="e.g. bh13.runner1 or +9198XXXXXXXX"
                     className="w-full rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] pl-10 pr-3 py-2.5 text-sm text-[#141D38] placeholder:text-[#646E88]"
                   />
                 </div>
@@ -363,17 +365,18 @@ export default function RiderPortalPage() {
 
               <div>
                 <label htmlFor="rider-pin" className="block text-xs font-bold mb-1">
-                  Shift PIN / Access Code (Optional)
+                  Shift Passcode *
                 </label>
                 <div className="relative">
                   <Lock className="h-4 w-4 text-[#646E88] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     id="rider-pin"
                     type={showPin ? 'text' : 'password'}
+                    required
                     autoComplete="current-password"
                     value={pinCode}
                     onChange={(e) => setPinCode(e.target.value)}
-                    placeholder="Enter PIN if assigned"
+                    placeholder="Enter Admin-assigned passcode"
                     className="w-full rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] pl-10 pr-10 py-2.5 text-sm text-[#141D38] placeholder:text-[#646E88]"
                   />
                   <button
@@ -416,7 +419,7 @@ export default function RiderPortalPage() {
   const codPendingTotalPaise = codPendingTasks.reduce((s, d) => s + d.totalPayablePaise, 0);
   const unreadNotifsCount = notifications.filter((n) => n.unread).length;
   const visibleNotifications = notifFilter === 'unread' ? notifications.filter((n) => n.unread) : notifications;
-  const staffCode = `NB-DLV-${rider.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`;
+  const staffCode = rider.staffCode || `NB-DLV-${rider.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`;
 
   const navItems: Array<{ id: RiderTab; label: string; badge?: number; icon: React.ReactNode }> = [
     { id: 'home', label: 'Dashboard', icon: <Home className="h-4 w-4" /> },

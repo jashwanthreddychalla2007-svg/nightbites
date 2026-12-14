@@ -47,8 +47,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [query, setQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
-
-  // Local modal state
   const [draftHostelId, setDraftHostelId] = useState(selectedHostel.hostelId);
   const [draftBlockCode, setDraftBlockCode] = useState(roomAddress.blockCode);
   const [draftRoomNo, setDraftRoomNo] = useState(roomAddress.roomNumber);
@@ -502,21 +500,36 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <p className="font-bold text-[#141D38]">Store &amp; Account</p>
             <Link href="/snacks" className="block font-semibold text-[#141D38] hover:text-[#4B3ED4] hover:underline">Our Snacks &amp; Pantry</Link>
             <Link href="/fresh-meals" className="block font-semibold text-[#4B3ED4] hover:underline">Order from Canteen</Link>
+            <Link href="/offers" className="block hover:underline">Campus Offers</Link>
+            <Link href="/combos" className="block hover:underline">Study Combos</Link>
+            <Link href="/favorites" className="block hover:underline">Favorites</Link>
+            <Link href="/cart" className="block hover:underline">Shopping Bag</Link>
             <Link href="/dashboard" className="block hover:underline">Customer Dashboard</Link>
             <Link href="/orders" className="block hover:underline">Track Orders</Link>
             <Link href="/account" className="block hover:underline">Account &amp; Privacy</Link>
-            <Link href="/support" className="block hover:underline">Support &amp; Grievances</Link>
+            <Link href="/service-areas" className="block hover:underline">Service Areas</Link>
           </div>
           <div className="md:col-span-5 space-y-2">
-            <p className="font-bold text-[#141D38]">Categories &amp; Policies</p>
+            <p className="font-bold text-[#141D38]">Categories, Help &amp; Policies</p>
             <div className="grid grid-cols-2 gap-1.5">
               {(categories.length > 0 ? categories : CATEGORIES).map((c) => (
                 <Link key={c.slug} href={`/categories/${c.slug}`} className="hover:underline">
                   {c.name}
                 </Link>
               ))}
+              <Link href="/about" className="hover:underline">About Nightbite</Link>
+              <Link href="/faq" className="hover:underline">FAQ</Link>
+              <Link href="/contact" className="hover:underline">Contact Us</Link>
+              <Link href="/support" className="hover:underline">Support &amp; Grievances</Link>
+              <Link href="/partner-registration" className="hover:underline">Canteen Partners</Link>
               <Link href="/privacy-policy" className="hover:underline">Privacy Policy</Link>
               <Link href="/terms-and-conditions" className="hover:underline">Terms &amp; Conditions</Link>
+              <Link href="/refund-policy" className="hover:underline">Refund Policy</Link>
+              <Link href="/cancellation-policy" className="hover:underline">Cancellation Policy</Link>
+              <Link href="/delivery-policy" className="hover:underline">Delivery Policy</Link>
+              <Link href="/cookie-policy" className="hover:underline">Cookie Policy</Link>
+              <Link href="/account-deletion" className="hover:underline">Account Deletion</Link>
+              <Link href="/accessibility" className="hover:underline">Accessibility</Link>
             </div>
           </div>
         </div>

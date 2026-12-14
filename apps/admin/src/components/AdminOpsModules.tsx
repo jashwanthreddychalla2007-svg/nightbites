@@ -3,12 +3,18 @@
 import React, { useState } from 'react';
 import {
   BarChart3,
+  Check,
   ClipboardList,
+  Copy,
   Download,
+  Eye,
+  EyeOff,
   Image as ImageIcon,
+  KeyRound,
   Layers,
   Plus,
   Search,
+  Sparkles,
   Tag,
   Trash2,
   UserCheck,
@@ -267,68 +273,246 @@ export function CategoriesPanel({
 export function RidersPanel({
   riders,
   hostelCodes,
+  riderPortalUrl,
   onCreate,
   onUpdate,
 }: {
   riders: AdminRiderView[];
   hostelCodes: string[];
-  onCreate: (input: { displayName: string; phone: string; vehicleType: 'ON_FOOT' | 'BICYCLE' | 'SCOOTER'; assignedHostelCode: string }) => void;
-  onUpdate: (id: string, patch: Partial<AdminRiderView>) => void;
+  riderPortalUrl: string;
+  onCreate: (input: {
+    displayName: string;
+    phone: string;
+    username: string;
+    passcode: string;
+    vehicleType: 'ON_FOOT' | 'BICYCLE' | 'SCOOTER';
+    assignedHostelCode: string;
+  }) => Promise<AdminRiderView | void> | void;
+  onUpdate: (
+    id: string,
+    patch: Partial<AdminRiderView> & { username?: string; passcode?: string },
+  ) => Promise<void> | void;
 }) {
+  const defaultHostel = hostelCodes[0] ?? 'BH13';
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
+  const [assignedHostelCode, setAssignedHostelCode] = useState(defaultHostel);
+  const [username, setUsername] = useState('');
+  const [passcode, setPasscode] = useState('');
+  const [showPasscode, setShowPasscode] = useState(true);
   const [vehicleType, setVehicleType] = useState<'ON_FOOT' | 'BICYCLE' | 'SCOOTER'>('ON_FOOT');
-  const [assignedHostelCode, setAssignedHostelCode] = useState('ALL');
+  const [creating, setCreating] = useState(false);
+  const [issuedCreds, setIssuedCreds] = useState<{
+    displayName: string;
+    username: string;
+    passcode: string;
+    staffCode: string;
+    assignedHostelCode: string;
+  } | null>(null);
+  const [copiedCreds, setCopiedCreds] = useState(false);
+  const [resetRiderId, setResetRiderId] = useState<string | null>(null);
+  const [resetPasscodeDraft, setResetPasscodeDraft] = useState('');
+
+  const buildHostelUsername = (hostel: string, name: string) => {
+    const hSlug = hostel.toLowerCase().replace(/[^a-z0-9]/g, '') || 'campus';
+    const nSlug = name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) || 'rider';
+    const suffix = String(Math.floor(10 + Math.random() * 89));
+    return `${hSlug}.${nSlug}${suffix}`;
+  };
+
+  const generateRandomPasscode = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = 'NB-';
+    for (let i = 0; i < 6; i += 1) {
+      code += chars[Math.floor(Math.random() * chars.length)] ?? '7';
+    }
+    return code;
+  };
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs">
-        <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
-          <UserCheck className="h-5 w-5 text-[#4B3ED4]" /> Delivery Staff &amp; Runners
-        </h2>
-        <p className="text-xs text-[#646E88] mt-0.5">
-          Onboard hostel delivery runners, assign hostel coverage, and monitor on-duty availability.
-        </p>
+      <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs space-y-4">
+        <div>
+          <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
+            <UserCheck className="h-5 w-5 text-[#4B3ED4]" /> Delivery Staff &amp; Hostel Rider Credentials
+          </h2>
+          <p className="text-xs text-[#646E88] mt-0.5">
+            Create hostel-assigned delivery accounts with unique usernames and hashed shift passcodes for {riderPortalUrl}.
+          </p>
+        </div>
 
         <form
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            if (!displayName.trim() || !phone.trim()) return;
-            onCreate({ displayName: displayName.trim(), phone: phone.trim(), vehicleType, assignedHostelCode });
-            setDisplayName('');
-            setPhone('');
+            if (!displayName.trim() || !phone.trim() || creating) return;
+            const resolvedUsername = (username.trim() || buildHostelUsername(assignedHostelCode, displayName)).toLowerCase();
+            const resolvedPasscode = passcode.trim() || generateRandomPasscode();
+            if (resolvedPasscode.length < 6) return;
+            setCreating(true);
+            try {
+              const created = await onCreate({
+                displayName: displayName.trim(),
+                phone: phone.trim(),
+                username: resolvedUsername,
+                passcode: resolvedPasscode,
+                vehicleType,
+                assignedHostelCode,
+              });
+              setIssuedCreds({
+                displayName: displayName.trim(),
+                username: created?.username ?? resolvedUsername,
+                passcode: resolvedPasscode,
+                staffCode: created?.staffCode ?? `NB-${assignedHostelCode.replace(/[^A-Z0-9]/g, '')}`,
+                assignedHostelCode,
+              });
+              setDisplayName('');
+              setPhone('');
+              setUsername('');
+              setPasscode('');
+            } finally {
+              setCreating(false);
+            }
           }}
-          className="mt-4 grid gap-3 sm:grid-cols-5 text-xs items-end"
+          className="grid gap-3 sm:grid-cols-6 text-xs items-end"
         >
           <div>
-            <label className="block font-bold mb-1">Rider Name</label>
-            <input required value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="e.g. Rohit Kumar" className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
-          </div>
-          <div>
-            <label className="block font-bold mb-1">Phone</label>
-            <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98..." className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" />
-          </div>
-          <div>
-            <label className="block font-bold mb-1">Mode</label>
-            <select value={vehicleType} onChange={(e) => setVehicleType(e.target.value as 'ON_FOOT' | 'BICYCLE' | 'SCOOTER')} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2">
-              <option value="ON_FOOT">On Foot (Hostel Block)</option>
-              <option value="BICYCLE">Bicycle</option>
-              <option value="SCOOTER">Scooter / EV</option>
-            </select>
-          </div>
-          <div>
-            <label className="block font-bold mb-1">Assigned Hostel</label>
-            <select value={assignedHostelCode} onChange={(e) => setAssignedHostelCode(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2">
-              <option value="ALL">ALL HOSTELS</option>
+            <label className="block font-bold mb-1">Assigned Hostel *</label>
+            <select
+              value={assignedHostelCode}
+              onChange={(e) => {
+                const nextHostel = e.target.value;
+                setAssignedHostelCode(nextHostel);
+                if (displayName.trim() && !username.trim()) {
+                  setUsername(buildHostelUsername(nextHostel, displayName));
+                }
+              }}
+              className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-bold"
+            >
               {hostelCodes.map((code) => (
                 <option key={code} value={code}>{code}</option>
               ))}
+              <option value="ALL">ALL HOSTELS</option>
             </select>
           </div>
-          <NbButton type="submit" size="sm">
-            <Plus className="h-3.5 w-3.5" /> Add Rider
-          </NbButton>
+          <div>
+            <label className="block font-bold mb-1">Rider Full Name *</label>
+            <input
+              required
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              placeholder="e.g. Rohit Kumar"
+              className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block font-bold mb-1">Phone Number *</label>
+            <input
+              required
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+91 98..."
+              className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2"
+            />
+          </div>
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="font-bold">Username *</label>
+              <button
+                type="button"
+                onClick={() => setUsername(buildHostelUsername(assignedHostelCode, displayName || 'runner'))}
+                className="text-[10px] font-extrabold text-[#4B3ED4] hover:underline cursor-pointer inline-flex items-center gap-0.5"
+              >
+                <Sparkles className="h-3 w-3" /> Auto
+              </button>
+            </div>
+            <input
+              required
+              value={username}
+              onChange={(e) => setUsername(e.target.value.toLowerCase())}
+              placeholder="bh13.runner1"
+              className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-mono"
+            />
+          </div>
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="font-bold">Passcode (min 6) *</label>
+              <button
+                type="button"
+                onClick={() => setPasscode(generateRandomPasscode())}
+                className="text-[10px] font-extrabold text-[#4B3ED4] hover:underline cursor-pointer inline-flex items-center gap-0.5"
+              >
+                <KeyRound className="h-3 w-3" /> Generate
+              </button>
+            </div>
+            <div className="relative">
+              <input
+                required
+                minLength={6}
+                type={showPasscode ? 'text' : 'password'}
+                value={passcode}
+                onChange={(e) => setPasscode(e.target.value)}
+                placeholder="NB-482910"
+                className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] pl-3 pr-8 py-2 font-mono"
+              />
+              <button
+                type="button"
+                aria-label="Toggle passcode visibility"
+                onClick={() => setShowPasscode((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#646E88] cursor-pointer"
+              >
+                {showPasscode ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+          </div>
+          <div className="flex gap-2 items-end">
+            <div className="flex-1">
+              <label className="block font-bold mb-1">Mode</label>
+              <select
+                value={vehicleType}
+                onChange={(e) => setVehicleType(e.target.value as 'ON_FOOT' | 'BICYCLE' | 'SCOOTER')}
+                className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-2.5 py-2"
+              >
+                <option value="ON_FOOT">On Foot</option>
+                <option value="BICYCLE">Bicycle</option>
+                <option value="SCOOTER">Scooter</option>
+              </select>
+            </div>
+            <NbButton type="submit" size="sm" disabled={creating}>
+              <Plus className="h-3.5 w-3.5" /> {creating ? 'Saving...' : 'Create'}
+            </NbButton>
+          </div>
         </form>
+
+        {issuedCreds && (
+          <div className="rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4] p-4 text-xs flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <p className="font-extrabold text-[#15803D]">
+                Rider Credentials Ready — Share Privately with {issuedCreds.displayName} ({issuedCreds.assignedHostelCode})
+              </p>
+              <p className="font-mono text-[#141D38]">
+                Portal: <strong>{riderPortalUrl}</strong> · Username: <strong>{issuedCreds.username}</strong> · Passcode: <strong>{issuedCreds.passcode}</strong> · Staff Code: <strong>{issuedCreds.staffCode}</strong>
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <NbButton
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  const text = `Nightbite Rider Login\nPortal: ${riderPortalUrl}\nHostel: ${issuedCreds.assignedHostelCode}\nUsername: ${issuedCreds.username}\nPasscode: ${issuedCreds.passcode}`;
+                  void navigator.clipboard?.writeText(text);
+                  setCopiedCreds(true);
+                  setTimeout(() => setCopiedCreds(false), 2000);
+                }}
+              >
+                {copiedCreds ? <Check className="h-3.5 w-3.5 text-[#15803D]" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedCreds ? 'Copied' : 'Copy Credentials'}
+              </NbButton>
+              <NbButton size="sm" variant="secondary" onClick={() => setIssuedCreds(null)}>
+                Dismiss
+              </NbButton>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="rounded-2xl border border-[#E2E5F0] bg-white overflow-x-auto text-xs shadow-xs">
@@ -336,9 +520,9 @@ export function RidersPanel({
           <thead className="border-b bg-[#F8F9FC]">
             <tr>
               <th className="p-3">Runner</th>
+              <th className="p-3">Username / Staff Code</th>
               <th className="p-3">Phone</th>
-              <th className="p-3">Mode</th>
-              <th className="p-3">Hostel</th>
+              <th className="p-3">Assigned Hostel</th>
               <th className="p-3">Duty Status</th>
               <th className="p-3">Actions</th>
             </tr>
@@ -349,22 +533,85 @@ export function RidersPanel({
             ) : (
               riders.map((r) => (
                 <tr key={r.id}>
-                  <td className="p-3 font-extrabold text-[#141D38]">{r.displayName}</td>
+                  <td className="p-3">
+                    <p className="font-extrabold text-[#141D38]">{r.displayName}</p>
+                    <p className="text-[10px] text-[#646E88]">{r.vehicleType} · {r.hasPasscode ? 'Passcode protected' : 'Legacy phone login'}</p>
+                  </td>
+                  <td className="p-3 font-mono">
+                    <p className="font-bold text-[#4B3ED4]">{r.username ? `@${r.username}` : 'Unset'}</p>
+                    {r.staffCode && <p className="text-[10px] text-[#646E88]">{r.staffCode}</p>}
+                  </td>
                   <td className="p-3 font-mono">{r.phone}</td>
-                  <td className="p-3">{r.vehicleType}</td>
-                  <td className="p-3 font-bold">{r.assignedHostelCode}</td>
+                  <td className="p-3">
+                    <select
+                      aria-label={`Hostel for ${r.displayName}`}
+                      value={r.assignedHostelCode}
+                      onChange={(e) => void onUpdate(r.id, { assignedHostelCode: e.target.value })}
+                      className="rounded-lg border border-[#E2E5F0] bg-[#F8F9FC] px-2 py-1 text-xs font-bold"
+                    >
+                      {hostelCodes.map((code) => (
+                        <option key={code} value={code}>{code}</option>
+                      ))}
+                      <option value="ALL">ALL</option>
+                    </select>
+                  </td>
                   <td className="p-3">
                     <span className={`rounded px-2 py-0.5 text-[10px] font-black ${r.isOnline ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#F3F4F6] text-[#646E88]'}`}>
                       {r.isOnline ? 'ON DUTY' : 'OFFLINE'}
                     </span>
                   </td>
-                  <td className="p-3 flex gap-2">
-                    <NbButton size="sm" variant="secondary" onClick={() => onUpdate(r.id, { isOnline: !r.isOnline })}>
-                      {r.isOnline ? 'Set Offline' : 'Set On Duty'}
-                    </NbButton>
-                    <NbButton size="sm" variant={r.isActive ? 'secondary' : 'danger'} onClick={() => onUpdate(r.id, { isActive: !r.isActive })}>
-                      {r.isActive ? 'Active' : 'Suspended'}
-                    </NbButton>
+                  <td className="p-3">
+                    <div className="flex flex-wrap gap-1.5 items-center">
+                      <NbButton size="sm" variant="secondary" onClick={() => void onUpdate(r.id, { isOnline: !r.isOnline })}>
+                        {r.isOnline ? 'Set Offline' : 'Set On Duty'}
+                      </NbButton>
+                      <NbButton size="sm" variant={r.isActive ? 'secondary' : 'danger'} onClick={() => void onUpdate(r.id, { isActive: !r.isActive })}>
+                        {r.isActive ? 'Active' : 'Suspended'}
+                      </NbButton>
+                      {resetRiderId === r.id ? (
+                        <div className="flex items-center gap-1">
+                          <input
+                            value={resetPasscodeDraft}
+                            onChange={(e) => setResetPasscodeDraft(e.target.value)}
+                            placeholder="New passcode (6+)"
+                            className="w-32 rounded-lg border border-[#E2E5F0] bg-[#F4F5FA] px-2 py-1 font-mono"
+                          />
+                          <NbButton
+                            size="sm"
+                            onClick={async () => {
+                              const nextCode = resetPasscodeDraft.trim() || generateRandomPasscode();
+                              if (nextCode.length < 6) return;
+                              await onUpdate(r.id, { passcode: nextCode });
+                              setIssuedCreds({
+                                displayName: r.displayName,
+                                username: r.username ?? r.phone,
+                                passcode: nextCode,
+                                staffCode: r.staffCode ?? `NB-${r.assignedHostelCode}`,
+                                assignedHostelCode: r.assignedHostelCode,
+                              });
+                              setResetRiderId(null);
+                              setResetPasscodeDraft('');
+                            }}
+                          >
+                            Save
+                          </NbButton>
+                          <button type="button" onClick={() => setResetRiderId(null)} className="text-[11px] text-[#646E88] hover:underline px-1 cursor-pointer">
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <NbButton
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setResetRiderId(r.id);
+                            setResetPasscodeDraft(generateRandomPasscode());
+                          }}
+                        >
+                          <KeyRound className="h-3 w-3" /> Reset Passcode
+                        </NbButton>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))

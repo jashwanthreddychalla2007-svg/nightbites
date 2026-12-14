@@ -37,8 +37,11 @@ function GoogleLoginContent() {
   const [verifiedAccessToken, setVerifiedAccessToken] = useState<string>('');
   const [oauthVerified, setOauthVerified] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
+  const [showDemoForm, setShowDemoForm] = useState(false);
+  const [demoEmail, setDemoEmail] = useState('');
+  const [demoPasscode, setDemoPasscode] = useState('');
+  const [demoBusy, setDemoBusy] = useState(false);
 
-  // Strict empty defaults after login so nothing dummy/pre-selected is forced
   const [hostelId, setHostelId] = useState('');
   const selectedH = activeHostels.find((h) => h.hostelId === hostelId);
   const activeBlocks = (selectedH?.blocks ?? []).filter((b) => b.isActive);
@@ -70,7 +73,6 @@ function GoogleLoginContent() {
     setOauthError(null);
     setGoogleEmail(emailClaim);
     setFullName(nameClaim);
-    // Reset address fields on fresh Google sign-in so user explicitly selects Hostel, Block & Room
     setHostelId('');
     setBlockCode('');
     setRoomNumber('');
@@ -85,13 +87,10 @@ function GoogleLoginContent() {
         if (authRes.accessToken) {
           setVerifiedAccessToken(authRes.accessToken);
         }
-      } catch {
-        // Fallback if backend temporarily unreachable
-      }
+      } catch { /* ignore */ }
     }
   }, []);
 
-  // Handle Google OAuth / Supabase callback tokens & errors in URL
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -249,7 +248,7 @@ function GoogleLoginContent() {
                 }}
                 className="space-y-3 rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] p-4 text-sm"
               >
-                <p className="text-xs font-extrabold text-[#141D38]">GOOGLE ACCOUNT DETAILS (PREVIEW FALLBACK)</p>
+                <p className="text-xs font-extrabold text-[#141D38]">GOOGLE ACCOUNT DETAILS</p>
                 <div>
                   <label htmlFor="g-name" className="block text-xs font-bold text-[#141D38] mb-1">Full Name *</label>
                   <input id="g-name" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Aarav Sharma" className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2.5 text-sm" />
@@ -270,11 +269,82 @@ function GoogleLoginContent() {
                   </svg>
                   Continue with Google
                 </NbButton>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDemoForm((v) => !v);
+                    setOauthError(null);
+                  }}
+                  className="text-xs font-bold text-[#646E88] hover:text-[#4B3ED4] cursor-pointer pt-1"
+                >
+                  {showDemoForm ? 'Hide QA / Demo Customer Sign-In' : 'QA / Store Reviewer Demo Sign-In →'}
+                </button>
+
+                {showDemoForm && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!demoEmail.trim() || !demoPasscode.trim() || demoBusy) return;
+                      const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1';
+                      setDemoBusy(true);
+                      setOauthError(null);
+                      try {
+                        const client = new NightbiteApiClient({ baseUrl: apiBase });
+                        const res = await client.demoCustomerLogin({
+                          email: demoEmail.trim(),
+                          passcode: demoPasscode.trim(),
+                        });
+                        setGoogleEmail(res.user.email);
+                        setFullName(res.user.fullName);
+                        setVerifiedAccessToken(res.accessToken);
+                        setHostelId('');
+                        setBlockCode('');
+                        setRoomNumber('');
+                        setDropPreference('');
+                        setOauthVerified(true);
+                      } catch (err) {
+                        setOauthError(err instanceof Error ? err.message : 'Demo customer sign-in failed.');
+                      } finally {
+                        setDemoBusy(false);
+                      }
+                    }}
+                    className="w-full space-y-3 rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] p-4 text-left text-xs"
+                  >
+                    <p className="font-extrabold text-[#141D38]">QA / DEMO CUSTOMER ACCESS</p>
+                    <div>
+                      <label htmlFor="demo-cust-email" className="block font-bold mb-1">Demo Customer Email *</label>
+                      <input
+                        id="demo-cust-email"
+                        type="email"
+                        required
+                        value={demoEmail}
+                        onChange={(e) => setDemoEmail(e.target.value)}
+                        placeholder="demo-customer@nightbite.in"
+                        className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2 text-sm text-[#141D38]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="demo-cust-pass" className="block font-bold mb-1">Demo Access Passcode *</label>
+                      <input
+                        id="demo-cust-pass"
+                        type="password"
+                        required
+                        value={demoPasscode}
+                        onChange={(e) => setDemoPasscode(e.target.value)}
+                        placeholder="Enter demo passcode"
+                        className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2 text-sm text-[#141D38]"
+                      />
+                    </div>
+                    <NbButton type="submit" variant="secondary" className="w-full" disabled={demoBusy}>
+                      {demoBusy ? 'Verifying...' : 'Verify Demo Customer Account'}
+                    </NbButton>
+                  </form>
+                )}
               </div>
             )}
           </div>
         ) : (
-          /* STAGE 2: Immediately after Google Sign-In — Fresh Hostel, Block & Room Picker (no dummy defaults) */
           <form onSubmit={handleSaveAddressAndFinish} className="space-y-5 text-sm">
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3 text-xs font-bold text-[#15803D]">
               <span className="flex items-center gap-2 truncate">

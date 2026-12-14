@@ -268,6 +268,9 @@ export interface AdminRiderView {
   id: string;
   displayName: string;
   phone: string;
+  username?: string | null;
+  staffCode?: string | null;
+  hasPasscode?: boolean;
   vehicleType: 'ON_FOOT' | 'BICYCLE' | 'SCOOTER';
   assignedHostelCode: string;
   isActive: boolean;
