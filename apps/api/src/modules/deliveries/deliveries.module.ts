@@ -72,24 +72,43 @@ export class DeliveriesController {
       `SELECT d.id, d.order_id AS "orderId", o.order_number AS "orderNumber",
               d.delivery_status AS "deliveryStatus", o.order_status AS "orderStatus",
               o.payment_status AS "paymentStatus", o.total_payable_paise AS "totalPayablePaise",
+              o.subtotal_paise AS "subtotalPaise", o.delivery_fee_paise AS "deliveryFeePaise",
               d.rider_payout_paise AS "riderPayoutPaise",
               o.customer_note AS "customerNote",
               h.code AS "hostelCode", h.name AS "hostelName",
               dl.label AS "handoverLabel", dl.handover_instructions AS "handoverInstructions",
+              o.created_at AS "createdAt",
               d.assigned_at AS "assignedAt", d.delivered_at AS "deliveredAt",
               CASE
                 WHEN d.delivery_status IN ('DELIVERED', 'FAILED')
                 THEN 'Customer Verified'
                 ELSE COALESCE(p.full_name, 'Campus Resident')
               END AS "customerName",
+              CASE
+                WHEN d.delivery_status IN ('DELIVERED', 'FAILED')
+                  OR (d.pii_access_expires_at IS NOT NULL AND d.pii_access_expires_at < NOW())
+                THEN NULL
+                ELSE p.phone_e164
+              END AS "customerPhone",
               COALESCE((
                 SELECT de.notes FROM delivery_events de
                 WHERE de.delivery_id = d.id ORDER BY de.created_at DESC LIMIT 1
               ), '') AS "assignmentNote",
               COALESCE((
                 SELECT json_agg(json_build_object(
+                  'eventType', de.event_type,
+                  'notes', de.notes,
+                  'createdAt', de.created_at
+                ) ORDER BY de.created_at ASC)
+                FROM delivery_events de
+                WHERE de.delivery_id = d.id
+              ), '[]'::json) AS events,
+              COALESCE((
+                SELECT json_agg(json_build_object(
                   'title', oi.item_name_snapshot,
                   'quantity', oi.quantity,
+                  'unitPricePaise', oi.unit_price_paise,
+                  'lineTotalPaise', oi.line_total_paise,
                   'fulfillmentSource', COALESCE(ci.fulfillment_source, 'NIGHTBITE_STOCK')
                 ))
                 FROM order_items oi
