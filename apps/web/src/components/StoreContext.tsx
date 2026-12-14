@@ -86,6 +86,9 @@ export interface LocalOrderRecord {
   hasSnacks: boolean;
   hasCanteenFresh: boolean;
   handoverOtpPreview?: string | undefined;
+  deliveryStatus?: string | undefined;
+  assignedRiderName?: string | undefined;
+  assignedRiderPhone?: string | undefined;
   cancellationReason?: string | undefined;
   isTestOrder: boolean;
 }
@@ -443,6 +446,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       hasSnacks: mappedItems.some((i) => i.fulfillmentSource === 'NIGHTBITE_STOCK'),
       hasCanteenFresh: mappedItems.some((i) => i.fulfillmentSource === 'CANTEEN_FRESH'),
       handoverOtpPreview: otpMatch?.[1],
+      deliveryStatus: typeof raw.deliveryStatus === 'string' ? raw.deliveryStatus : undefined,
+      assignedRiderName: typeof raw.assignedRiderName === 'string' ? raw.assignedRiderName : undefined,
+      assignedRiderPhone: typeof raw.assignedRiderPhone === 'string' ? raw.assignedRiderPhone : undefined,
       isTestOrder: false,
     };
   }, []);

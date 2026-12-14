@@ -66,6 +66,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     isHydrated,
     isProfileComplete,
     customerSession,
+    orders,
     cartItems,
     pricing,
     cartOpen,
@@ -94,6 +95,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [draftBlockCode, setDraftBlockCode] = useState(roomAddress.blockCode);
   const [draftRoomNo, setDraftRoomNo] = useState(roomAddress.roomNumber);
   const [draftPref, setDraftPref] = useState(roomAddress.dropPreference);
+
+  const activeLiveOrder = orders.find(
+    (o) => !['DELIVERED', 'CANCELLED', 'FAILED_REFUNDED'].includes(o.status),
+  );
 
   const activeHostels = hostels.filter((h) => h.isServiceable !== false);
   const draftHostel = hostels.find((h) => h.hostelId === draftHostelId) ?? selectedHostel ?? PILOT_HOSTELS[0]!;
@@ -642,6 +647,31 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       )}
+
+      {isProfileComplete &&
+        activeLiveOrder &&
+        !isAuthMinimal &&
+        pathname !== '/checkout' &&
+        !pathname.startsWith('/orders/') && (
+          <Link
+            href={`/orders/${encodeURIComponent(activeLiveOrder.orderId)}/track`}
+            className="fixed bottom-16 left-4 right-4 md:bottom-5 md:left-5 md:right-auto md:max-w-sm z-40 flex items-center justify-between gap-3 rounded-2xl border border-[#C7C3F6] bg-[#141D38] px-4 py-2.5 text-xs text-white shadow-xl hover:bg-[#1E2A50] transition-colors"
+          >
+            <div className="min-w-0">
+              <p className="font-extrabold text-[#F9BA3E] flex items-center gap-1.5 text-[10px] uppercase tracking-wider">
+                <span className="h-2 w-2 rounded-full bg-[#22C55E] animate-pulse" />
+                Live Order #{activeLiveOrder.orderNumber}
+              </p>
+              <p className="font-bold truncate">
+                {activeLiveOrder.status.replace(/_/g, ' ')}
+                {activeLiveOrder.handoverOtpPreview ? ` · OTP ${activeLiveOrder.handoverOtpPreview}` : ''}
+              </p>
+            </div>
+            <span className="shrink-0 rounded-lg bg-[#4B3ED4] px-2.5 py-1 font-extrabold text-[11px]">
+              Track →
+            </span>
+          </Link>
+        )}
 
       {toast && (
         <div role="status" className="fixed bottom-24 md:bottom-6 right-4 z-50 flex items-center gap-3 rounded-xl bg-[#141D38] text-white px-4 py-2.5 text-xs font-bold shadow-lg border border-[#4B3ED4]/40">

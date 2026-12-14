@@ -2,25 +2,34 @@
 
 import React, { use, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Circle, KeyRound, PackageCheck, RefreshCw, Star } from 'lucide-react';
+import { Check, CheckCircle2, Circle, Copy, KeyRound, PackageCheck, Phone, RefreshCw, RotateCcw, Star, Truck } from 'lucide-react';
 import { NbButton } from '@nightbite/web-ui';
 import { formatInrPaise } from '@nightbite/localization';
 import { useStore } from '@/components/StoreContext';
 
 const STAGES = [
   { key: 'PAYMENT_PENDING', label: 'Order Placed & Payment Pending' },
-  { key: 'CONFIRMED', label: 'Payment Confirmed' },
+  { key: 'CONFIRMED', label: 'Order Confirmed by Hostel Desk' },
   { key: 'IN_PREPARATION', label: 'Packing Stock / Preparing Fresh Food' },
   { key: 'READY_FOR_PICKUP', label: 'Consolidated & Ready for Runner' },
-  { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery to Approved Room / Gate' },
+  { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery to Your Hostel Room' },
   { key: 'DELIVERED', label: 'Delivered (OTP Verified)' },
 ] as const;
 
+function formatElapsedMins(createdIso: string): string {
+  const diffMins = Math.max(0, Math.round((Date.now() - new Date(createdIso).getTime()) / 60000));
+  if (diffMins < 1) return 'Just now';
+  if (diffMins < 60) return `${diffMins}m ago`;
+  const hrs = Math.floor(diffMins / 60);
+  return `${hrs}h ${diffMins % 60}m ago`;
+}
+
 export default function OrderTrackingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { orders, syncStore, advanceTestOrderStatus, submitOrderReview } = useStore();
+  const { orders, syncStore, advanceTestOrderStatus, submitOrderReview, reorderItems } = useStore();
   const order = orders.find((o) => o.orderId === id);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
+  const [copiedOtp, setCopiedOtp] = useState(false);
   const [rating, setRating] = useState<number>(5);
   const [comment, setComment] = useState('');
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
@@ -61,7 +70,7 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
           </span>
           <h1 className="font-display text-2xl font-black text-[#141D38] mt-1">Track {order.orderNumber}</h1>
           <p className="text-xs text-[#646E88]">
-            {order.hostelLabel} · {formatInrPaise(order.pricing.totalPayablePaise)}
+            {order.hostelLabel} · {formatInrPaise(order.pricing.totalPayablePaise)} · Placed {formatElapsedMins(order.createdAt)}
             {!isTerminal && lastSyncedAt ? ` · Live sync ${lastSyncedAt}` : ''}
           </p>
         </div>
@@ -77,6 +86,11 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
           >
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </NbButton>
+          {order.status === 'DELIVERED' && order.items.length > 0 && (
+            <NbButton size="sm" variant="accent" onClick={() => reorderItems(order.items)}>
+              <RotateCcw className="h-3.5 w-3.5" /> Reorder Items
+            </NbButton>
+          )}
           {order.status === 'PAYMENT_PENDING' && (
             <Link href={`/payment-status?orderId=${encodeURIComponent(order.orderId)}&gatewayPending=1`}>
               <NbButton size="sm" variant="accent">Complete Payment / Switch COD</NbButton>
@@ -90,15 +104,52 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
+      {order.assignedRiderName && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4] p-4 text-xs">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#15803D] text-white">
+              <Truck className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="font-extrabold text-[#15803D] uppercase tracking-wider text-[10px]">
+                Hostel Runner Assigned ({order.deliveryStatus ?? 'ASSIGNED'})
+              </p>
+              <p className="font-display text-sm font-black text-[#141D38]">{order.assignedRiderName}</p>
+            </div>
+          </div>
+          {order.assignedRiderPhone && (
+            <a
+              href={`tel:${order.assignedRiderPhone}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#141D38] px-3.5 py-2 font-extrabold text-white hover:bg-[#4B3ED4] transition-colors"
+            >
+              <Phone className="h-3.5 w-3.5" /> Call Runner
+            </a>
+          )}
+        </div>
+      )}
+
       {order.handoverOtpPreview && order.status !== 'PAYMENT_PENDING' && (
-        <div className="flex items-center justify-between rounded-2xl border border-[#C7C3F6] bg-[#EEEDFC] p-4 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#C7C3F6] bg-[#EEEDFC] p-4 text-xs">
           <div className="flex items-center gap-2 font-bold text-[#141D38]">
             <KeyRound className="h-4 w-4 text-[#4B3ED4]" />
             <span>Share this Handover OTP with your hostel runner</span>
           </div>
-          <span className="rounded-lg bg-[#141D38] px-3 py-1 font-mono text-sm font-black text-white">
-            {order.handoverOtpPreview}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="rounded-lg bg-[#141D38] px-3 py-1 font-mono text-sm font-black text-white">
+              {order.handoverOtpPreview}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(order.handoverOtpPreview ?? '');
+                setCopiedOtp(true);
+                setTimeout(() => setCopiedOtp(false), 1800);
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#C7C3F6] bg-white px-2.5 py-1.5 font-extrabold text-[#4B3ED4] hover:bg-[#F8F9FC] cursor-pointer"
+            >
+              {copiedOtp ? <><Check className="h-3 w-3" /> Copied</> : <><Copy className="h-3 w-3" /> Copy</>}
+            </button>
+          </div>
         </div>
       )}
 

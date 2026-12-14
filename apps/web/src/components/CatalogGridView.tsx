@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { SlidersHorizontal, Sparkles } from 'lucide-react';
+import { Search, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { NbProductCard } from '@nightbite/web-ui';
 import { isCatalogProductAvailable, rankProductsByMerchandising } from '@nightbite/business-rules';
 import type { CatalogProductView } from '@nightbite/domain-types';
@@ -26,10 +26,12 @@ export function CatalogGridView({
   inlineCategoryFilter?: boolean;
   excludeCategorySlugs?: string[];
 }) {
-  const { categories, cartItems, addToCart, decrementFromCart } = useStore();
+  const { categories, cartItems, addToCart, decrementFromCart, favorites, toggleFavorite } = useStore();
   const [dietary, setDietary] = useState<'ALL' | 'VEG' | 'VEGAN'>('ALL');
   const [source, setSource] = useState<'ALL' | 'NIGHTBITE_STOCK' | 'CANTEEN_FRESH'>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [inPageQuery, setInPageQuery] = useState('');
   const [sortBy, setSortBy] = useState<'relevance' | 'price_asc' | 'price_desc' | 'prep_asc'>('relevance');
 
   const visibleCategories = (categories.length > 0 ? categories : CATEGORIES).filter(
@@ -37,10 +39,15 @@ export function CatalogGridView({
   );
 
   const filtered = useMemo(() => {
+    const q = inPageQuery.trim().toLowerCase();
     const list = products.filter((p) => {
       if (dietary !== 'ALL' && p.dietaryType !== dietary) return false;
       if (!hideSourceFilter && source !== 'ALL' && p.fulfillmentSource !== source) return false;
       if (inlineCategoryFilter && selectedCategory !== 'ALL' && p.categorySlug !== selectedCategory) return false;
+      if (inStockOnly && !isCatalogProductAvailable(p)) return false;
+      if (q && !p.name.toLowerCase().includes(q) && !p.sku.toLowerCase().includes(q) && !p.categoryName.toLowerCase().includes(q)) {
+        return false;
+      }
       return true;
     });
     const byAvailabilityFirst = (a: CatalogProductView, b: CatalogProductView) =>
@@ -60,7 +67,7 @@ export function CatalogGridView({
       return [...list].sort((a, b) => byAvailabilityFirst(a, b) || a.prepTimeMinutes - b.prepTimeMinutes);
     }
     return rankProductsByMerchandising(list);
-  }, [products, dietary, source, sortBy, hideSourceFilter, inlineCategoryFilter, selectedCategory]);
+  }, [products, dietary, source, sortBy, hideSourceFilter, inlineCategoryFilter, selectedCategory, inStockOnly, inPageQuery]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-7 space-y-6">
@@ -124,6 +131,28 @@ export function CatalogGridView({
       </div>
 
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] p-3 text-xs">
+        <div className="flex flex-1 min-w-[180px] items-center gap-2 rounded-lg border border-[#E2E5F0] bg-white px-2.5 py-1.5">
+          <Search className="h-3.5 w-3.5 text-[#646E88] shrink-0" />
+          <input
+            type="search"
+            value={inPageQuery}
+            onChange={(e) => setInPageQuery(e.target.value)}
+            placeholder={`Search in ${title}...`}
+            aria-label={`Search in ${title}`}
+            className="w-full bg-transparent text-xs text-[#141D38] placeholder:text-[#646E88] focus:outline-none"
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setInStockOnly((v) => !v)}
+          className={`rounded-lg px-2.5 py-1.5 font-bold cursor-pointer transition-colors ${
+            inStockOnly ? 'bg-[#15803D] text-white' : 'border border-[#E2E5F0] bg-white text-[#475069] hover:text-[#141D38]'
+          }`}
+        >
+          {inStockOnly ? '✓ In Stock Only' : 'In Stock Only'}
+        </button>
+
         <div className="flex items-center gap-1.5">
           <SlidersHorizontal className="h-3.5 w-3.5 text-[#4B3ED4]" />
           <span className="font-bold text-[#475069]">Diet:</span>
@@ -193,6 +222,8 @@ export function CatalogGridView({
               onAdd={addToCart}
               onDecrement={decrementFromCart}
               href={`/products/${p.slug}`}
+              isFavorite={favorites.includes(p.id)}
+              onToggleFavorite={(prod) => toggleFavorite(prod.id)}
             />
           ))}
         </div>

@@ -33,6 +33,9 @@ export class OrdersController {
               o.estimated_delivery_start AS "estimatedDeliveryStart",
               o.estimated_delivery_end AS "estimatedDeliveryEnd",
               o.created_at AS "createdAt",
+              d.delivery_status AS "deliveryStatus",
+              COALESCE(r.display_name, rp.full_name) AS "assignedRiderName",
+              COALESCE(r.phone, rp.phone_e164) AS "assignedRiderPhone",
               COALESCE((
                 SELECT json_agg(json_build_object(
                   'variantId', oi.variant_id,
@@ -54,6 +57,9 @@ export class OrdersController {
               ), '[]'::json) AS items
        FROM orders o
        JOIN hostels h ON h.id = o.hostel_id
+       LEFT JOIN deliveries d ON d.order_id = o.id
+       LEFT JOIN riders r ON r.id = d.rider_id
+       LEFT JOIN profiles rp ON rp.id = r.user_id
        WHERE o.customer_id = $1
        ORDER BY o.created_at DESC
        LIMIT 50`,

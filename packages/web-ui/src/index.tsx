@@ -38,12 +38,16 @@ export function NbProductCard({
   onAdd,
   onDecrement,
   href,
+  isFavorite = false,
+  onToggleFavorite,
 }: {
   product: CatalogProductView;
   quantityInCart: number;
   onAdd: (product: CatalogProductView) => void;
   onDecrement: (variantId: string) => void;
   href: string;
+  isFavorite?: boolean;
+  onToggleFavorite?: (product: CatalogProductView) => void;
 }) {
   const discount = computeCompliantDiscountBadge(
     product.disclosure.sellingPricePaise,
@@ -54,22 +58,25 @@ export function NbProductCard({
   const lowStock = !isOutOfStock && product.availableQty !== null && product.availableQty > 0 && product.availableQty <= 5;
   const soldCount = product.unitsSold30d ?? 0;
   const likesCount = product.likesCount ?? 0;
+  const packVariantsCount = product.variants?.length ?? 0;
   const hasRealRating = typeof product.avgRating === 'number' && (product.reviewCount ?? 0) > 0;
   const socialProofBadge = !isOutOfStock
     ? hasRealRating
       ? `★ ${product.avgRating!.toFixed(1)}`
-      : soldCount > 0
-        ? `${soldCount} sold`
-        : likesCount > 0
-          ? `♥ ${likesCount}`
-          : null
+      : soldCount >= 3
+        ? `Bestseller · ${soldCount}`
+        : soldCount > 0
+          ? `${soldCount} sold`
+          : likesCount > 0
+            ? `♥ ${likesCount}`
+            : null
     : null;
 
   return (
     <article className="group flex flex-col justify-between rounded-2xl border border-[#E2E5F0] bg-white p-3 shadow-[0_1px_2px_rgba(20,29,56,0.04)] transition-all hover:border-[#4B3ED4]/45 hover:shadow-md">
       <div>
-        <a href={href} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-[#4B3ED4]">
-          <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-[#F4F5FA] p-3 flex items-center justify-center">
+        <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-[#F4F5FA] p-3 flex items-center justify-center">
+          <a href={href} className="block h-full w-full flex items-center justify-center rounded-xl focus-visible:outline-2 focus-visible:outline-[#4B3ED4]">
             <img
               src={product.imageUrl}
               alt={product.name}
@@ -78,23 +85,42 @@ export function NbProductCard({
               }`}
               loading="lazy"
             />
-            {socialProofBadge && (
-              <span className="absolute top-2 left-2 rounded-md border border-[#E2E5F0] bg-white/95 px-1.5 py-0.5 text-[10px] font-extrabold text-[#141D38] shadow-xs">
-                {socialProofBadge}
-              </span>
-            )}
-            {isOutOfStock && (
-              <span className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#141D38]/92 px-2.5 py-1 text-[10px] font-black tracking-wider text-white shadow-xs">
-                OUT OF STOCK
-              </span>
-            )}
-            {product.isSponsored && (
-              <span className="absolute bottom-2 right-2 rounded-md bg-[#FEF7E6] border border-[#FDE09B] px-1.5 py-0.5 text-[10px] font-bold text-[#141D38]">
-                Ad
-              </span>
-            )}
-          </div>
-        </a>
+          </a>
+          {socialProofBadge && (
+            <span className="absolute top-2 left-2 rounded-md border border-[#E2E5F0] bg-white/95 px-1.5 py-0.5 text-[10px] font-extrabold text-[#141D38] shadow-xs pointer-events-none">
+              {socialProofBadge}
+            </span>
+          )}
+          {onToggleFavorite && (
+            <button
+              type="button"
+              onClick={() => onToggleFavorite(product)}
+              aria-label={isFavorite ? `Remove ${product.name} from favorites` : `Save ${product.name} to favorites`}
+              className={`absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full border text-xs shadow-xs cursor-pointer transition-colors ${
+                isFavorite
+                  ? 'border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]'
+                  : 'border-[#E2E5F0] bg-white/90 text-[#646E88] hover:text-[#DC2626]'
+              }`}
+            >
+              {isFavorite ? '♥' : '♡'}
+            </button>
+          )}
+          {isOutOfStock && (
+            <span className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#141D38]/92 px-2.5 py-1 text-[10px] font-black tracking-wider text-white shadow-xs pointer-events-none">
+              OUT OF STOCK
+            </span>
+          )}
+          {!isOutOfStock && packVariantsCount > 1 && (
+            <span className="absolute bottom-2 left-2 rounded-md bg-[#141D38]/85 px-1.5 py-0.5 text-[9px] font-extrabold text-white pointer-events-none">
+              +{packVariantsCount} sizes
+            </span>
+          )}
+          {product.isSponsored && (
+            <span className="absolute bottom-2 right-2 rounded-md bg-[#FEF7E6] border border-[#FDE09B] px-1.5 py-0.5 text-[10px] font-bold text-[#141D38] pointer-events-none">
+              Ad
+            </span>
+          )}
+        </div>
 
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-[10px] font-bold">
           <div className="flex items-center gap-1">

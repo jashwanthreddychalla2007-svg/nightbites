@@ -76,6 +76,12 @@ function formatIstTimestamp(iso: string): string {
   }
 }
 
+function getOrderAgeMinutes(iso: string): number {
+  const ts = new Date(iso).getTime();
+  if (!Number.isFinite(ts)) return 0;
+  return Math.max(0, Math.round((Date.now() - ts) / 60000));
+}
+
 export function AdminOrdersPanel({
   orders,
   hostels,
@@ -211,6 +217,25 @@ export function AdminOrdersPanel({
           </div>
         </div>
 
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <div className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-3">
+            <p className="text-[#646E88] font-semibold">Active Queue</p>
+            <p className="text-lg font-black text-[#141D38]">{orders.filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED').length}</p>
+          </div>
+          <div className="rounded-xl border border-[#FDE68A] bg-[#FEFCE8] p-3">
+            <p className="text-[#B45309] font-semibold">Unassigned Runner</p>
+            <p className="text-lg font-black text-[#B45309]">{orders.filter((o) => !o.assignedRiderId && o.status !== 'DELIVERED' && o.status !== 'CANCELLED').length}</p>
+          </div>
+          <div className="rounded-xl border border-[#C7C3F6] bg-[#EEEDFC] p-3">
+            <p className="text-[#4B3ED4] font-semibold">Out for Delivery</p>
+            <p className="text-lg font-black text-[#4B3ED4]">{orders.filter((o) => o.status === 'OUT_FOR_DELIVERY').length}</p>
+          </div>
+          <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3">
+            <p className="text-[#DC2626] font-semibold">COD Pending Collect</p>
+            <p className="text-lg font-black text-[#DC2626]">{orders.filter((o) => o.paymentMethod === 'COD' && o.paymentStatus !== 'CAPTURED' && o.status !== 'CANCELLED').length}</p>
+          </div>
+        </div>
+
         <div className="flex flex-wrap gap-1.5 text-xs font-bold pt-2 border-t border-[#F3F4F6]">
           <button
             type="button"
@@ -340,6 +365,9 @@ export function AdminOrdersPanel({
             <div className="divide-y divide-[#F3F4F6]">
               {hostelOrders.map((o) => {
                 const isCodPending = o.paymentMethod === 'COD' && o.paymentStatus !== 'CAPTURED';
+                const ageMins = getOrderAgeMinutes(o.createdAt);
+                const isActiveOrder = o.status !== 'DELIVERED' && o.status !== 'CANCELLED';
+                const isSlaDelayed = isActiveOrder && ageMins >= 15;
                 const statusBadgeStyle =
                   o.status === 'DELIVERED'
                     ? 'bg-[#DCFCE7] text-[#15803D]'
@@ -358,6 +386,17 @@ export function AdminOrdersPanel({
                           <span className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold ${statusBadgeStyle}`}>
                             {STATUS_LABELS[o.status] ?? o.status}
                           </span>
+                          {isActiveOrder && (
+                            <span
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
+                                isSlaDelayed
+                                  ? 'bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] animate-pulse'
+                                  : 'bg-[#F4F5FA] text-[#475069]'
+                              }`}
+                            >
+                              {ageMins < 1 ? 'Just now' : `${ageMins}m ago`}{isSlaDelayed ? ' · SLA ALERT' : ''}
+                            </span>
+                          )}
                           <span
                             className={`rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
                               isCodPending
