@@ -31,6 +31,28 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         CREATE UNIQUE INDEX IF NOT EXISTS idx_riders_staff_code_upper
           ON riders (UPPER(staff_code))
           WHERE staff_code IS NOT NULL;
+        DO $$
+        DECLARE
+          con_name TEXT;
+        BEGIN
+          SELECT conname INTO con_name
+          FROM pg_constraint
+          WHERE conrelid = 'catalog_items'::regclass
+            AND contype = 'c'
+            AND pg_get_constraintdef(oid) LIKE '%publication_status%'
+          LIMIT 1;
+          IF con_name IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conrelid = 'catalog_items'::regclass
+              AND contype = 'c'
+              AND pg_get_constraintdef(oid) LIKE '%OUT_OF_STOCK%'
+          ) THEN
+            EXECUTE format('ALTER TABLE catalog_items DROP CONSTRAINT %I', con_name);
+            ALTER TABLE catalog_items
+              ADD CONSTRAINT catalog_items_publication_status_check
+              CHECK (publication_status IN ('DRAFT', 'PUBLISHED', 'OUT_OF_STOCK', 'RECALLED', 'ARCHIVED'));
+          END IF;
+        END $$;
       `);
     } catch {
       // Skip automatic column sync if database is offline during local unit tests

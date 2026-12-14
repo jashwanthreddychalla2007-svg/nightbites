@@ -253,7 +253,7 @@ export class CatalogController {
        FROM catalog_items ci
        JOIN sellers s ON s.id = ci.seller_id
        JOIN product_variants pv ON pv.catalog_item_id = ci.id AND pv.is_active = TRUE
-       WHERE ci.slug = $1 AND ci.publication_status = 'PUBLISHED'
+       WHERE ci.slug = $1 AND ci.publication_status IN ('PUBLISHED', 'OUT_OF_STOCK')
        LIMIT 1`,
       [slug],
     );

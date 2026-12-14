@@ -54,7 +54,7 @@ CREATE TABLE catalog_items (
   gst_rate_bps INTEGER NOT NULL DEFAULT 500 CHECK (gst_rate_bps IN (0, 500, 1200, 1800, 2800)),
   prep_time_minutes INTEGER NOT NULL DEFAULT 0 CHECK (prep_time_minutes >= 0),
   is_sponsored BOOLEAN NOT NULL DEFAULT FALSE,
-  publication_status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (publication_status IN ('DRAFT', 'PUBLISHED', 'RECALLED', 'ARCHIVED')),
+  publication_status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (publication_status IN ('DRAFT', 'PUBLISHED', 'OUT_OF_STOCK', 'RECALLED', 'ARCHIVED')),
   search_tsv TSVECTOR GENERATED ALWAYS AS (
     setweight(to_tsvector('english', coalesce(name, '')), 'A') ||
     setweight(to_tsvector('english', coalesce(generic_name, '')), 'B') ||

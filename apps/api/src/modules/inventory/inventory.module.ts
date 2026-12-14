@@ -112,7 +112,7 @@ export class InventoryController {
         [body.warehouseId, body.batchId, body.quantity, body.reason, lossPaise, req.principal!.userId],
       );
       await client.query(
-        `UPDATE inventory_balances SET quantity_on_hand = GREATEST(0, quantity_on_hand - $3) WHERE warehouse_id = $1 AND variant_id = $2`,
+        `UPDATE inventory_balances SET quantity_on_hand = GREATEST(quantity_reserved, quantity_on_hand - $3), updated_at = NOW() WHERE warehouse_id = $1 AND variant_id = $2`,
         [body.warehouseId, b.variant_id, body.quantity],
       );
       return { recorded: true, costLossPaise: lossPaise };

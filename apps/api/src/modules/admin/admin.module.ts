@@ -420,16 +420,21 @@ export class AdminController {
       }
 
       if (typeof body.availableQty === 'number') {
+        const safeSellableQty = Math.max(0, Math.trunc(body.availableQty));
         const invUpdated = await client.query(
-          `UPDATE inventory_balances SET quantity_on_hand = $2, updated_at = NOW() WHERE variant_id = $1`,
-          [row.variant_id, body.availableQty],
+          `UPDATE inventory_balances
+           SET quantity_on_hand = quantity_reserved + $2,
+               updated_at = NOW()
+           WHERE variant_id = $1`,
+          [row.variant_id, safeSellableQty],
         );
         if (invUpdated.rowCount === 0) {
           await client.query(
             `INSERT INTO inventory_balances (warehouse_id, variant_id, quantity_on_hand, quantity_reserved, reorder_threshold)
              SELECT id, $1, $2, 0, 5 FROM warehouses LIMIT 1
-             ON CONFLICT (warehouse_id, variant_id) DO UPDATE SET quantity_on_hand = EXCLUDED.quantity_on_hand, updated_at = NOW()`,
-            [row.variant_id, body.availableQty],
+             ON CONFLICT (warehouse_id, variant_id)
+             DO UPDATE SET quantity_on_hand = inventory_balances.quantity_reserved + EXCLUDED.quantity_on_hand, updated_at = NOW()`,
+            [row.variant_id, safeSellableQty],
           );
         }
       }
