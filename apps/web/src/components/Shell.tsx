@@ -25,7 +25,33 @@ import { CATEGORIES, PILOT_HOSTELS } from '@/data/catalog';
 export function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const hideMobileDock = pathname === '/login' || pathname === '/checkout';
+  const isAuthMinimal = pathname === '/login' || pathname === '/register' || pathname === '/forgot-password';
+  const isChooserHome = pathname === '/';
+  const hideMobileDock = isAuthMinimal || isChooserHome || pathname === '/checkout';
+  const PUBLIC_PASSTHROUGH_PREFIXES = [
+    '/login',
+    '/register',
+    '/forgot-password',
+    '/legal',
+    '/privacy-policy',
+    '/terms-and-conditions',
+    '/refund-policy',
+    '/cancellation-policy',
+    '/delivery-policy',
+    '/cookie-policy',
+    '/about',
+    '/faq',
+    '/contact',
+    '/accessibility',
+    '/account-deletion',
+    '/offline',
+    '/partner-registration',
+    '/service-areas',
+  ];
+  const isPublicRoute = PUBLIC_PASSTHROUGH_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+
   const {
     locale,
     catalog,
@@ -37,6 +63,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     selectedHostel,
     roomAddress,
     setRoomAddress,
+    isHydrated,
+    isProfileComplete,
     customerSession,
     cartItems,
     pricing,
@@ -49,6 +77,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
     searchCatalogApi,
     recordSearch,
   } = useStore();
+
+  const needsOnboardingGate = !isPublicRoute && (!isHydrated || !isProfileComplete);
+
+  React.useEffect(() => {
+    if (!isHydrated || isPublicRoute || isProfileComplete) return;
+    const nextQ = pathname && pathname !== '/' ? `?next=${encodeURIComponent(pathname)}` : '';
+    router.replace(`/login${nextQ}`);
+  }, [isHydrated, isPublicRoute, isProfileComplete, pathname, router]);
 
   const [query, setQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -143,7 +179,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#141D38]">
-      {(storeConfig.maintenanceMode || storeConfig.campusSuspended || !storeConfig.isOpenNow) && (
+      {isProfileComplete && (storeConfig.maintenanceMode || storeConfig.campusSuspended || !storeConfig.isOpenNow) && (
         <div role="alert" className="bg-[#DC2626] px-4 py-2 text-center text-xs font-extrabold text-white">
           {storeConfig.maintenanceMode
             ? 'MAINTENANCE MODE ENABLED BY ADMIN — CHECKOUT TEMPORARILY PAUSED'
@@ -157,7 +193,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3.5">
             <Link
-              href="/"
+              href={isProfileComplete ? '/' : '/login'}
               className="flex items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-[#4B3ED4]"
             >
               <img src={siteMedia.compactLogoUrl} alt="Nightbite" className="h-10 w-10 object-contain shrink-0" />
@@ -171,29 +207,34 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </div>
             </Link>
 
-            <span className="hidden md:inline-block h-7 w-px bg-[#E2E5F0]" aria-hidden="true" />
+            {isProfileComplete && !isAuthMinimal && (
+              <>
+                <span className="hidden md:inline-block h-7 w-px bg-[#E2E5F0]" aria-hidden="true" />
 
-            <button
-              type="button"
-              onClick={openLocationModal}
-              className="hidden md:flex flex-col text-left leading-tight rounded-xl px-2.5 py-1 hover:bg-[#F4F5FA] cursor-pointer"
-            >
-              <span className="text-[11px] font-extrabold text-[#141D38] flex items-center gap-1">
-                <Clock className="h-3 w-3 text-[#4B3ED4]" />
-                {selectedHostel.estimatedMinutesMin}–{selectedHostel.estimatedMinutesMax} mins to Room
-              </span>
-              <span className="flex items-center gap-1 text-[11px] font-bold text-[#475069]">
-                <MapPin className="h-3 w-3 text-[#4B3ED4] shrink-0" aria-hidden="true" />
-                {formatHostelRoomAddress({
-                  hostelCode: roomAddress.hostelCode,
-                  blockCode: roomAddress.blockCode,
-                  roomNumber: roomAddress.roomNumber,
-                  emptyRoomLabel: 'Add Room',
-                })}
-                <ChevronDown className="h-3 w-3" />
-              </span>
-            </button>
+                <button
+                  type="button"
+                  onClick={openLocationModal}
+                  className="hidden md:flex flex-col text-left leading-tight rounded-xl px-2.5 py-1 hover:bg-[#F4F5FA] cursor-pointer"
+                >
+                  <span className="text-[11px] font-extrabold text-[#141D38] flex items-center gap-1">
+                    <Clock className="h-3 w-3 text-[#4B3ED4]" />
+                    {selectedHostel.estimatedMinutesMin}–{selectedHostel.estimatedMinutesMax} mins to Room
+                  </span>
+                  <span className="flex items-center gap-1 text-[11px] font-bold text-[#475069]">
+                    <MapPin className="h-3 w-3 text-[#4B3ED4] shrink-0" aria-hidden="true" />
+                    {formatHostelRoomAddress({
+                      hostelCode: roomAddress.hostelCode,
+                      blockCode: roomAddress.blockCode,
+                      roomNumber: roomAddress.roomNumber,
+                      emptyRoomLabel: 'Add Room',
+                    })}
+                    <ChevronDown className="h-3 w-3" />
+                  </span>
+                </button>
+              </>
+            )}
           </div>
+          {isProfileComplete && !isAuthMinimal && !isChooserHome && (
           <form onSubmit={handleSearchSubmit} className="relative order-last w-full min-w-0 lg:order-none lg:max-w-[440px] lg:flex-1">
             <div className="flex h-[42px] items-center rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] focus-within:border-[#4B3ED4] focus-within:bg-white transition-colors">
               <Search className="ml-3.5 h-4 w-4 text-[#646E88] shrink-0" aria-hidden="true" />
@@ -231,33 +272,39 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </div>
             )}
           </form>
+          )}
+          {isProfileComplete && !isAuthMinimal ? (
           <div className="flex items-center gap-1.5">
-            <Link
-              href="/snacks"
-              className="hidden xl:inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#E2E5F0] bg-white px-3 text-xs font-bold text-[#141D38] hover:bg-[#F4F5FA]"
-            >
-              Snacks
-            </Link>
-            <Link
-              href="/fresh-meals"
-              className="hidden xl:inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#C7C3F6] bg-[#EEEDFC] px-3 text-xs font-bold text-[#4B3ED4] hover:bg-[#4B3ED4] hover:text-white transition-colors"
-            >
-              Canteen
-            </Link>
-            <Link
-              href="/dashboard"
-              className="hidden lg:inline-flex h-[38px] items-center rounded-xl border border-[#E2E5F0] bg-white px-3 text-xs font-bold text-[#141D38] hover:bg-[#F4F5FA]"
-            >
-              Dashboard
-            </Link>
+            {!isChooserHome && (
+              <>
+                <Link
+                  href="/snacks"
+                  className="hidden xl:inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#E2E5F0] bg-white px-3 text-xs font-bold text-[#141D38] hover:bg-[#F4F5FA]"
+                >
+                  Snacks
+                </Link>
+                <Link
+                  href="/fresh-meals"
+                  className="hidden xl:inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#C7C3F6] bg-[#EEEDFC] px-3 text-xs font-bold text-[#4B3ED4] hover:bg-[#4B3ED4] hover:text-white transition-colors"
+                >
+                  Canteen
+                </Link>
+                <Link
+                  href="/dashboard"
+                  className="hidden lg:inline-flex h-[38px] items-center rounded-xl border border-[#E2E5F0] bg-white px-3 text-xs font-bold text-[#141D38] hover:bg-[#F4F5FA]"
+                >
+                  Dashboard
+                </Link>
+              </>
+            )}
 
             <Link
-              href={customerSession.isSignedIn ? '/dashboard' : '/login'}
+              href="/dashboard"
               className="inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#E2E5F0] bg-white px-3 text-xs font-bold text-[#141D38] hover:bg-[#F4F5FA]"
             >
               <User className="h-3.5 w-3.5 text-[#475069]" aria-hidden="true" />
               <span className="max-w-[80px] truncate">
-                {customerSession.isSignedIn ? customerSession.fullName.split(' ')[0] || 'Account' : 'Login'}
+                {customerSession.fullName.split(' ')[0] || 'Account'}
               </span>
             </Link>
 
@@ -277,7 +324,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
               )}
             </button>
           </div>
+          ) : (
+          <div className="flex items-center gap-2 text-xs font-bold text-[#4B3ED4]">
+            <span>{customerSession.isSignedIn ? 'Step 2: Profile & Hostel Details' : 'Student Sign In'}</span>
+          </div>
+          )}
         </div>
+        {isProfileComplete && !isAuthMinimal && (
         <button
           type="button"
           onClick={openLocationModal}
@@ -294,10 +347,32 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </span>
           <span className="font-bold text-[#4B3ED4]">Change</span>
         </button>
+        )}
       </header>
 
-      <main className={`flex-1 bg-white ${hideMobileDock ? 'pb-8' : 'pb-24 md:pb-8'}`}>{children}</main>
-      {!hideMobileDock && (
+      <main className={`flex-1 bg-white ${hideMobileDock ? 'pb-8' : 'pb-24 md:pb-8'}`}>
+        {needsOnboardingGate ? (
+          <div className="mx-auto max-w-md px-4 py-20 text-center space-y-4">
+            <img src={siteMedia.compactLogoUrl} alt="Nightbite" className="mx-auto h-12 w-12 object-contain" />
+            <h1 className="font-display text-xl font-black text-[#141D38]">
+              {!isHydrated ? 'Loading Nightbite...' : 'Sign In Required'}
+            </h1>
+            <p className="text-xs font-semibold text-[#646E88]">
+              {!isHydrated
+                ? 'Checking your hostel session...'
+                : 'Sign in and complete your name, phone number & hostel room details to start ordering.'}
+            </p>
+            {isHydrated && (
+              <Link href="/login" className="inline-block">
+                <NbButton size="md">Continue to Login →</NbButton>
+              </Link>
+            )}
+          </div>
+        ) : (
+          children
+        )}
+      </main>
+      {!hideMobileDock && isProfileComplete && (
       <div className="fixed bottom-0 left-0 right-0 z-40 md:hidden border-t border-[#E2E5F0] bg-white">
         {totalQty > 0 && pricing && (
           <div className="flex items-center justify-between bg-[#141D38] px-4 py-2.5 text-xs font-extrabold text-white">
@@ -576,6 +651,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
+      {isProfileComplete && (
       <footer className="mt-12 border-t border-[#E2E5F0] bg-[#F8F9FC]">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-xs text-[#475069] md:grid-cols-12">
           <div className="md:col-span-4 space-y-2">
@@ -624,6 +700,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </footer>
+      )}
     </div>
   );
 }

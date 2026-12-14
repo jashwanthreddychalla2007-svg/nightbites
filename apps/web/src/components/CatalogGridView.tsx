@@ -13,20 +13,34 @@ export function CatalogGridView({
   title,
   subtitle,
   products,
+  hideSourceFilter = false,
+  hideCategoryPills = false,
+  inlineCategoryFilter = false,
+  excludeCategorySlugs = [],
 }: {
   title: string;
   subtitle?: string;
   products: CatalogProductView[];
+  hideSourceFilter?: boolean;
+  hideCategoryPills?: boolean;
+  inlineCategoryFilter?: boolean;
+  excludeCategorySlugs?: string[];
 }) {
   const { categories, cartItems, addToCart, decrementFromCart } = useStore();
   const [dietary, setDietary] = useState<'ALL' | 'VEG' | 'VEGAN'>('ALL');
   const [source, setSource] = useState<'ALL' | 'NIGHTBITE_STOCK' | 'CANTEEN_FRESH'>('ALL');
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'relevance' | 'price_asc' | 'price_desc' | 'prep_asc'>('relevance');
+
+  const visibleCategories = (categories.length > 0 ? categories : CATEGORIES).filter(
+    (c) => !excludeCategorySlugs.includes(c.slug),
+  );
 
   const filtered = useMemo(() => {
     const list = products.filter((p) => {
       if (dietary !== 'ALL' && p.dietaryType !== dietary) return false;
-      if (source !== 'ALL' && p.fulfillmentSource !== source) return false;
+      if (!hideSourceFilter && source !== 'ALL' && p.fulfillmentSource !== source) return false;
+      if (inlineCategoryFilter && selectedCategory !== 'ALL' && p.categorySlug !== selectedCategory) return false;
       return true;
     });
     const byAvailabilityFirst = (a: CatalogProductView, b: CatalogProductView) =>
@@ -46,7 +60,7 @@ export function CatalogGridView({
       return [...list].sort((a, b) => byAvailabilityFirst(a, b) || a.prepTimeMinutes - b.prepTimeMinutes);
     }
     return rankProductsByMerchandising(list);
-  }, [products, dietary, source, sortBy]);
+  }, [products, dietary, source, sortBy, hideSourceFilter, inlineCategoryFilter, selectedCategory]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-7 space-y-6">
@@ -59,20 +73,54 @@ export function CatalogGridView({
           {subtitle && <p className="mt-1 text-sm text-[#475069]">{subtitle}</p>}
         </div>
 
-        <div className="flex flex-wrap gap-1.5 text-xs">
-          <Link href="/browse" className="rounded-full border border-[#E2E5F0] bg-white px-3 py-1.5 font-bold text-[#141D38] hover:border-[#4B3ED4]">
-            All
-          </Link>
-          {(categories.length > 0 ? categories : CATEGORIES).map((c) => (
-            <Link
-              key={c.slug}
-              href={`/categories/${c.slug}`}
-              className="rounded-full border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-1.5 font-bold text-[#475069] hover:border-[#4B3ED4] hover:text-[#4B3ED4]"
-            >
-              {c.name}
-            </Link>
-          ))}
-        </div>
+        {!hideCategoryPills && (
+          <div className="flex flex-wrap gap-1.5 text-xs">
+            {inlineCategoryFilter ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory('ALL')}
+                  className={`rounded-full px-3 py-1.5 font-bold cursor-pointer transition-colors ${
+                    selectedCategory === 'ALL'
+                      ? 'bg-[#141D38] text-white'
+                      : 'border border-[#E2E5F0] bg-white text-[#141D38] hover:border-[#4B3ED4]'
+                  }`}
+                >
+                  All
+                </button>
+                {visibleCategories.map((c) => (
+                  <button
+                    key={c.slug}
+                    type="button"
+                    onClick={() => setSelectedCategory(c.slug)}
+                    className={`rounded-full px-3 py-1.5 font-bold cursor-pointer transition-colors ${
+                      selectedCategory === c.slug
+                        ? 'bg-[#4B3ED4] text-white'
+                        : 'border border-[#E2E5F0] bg-[#F4F5FA] text-[#475069] hover:border-[#4B3ED4] hover:text-[#4B3ED4]'
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                <Link href="/browse" className="rounded-full border border-[#E2E5F0] bg-white px-3 py-1.5 font-bold text-[#141D38] hover:border-[#4B3ED4]">
+                  All
+                </Link>
+                {visibleCategories.map((c) => (
+                  <Link
+                    key={c.slug}
+                    href={`/categories/${c.slug}`}
+                    className="rounded-full border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-1.5 font-bold text-[#475069] hover:border-[#4B3ED4] hover:text-[#4B3ED4]"
+                  >
+                    {c.name}
+                  </Link>
+                ))}
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] p-3 text-xs">
@@ -93,25 +141,27 @@ export function CatalogGridView({
           ))}
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <span className="font-bold text-[#475069]">Source:</span>
-          {(['ALL', 'NIGHTBITE_STOCK', 'CANTEEN_FRESH'] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setSource(s)}
-              className={`rounded-lg px-2.5 py-1.5 font-bold cursor-pointer transition-colors ${
-                source === s
-                  ? s === 'CANTEEN_FRESH'
-                    ? 'bg-[#4B3ED4] text-white'
-                    : 'bg-[#141D38] text-white'
-                  : 'border border-[#E2E5F0] bg-white text-[#475069] hover:text-[#141D38]'
-              }`}
-            >
-              {s === 'ALL' ? 'All' : s === 'NIGHTBITE_STOCK' ? 'Ready Stock' : 'Fresh Canteen'}
-            </button>
-          ))}
-        </div>
+        {!hideSourceFilter && (
+          <div className="flex items-center gap-1.5">
+            <span className="font-bold text-[#475069]">Source:</span>
+            {(['ALL', 'NIGHTBITE_STOCK', 'CANTEEN_FRESH'] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setSource(s)}
+                className={`rounded-lg px-2.5 py-1.5 font-bold cursor-pointer transition-colors ${
+                  source === s
+                    ? s === 'CANTEEN_FRESH'
+                      ? 'bg-[#4B3ED4] text-white'
+                      : 'bg-[#141D38] text-white'
+                    : 'border border-[#E2E5F0] bg-white text-[#475069] hover:text-[#141D38]'
+                }`}
+              >
+                {s === 'ALL' ? 'All' : s === 'NIGHTBITE_STOCK' ? 'Ready Stock' : 'Fresh Canteen'}
+              </button>
+            ))}
+          </div>
+        )}
 
         <label className="ml-auto flex items-center gap-2">
           <span className="font-bold text-[#475069]">Sort:</span>

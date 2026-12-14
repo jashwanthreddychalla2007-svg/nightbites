@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, Package, Utensils, Zap } from 'lucide-react';
+import { ArrowLeft, Package, Zap } from 'lucide-react';
 import { formatHostelRoomAddress } from '@nightbite/localization';
 import { CatalogGridView } from '@/components/CatalogGridView';
 import { useStore } from '@/components/StoreContext';
@@ -21,7 +21,7 @@ export default function SnacksStorePage() {
             </span>
             <div>
               <p className="font-display font-black text-sm text-[#141D38] flex items-center gap-2">
-                Nightbite Pantry · Our Snacks
+                Nightbite Snacks · {roomAddress.hostelCode} Pantry
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF7E6] border border-[#FDE09B] px-2 py-0.5 text-[10px] font-extrabold text-[#141D38]">
                   <Zap className="h-3 w-3 text-[#4B3ED4]" /> 10–15 Min Room Drop
                 </span>
@@ -32,20 +32,22 @@ export default function SnacksStorePage() {
             </div>
           </div>
           <Link
-            href="/fresh-meals"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#C7C3F6] bg-[#EEEDFC] px-3.5 py-2 font-bold text-[#4B3ED4] hover:bg-[#4B3ED4] hover:text-white transition-colors"
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E5F0] bg-white px-3.5 py-2 font-bold text-[#141D38] hover:border-[#4B3ED4] transition-colors"
           >
-            <Utensils className="h-3.5 w-3.5" />
-            Switch to Order from Canteen
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Options
           </Link>
         </div>
       </div>
 
       <CatalogGridView
-        title="NIGHTBITE Snacks & Drinks"
-        subtitle="Chips, cold beverages, chocolates, cup noodles & study combos dispatched straight from our campus store."
+        title="Nightbite Snacks"
+        subtitle={`Chips, cold beverages, chocolates, cup noodles & pantry essentials stocked in ${roomAddress.hostelCode}.`}
         products={snacks}
+        hideSourceFilter
+        inlineCategoryFilter
+        excludeCategorySlugs={['fresh-meals']}
       />
     </div>
   );

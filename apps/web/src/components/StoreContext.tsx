@@ -245,6 +245,8 @@ interface StoreContextValue {
   setSelectedHostel: (h: HostelDeliveryPoint) => void;
   roomAddress: CustomerRoomAddress;
   setRoomAddress: (next: CustomerRoomAddress) => void;
+  isHydrated: boolean;
+  isProfileComplete: boolean;
   customerSession: CustomerSessionState;
   signInCustomer: (
     session: Omit<CustomerSessionState, 'isSignedIn'>,
@@ -323,6 +325,7 @@ const TICKETS_STORAGE_KEY = 'nb_support_tickets_v1';
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [theme] = useState<ThemeMode>('modern');
   const [locale, setLocaleState] = useState<SupportedLocale>('en-IN');
+  const [isHydrated, setIsHydrated] = useState(false);
   const [apiConnected, setApiConnected] = useState(false);
   const [catalog, setCatalog] = useState<CatalogProductView[]>(SYNTHETIC_DEMO_CATALOG);
   const [hostels, setHostels] = useState<HostelDeliveryPoint[]>(PILOT_HOSTELS);
@@ -700,6 +703,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const savedTickets = localStorage.getItem(TICKETS_STORAGE_KEY);
         if (savedTickets) setSupportTickets(JSON.parse(savedTickets) as SupportTicketRecord[]);
       } catch { /* ignore */ }
+      setIsHydrated(true);
     };
 
     loadFromStorage();
@@ -769,7 +773,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signInCustomer: StoreContextValue['signInCustomer'] = (session, address) => {
-    const fullSession: CustomerSessionState = { ...session, isSignedIn: true };
+    const cleanPhoneDigits = session.phone.replace(/\D/g, '').slice(-10);
+    const normalizedPhone = /^[6-9]\d{9}$/.test(cleanPhoneDigits)
+      ? `+91${cleanPhoneDigits}`
+      : session.phone.trim();
+    const fullSession: CustomerSessionState = {
+      ...session,
+      fullName: session.fullName.trim(),
+      phone: normalizedPhone,
+      isSignedIn: true,
+    };
     if (session.accessToken) {
       customerTokenRef.current = session.accessToken;
       try { localStorage.setItem('nb_customer_token_v1', session.accessToken); } catch { /* ignore */ }
@@ -777,9 +790,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setCustomerSession(fullSession);
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(fullSession));
     setRoomAddress(address);
+    if (customerTokenRef.current && apiConnected) {
+      const profilePayload: { fullName?: string; phoneE164?: string } = {};
+      if (fullSession.fullName.length >= 2) profilePayload.fullName = fullSession.fullName;
+      if (/^\+91[6-9]\d{9}$/.test(normalizedPhone)) profilePayload.phoneE164 = normalizedPhone;
+      if (profilePayload.fullName || profilePayload.phoneE164) {
+        apiClient.updateMyProfile(profilePayload).catch(() => { /* optional sync */ });
+      }
+    }
     void syncFromBackend();
-    setToast(`Welcome ${session.fullName || 'back'} · ${formatHostelRoomAddress(address)}`);
+    setToast(`Welcome ${fullSession.fullName || 'back'} · ${formatHostelRoomAddress(address)}`);
   };
+
+  const isProfileComplete = useMemo(() => {
+    const cleanDigits = customerSession.phone.replace(/\D/g, '').slice(-10);
+    return Boolean(
+      customerSession.isSignedIn &&
+        customerSession.fullName.trim().length >= 2 &&
+        /^[6-9]\d{9}$/.test(cleanDigits) &&
+        roomAddress.hostelId.trim() &&
+        roomAddress.blockCode.trim() &&
+        roomAddress.roomNumber.trim(),
+    );
+  }, [customerSession.isSignedIn, customerSession.fullName, customerSession.phone, roomAddress]);
 
   const signOutCustomer = () => {
     customerTokenRef.current = '';
@@ -1487,6 +1520,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setSelectedHostel,
         roomAddress,
         setRoomAddress,
+        isHydrated,
+        isProfileComplete,
         customerSession,
         signInCustomer,
         signOutCustomer,

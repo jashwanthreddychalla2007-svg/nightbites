@@ -581,6 +581,25 @@ export class NightbiteApiClient {
     });
   }
 
+  getMyProfile() {
+    return this.request<{
+      profile: {
+        id: string;
+        email: string;
+        phone_e164: string | null;
+        full_name: string | null;
+      } | null;
+      roles: string[];
+    }>('/auth/me');
+  }
+
+  updateMyProfile(body: { fullName?: string; phoneE164?: string }) {
+    return this.request<{ updated: boolean }>('/auth/me', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
   verifyAdminGoogleLogin(idToken: string) {
     return this.request<{
       verified: boolean;

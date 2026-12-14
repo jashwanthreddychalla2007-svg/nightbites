@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, ChefHat, Clock, Package } from 'lucide-react';
+import { ArrowLeft, ChefHat, Clock } from 'lucide-react';
 import { formatHostelRoomAddress } from '@nightbite/localization';
 import { CatalogGridView } from '@/components/CatalogGridView';
 import { useStore } from '@/components/StoreContext';
@@ -21,7 +21,7 @@ export default function FreshMealsPage() {
             </span>
             <div>
               <p className="font-display font-black text-sm text-[#141D38] flex items-center gap-2">
-                Order from Campus Canteen
+                Order from Canteen · {roomAddress.hostelCode}
                 <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
                   storeConfig.canteenAccepting ? 'bg-[#F0FDF4] text-[#15803D]' : 'bg-[#FEF2F2] text-[#DC2626]'
                 }`}>
@@ -34,20 +34,21 @@ export default function FreshMealsPage() {
             </div>
           </div>
           <Link
-            href="/snacks"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E5F0] bg-white px-3.5 py-2 font-bold text-[#141D38] hover:border-[#4B3ED4]"
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E5F0] bg-white px-3.5 py-2 font-bold text-[#141D38] hover:border-[#4B3ED4] transition-colors"
           >
-            <Package className="h-3.5 w-3.5 text-[#141D38]" />
-            Switch to Nightbite Snacks
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Options
           </Link>
         </div>
       </div>
 
       <CatalogGridView
-        title="Fresh Campus Canteen Meals"
-        subtitle="Cooked fresh to order by partner campus kitchens with custom spice & cutlery preferences."
+        title="Order from Canteen"
+        subtitle="Cooked fresh to order by campus canteen kitchens with custom spice & cutlery preferences."
         products={meals}
+        hideSourceFilter
+        hideCategoryPills
       />
     </div>
   );

@@ -30,13 +30,17 @@ function GoogleLoginContent() {
   const nextParam = searchParams.get('next');
   const nextPath = nextParam || '/';
 
-  const { hostels, roomAddress, customerSession, siteMedia, signInCustomer, signOutCustomer } = useStore();
+  const { hostels, roomAddress, customerSession, isProfileComplete, siteMedia, signInCustomer, signOutCustomer } = useStore();
   const activeHostels = hostels.filter((h) => h.isServiceable !== false);
 
   const [fullName, setFullName] = useState(customerSession.fullName || '');
+  const [phoneNumber, setPhoneNumber] = useState(
+    customerSession.phone ? customerSession.phone.replace(/^\+91/, '') : '',
+  );
   const [googleEmail, setGoogleEmail] = useState(customerSession.email || '');
   const [verifiedAccessToken, setVerifiedAccessToken] = useState<string>('');
   const [oauthVerified, setOauthVerified] = useState(false);
+  const [editingDetails, setEditingDetails] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [showDemoForm, setShowDemoForm] = useState(false);
   const [demoEmail, setDemoEmail] = useState('');
@@ -49,6 +53,17 @@ function GoogleLoginContent() {
   const [blockCode, setBlockCode] = useState('');
   const [roomNumber, setRoomNumber] = useState('');
   const [dropPreference, setDropPreference] = useState<'ROOM_DOOR' | 'CALL_ON_ARRIVAL' | 'BLOCK_LOBBY' | ''>('');
+
+  useEffect(() => {
+    if (customerSession.isSignedIn && !isProfileComplete && !oauthVerified) {
+      setGoogleEmail((prev) => prev || customerSession.email || '');
+      setFullName((prev) => prev || customerSession.fullName || '');
+      if (customerSession.phone && !phoneNumber) {
+        setPhoneNumber(customerSession.phone.replace(/^\+91/, ''));
+      }
+      setOauthVerified(true);
+    }
+  }, [customerSession.isSignedIn, customerSession.email, customerSession.fullName, customerSession.phone, isProfileComplete, oauthVerified, phoneNumber]);
 
   const rawGoogleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? '';
   const rawSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
@@ -142,6 +157,16 @@ function GoogleLoginContent() {
   const handleSaveAddressAndFinish = (e: React.FormEvent) => {
     e.preventDefault();
     setOauthError(null);
+    const trimmedName = fullName.trim();
+    if (trimmedName.length < 2) {
+      setOauthError('Please enter your full name (at least 2 characters).');
+      return;
+    }
+    const cleanDigits = phoneNumber.replace(/\D/g, '').slice(-10);
+    if (!/^[6-9]\d{9}$/.test(cleanDigits)) {
+      setOauthError('Please enter a valid 10-digit Indian mobile number.');
+      return;
+    }
     if (!selectedH || !blockCode || !roomNumber.trim() || !dropPreference) {
       setOauthError('Please choose your Hostel, Block, Room Number, and Drop Preference to continue.');
       return;
@@ -159,32 +184,34 @@ function GoogleLoginContent() {
     const storedNext = (typeof window !== 'undefined' && sessionStorage.getItem('nb_post_login_next')) || nextPath;
     if (typeof window !== 'undefined') sessionStorage.removeItem('nb_post_login_next');
 
+    setEditingDetails(false);
     signInCustomer(
       {
         provider: 'google',
-        fullName: fullName.trim() || googleEmail.split('@')[0] || 'Student',
-        email: googleEmail.trim(),
-        phone: '',
-        accessToken: verifiedAccessToken || undefined,
+        fullName: trimmedName,
+        email: (googleEmail.trim() || customerSession.email || '').trim(),
+        phone: `+91${cleanDigits}`,
+        accessToken: verifiedAccessToken || customerSession.accessToken || undefined,
       },
       roomPayload,
     );
     router.push(storedNext);
   };
 
-  if (customerSession.isSignedIn) {
+  if (customerSession.isSignedIn && isProfileComplete && !editingDetails) {
     return (
       <div className="mx-auto max-w-md px-4 py-12">
         <div className="rounded-3xl border border-[#E2E5F0] bg-white p-7 space-y-5 shadow-sm text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#F0FDF4]">
             <UserCheck className="h-6 w-6 text-[#15803D]" />
           </div>
-          <h1 className="font-display text-2xl font-black text-[#141D38]">Signed In with Google</h1>
-          <p className="text-xs text-[#475069]">
-            <strong>{customerSession.fullName}</strong> · {customerSession.email}
-          </p>
+          <h1 className="font-display text-2xl font-black text-[#141D38]">Ready to Order</h1>
+          <div className="text-xs text-[#475069] space-y-0.5">
+            <p className="font-extrabold text-[#141D38] text-sm">{customerSession.fullName}</p>
+            <p>{customerSession.phone} · {customerSession.email}</p>
+          </div>
           <div className="rounded-2xl border border-[#E2E5F0] bg-[#F4F5FA] p-4 text-xs text-left space-y-1">
-            <p className="font-bold text-[#646E88]">DELIVERY HOSTEL, BLOCK &amp; ROOM</p>
+            <p className="font-bold text-[#646E88]">ACTIVE HOSTEL &amp; ROOM</p>
             <p className="font-black text-sm text-[#141D38]">
               {formatHostelRoomAddress({
                 hostelCode: roomAddress.hostelCode,
@@ -193,13 +220,26 @@ function GoogleLoginContent() {
                 emptyRoomLabel: 'Room Pending',
               })}
             </p>
-            <Link href="/account/locations" className="text-[#4B3ED4] font-bold hover:underline inline-block pt-1">
-              Edit Hostel / Room →
-            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setFullName(customerSession.fullName || '');
+                setPhoneNumber(customerSession.phone ? customerSession.phone.replace(/^\+91/, '') : '');
+                setGoogleEmail(customerSession.email || '');
+                setHostelId(roomAddress.hostelId || '');
+                setBlockCode(roomAddress.blockCode || '');
+                setRoomNumber(roomAddress.roomNumber || '');
+                setDropPreference(roomAddress.dropPreference || 'ROOM_DOOR');
+                setOauthVerified(true);
+                setEditingDetails(true);
+              }}
+              className="text-[#4B3ED4] font-bold hover:underline inline-block pt-1 cursor-pointer"
+            >
+              Update Name, Number or Hostel Details →
+            </button>
           </div>
           <div className="flex flex-col gap-2">
-            <Link href="/snacks"><NbButton size="lg" className="w-full">Shop Our Snacks</NbButton></Link>
-            <Link href="/fresh-meals"><NbButton size="lg" variant="accent" className="w-full">Order from Canteen</NbButton></Link>
+            <Link href="/"><NbButton size="lg" className="w-full">Open {roomAddress.hostelCode} Ordering Store →</NbButton></Link>
             {isGoogleOAuthLinked && (
               <NbButton
                 size="sm"
@@ -212,7 +252,23 @@ function GoogleLoginContent() {
                 <RefreshCw className="h-3.5 w-3.5" /> Switch Google Account
               </NbButton>
             )}
-            <NbButton size="sm" variant="secondary" onClick={signOutCustomer}>Sign Out</NbButton>
+            <NbButton
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                setOauthVerified(false);
+                setEditingDetails(false);
+                setVerifiedAccessToken('');
+                setPhoneNumber('');
+                setHostelId('');
+                setBlockCode('');
+                setRoomNumber('');
+                setDropPreference('');
+                signOutCustomer();
+              }}
+            >
+              Sign Out
+            </NbButton>
           </div>
         </div>
       </div>
@@ -228,12 +284,12 @@ function GoogleLoginContent() {
             <Lock className="h-3 w-3" /> GOOGLE LOGIN REQUIRED TO PLACE ORDERS
           </span>
           <h1 className="font-display text-2xl font-black tracking-tight text-[#141D38] pt-1">
-            {oauthVerified ? 'Select Your Delivery Room' : 'Sign In with Google'}
+            {oauthVerified ? 'Enter Your Details & Hostel' : 'Sign In to Order'}
           </h1>
           <p className="text-xs font-semibold text-[#646E88]">
             {oauthVerified
-              ? 'Choose your Hostel, Block, and Room Number for doorstep delivery.'
-              : 'Sign in with your Google account first, then select your Hostel, Block & Room.'}
+              ? 'Enter your name, mobile number, and hostel details to open your hostel ordering storefront.'
+              : 'Login is required first. Then enter your name, mobile number, and hostel room details.'}
           </p>
         </div>
 
@@ -370,6 +426,41 @@ function GoogleLoginContent() {
 
             <div className="rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] p-4 space-y-3">
               <p className="text-xs font-extrabold text-[#141D38] flex items-center gap-1.5">
+                <UserCheck className="h-4 w-4 text-[#4B3ED4]" /> YOUR NAME &amp; CONTACT NUMBER
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="login-fullname" className="block text-xs font-bold text-[#141D38] mb-1">Full Name *</label>
+                  <input
+                    id="login-fullname"
+                    required
+                    minLength={2}
+                    maxLength={80}
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Enter your full name"
+                    className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2.5 text-xs font-bold"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="login-phone" className="block text-xs font-bold text-[#141D38] mb-1">Mobile / WhatsApp Number *</label>
+                  <input
+                    id="login-phone"
+                    type="tel"
+                    inputMode="numeric"
+                    required
+                    maxLength={14}
+                    value={phoneNumber}
+                    onChange={(e) => setPhoneNumber(e.target.value)}
+                    placeholder="10-digit number (e.g. 9876543210)"
+                    className="w-full rounded-xl border border-[#E2E5F0] bg-white px-3 py-2.5 text-xs font-bold"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] p-4 space-y-3">
+              <p className="text-xs font-extrabold text-[#141D38] flex items-center gap-1.5">
                 <Building2 className="h-4 w-4 text-[#4B3ED4]" /> SELECT HOSTEL, BLOCK &amp; ROOM NO
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -445,7 +536,7 @@ function GoogleLoginContent() {
             </div>
 
             <NbButton type="submit" size="lg" className="w-full">
-              Save Delivery Room &amp; Start Ordering
+              Open My Hostel Storefront →
             </NbButton>
           </form>
         )}
