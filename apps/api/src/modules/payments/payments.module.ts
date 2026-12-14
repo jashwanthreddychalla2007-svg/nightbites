@@ -60,7 +60,7 @@ export class PaymentsController {
     }
 
     const authHeader = Buffer.from(`${rzpKeyId}:${rzpSecret}`, 'utf8').toString('base64');
-    const rzpRes = await globalThis.fetch('https://api.razorpay.com/v1/orders', {
+    const rzpRes = (await globalThis.fetch('https://api.razorpay.com/v1/orders', {
       method: 'POST',
       headers: {
         Authorization: `Basic ${authHeader}`,
@@ -72,7 +72,7 @@ export class PaymentsController {
         receipt: order.order_number,
         notes: { orderId: order.id },
       }),
-    });
+    })) as unknown as { ok: boolean; json: () => Promise<unknown> };
     if (!rzpRes.ok) {
       throw new BadRequestException({
         code: 'PAYMENT_GATEWAY_UNAVAILABLE',
