@@ -179,6 +179,9 @@ export interface CatalogProductView {
   likesCount?: number;
   merchScore?: number;
   restockedAt?: string | null;
+  hostelId?: string | null;
+  isEnabledForHostel?: boolean;
+  hostelSellingPricePaise?: Paise | null;
   variants?: CatalogProductVariantView[];
   disclosure: LegalMetrologyDisclosure;
 }
@@ -233,8 +236,11 @@ export interface WeeklyOperatingDay {
 }
 
 export interface StoreConfigResponse {
+  hostelId?: string | null;
+  hostelCode?: string | null;
   deliveryFeePaise: Paise;
   processingFeePaise: Paise;
+  minOrderPaise?: Paise;
   commissionBps: number;
   maintenanceMode: boolean;
   campusSuspended: boolean;
@@ -251,6 +257,8 @@ export interface StoreConfigResponse {
 
 export interface AdminBannerView {
   id: string;
+  hostelId?: string | null;
+  hostelCode?: string | null;
   title: string;
   subtitle: string;
   ctaLabel: string;
@@ -262,6 +270,7 @@ export interface AdminBannerView {
 
 export interface AdminCategoryView {
   id: string;
+  hostelId?: string | null;
   slug: string;
   name: string;
   iconName: string | null;
@@ -272,6 +281,7 @@ export interface AdminCategoryView {
 
 export interface AdminCouponView {
   id: string;
+  hostelId?: string | null;
   code: string;
   discountType: 'FLAT_PAISE' | 'PERCENT_BPS';
   discountValue: number;
@@ -282,6 +292,24 @@ export interface AdminCouponView {
   startsAt: string;
   endsAt: string;
   isActive: boolean;
+}
+
+export interface HostelStockAllocationRow {
+  productId: string;
+  variantId: string;
+  sku: string;
+  name: string;
+  fulfillmentSource: FulfillmentSource;
+  byHostel: Record<
+    string,
+    {
+      hostelCode: string;
+      warehouseId: string;
+      quantityOnHand: number;
+      quantityReserved: number;
+      quantitySellable: number;
+    }
+  >;
 }
 
 export interface AdminRiderView {

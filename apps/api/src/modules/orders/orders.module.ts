@@ -87,14 +87,6 @@ export class OrdersController {
     }
 
     return this.db.withTransaction(async (client) => {
-      const storeCfg = await loadStoreConfigSnapshot(client);
-      if (storeCfg.maintenanceMode || storeCfg.campusSuspended || !storeCfg.isOpenNow) {
-        throw new BadRequestException({
-          code: 'STORE_CLOSED',
-          message: `Orders are currently paused: ${storeCfg.statusLabel}`,
-        });
-      }
-
       const hostelRes = await client.query<{
         id: string;
         campus_id: string;
@@ -129,6 +121,14 @@ export class OrdersController {
       }
       const hostel = hostelRes.rows[0]!;
 
+      const storeCfg = await loadStoreConfigSnapshot(client, hostel.campus_id, hostel.id);
+      if (storeCfg.maintenanceMode || storeCfg.campusSuspended || !storeCfg.isOpenNow) {
+        throw new BadRequestException({
+          code: 'STORE_CLOSED',
+          message: `${hostel.code} orders are currently paused: ${storeCfg.statusLabel}`,
+        });
+      }
+
       const resolvedRows: Array<{
         variant_id: string;
         seller_id: string;
@@ -159,15 +159,24 @@ export class OrdersController {
           publication_status: string;
         }>(
           `SELECT pv.id AS variant_id, ci.seller_id, p.id AS partner_id, ci.fulfillment_source, ci.name,
-                  pv.label AS variant_label, pv.selling_price_paise, pv.mrp_paise,
-                  ci.gst_rate_bps, ci.tax_classification, ci.publication_status
+                  pv.label AS variant_label,
+                  COALESCE(hps.selling_price_paise, pv.selling_price_paise) AS selling_price_paise,
+                  pv.mrp_paise,
+                  ci.gst_rate_bps, ci.tax_classification,
+                  CASE
+                    WHEN ci.hostel_id IS NOT NULL AND ci.hostel_id <> $3::uuid THEN 'OUT_OF_STOCK'
+                    WHEN hps.is_enabled = FALSE OR hps.is_in_stock_override = FALSE THEN 'OUT_OF_STOCK'
+                    WHEN hps.is_in_stock_override = TRUE AND ci.publication_status IN ('PUBLISHED', 'OUT_OF_STOCK') THEN 'PUBLISHED'
+                    ELSE ci.publication_status
+                  END AS publication_status
            FROM product_variants pv
            JOIN catalog_items ci ON ci.id = pv.catalog_item_id
+           LEFT JOIN hostel_product_settings hps ON hps.hostel_id = $3::uuid AND hps.catalog_item_id = ci.id
            LEFT JOIN partners p ON p.seller_id = ci.seller_id
            WHERE pv.is_active = TRUE
              AND (pv.id::text = $1 OR ($2::text IS NOT NULL AND UPPER(ci.sku) = UPPER($2)))
            LIMIT 1`,
-          [reqItem.variantId, reqItem.sku ?? null],
+          [reqItem.variantId, reqItem.sku ?? null, hostel.id],
         );
         if (prodRes.rowCount === 0) {
           throw new BadRequestException({
@@ -179,32 +188,32 @@ export class OrdersController {
         if (pr.publication_status !== 'PUBLISHED') {
           throw new BadRequestException({
             code: 'OUT_OF_STOCK',
-            message: `${pr.name} is currently out of stock.`,
+            message: `${pr.name} is currently out of stock for ${hostel.code}.`,
           });
         }
         if (pr.fulfillment_source === 'CANTEEN_FRESH' && storeCfg.canteenAccepting === false) {
           throw new BadRequestException({
             code: 'CANTEEN_PAUSED',
-            message: `Canteen kitchen is currently paused for ${pr.name}.`,
+            message: `Canteen kitchen is currently paused for ${hostel.code}.`,
           });
         }
         if (pr.fulfillment_source === 'NIGHTBITE_STOCK') {
           const decRes = await client.query<{ variant_id: string }>(
-            `UPDATE inventory_balances
-             SET quantity_on_hand = quantity_on_hand - $2,
+            `UPDATE inventory_balances ib
+             SET quantity_on_hand = ib.quantity_on_hand - $2,
                  updated_at = NOW()
-             WHERE ctid = (
-               SELECT ctid FROM inventory_balances
-               WHERE variant_id = $1 AND (quantity_on_hand - quantity_reserved) >= $2
-               LIMIT 1
-             )
-             RETURNING variant_id`,
-            [pr.variant_id, qty],
+             FROM warehouses w
+             WHERE ib.warehouse_id = w.id
+               AND w.hostel_id = $3::uuid
+               AND ib.variant_id = $1
+               AND (ib.quantity_on_hand - ib.quantity_reserved) >= $2
+             RETURNING ib.variant_id`,
+            [pr.variant_id, qty, hostel.id],
           );
           if (decRes.rowCount === 0) {
             throw new BadRequestException({
               code: 'INSUFFICIENT_STOCK',
-              message: `Insufficient stock remaining for ${pr.name}.`,
+              message: `Insufficient stock remaining in ${hostel.code} for ${pr.name}.`,
             });
           }
         }
@@ -239,8 +248,12 @@ export class OrdersController {
           is_active: boolean;
         }>(
           `SELECT id, code, discount_type, discount_value, max_discount_paise, min_order_paise, first_order_only, is_active
-           FROM coupons WHERE UPPER(code) = $1 AND NOW() BETWEEN starts_at AND ends_at LIMIT 1 FOR UPDATE`,
-          [couponCodeToUse],
+           FROM coupons
+           WHERE UPPER(code) = $1
+             AND (hostel_id IS NULL OR hostel_id = $2::uuid)
+             AND NOW() BETWEEN starts_at AND ends_at
+           LIMIT 1 FOR UPDATE`,
+          [couponCodeToUse, hostel.id],
         );
         if (couponRes.rowCount! > 0) {
           const c = couponRes.rows[0]!;
@@ -269,8 +282,7 @@ export class OrdersController {
         }
       }
 
-      const effectiveDeliveryFeePaise =
-        Number(hostel.delivery_fee_paise) > 0 ? Number(hostel.delivery_fee_paise) : storeCfg.deliveryFeePaise;
+      const effectiveDeliveryFeePaise = storeCfg.deliveryFeePaise;
       const pricing = calculateAuthoritativeOrderTotals({
         items,
         deliveryFeePaise: effectiveDeliveryFeePaise,

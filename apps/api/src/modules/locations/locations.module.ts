@@ -7,8 +7,8 @@ export class LocationsController {
   constructor(private readonly db: DatabaseService) {}
 
   @Get('store-config')
-  async getStoreConfig(@Query('campusId') campusId?: string) {
-    return loadStoreConfigSnapshot(this.db, campusId);
+  async getStoreConfig(@Query('campusId') campusId?: string, @Query('hostelId') hostelId?: string) {
+    return loadStoreConfigSnapshot(this.db, campusId, hostelId);
   }
 
   @Get('site-media')
@@ -55,9 +55,10 @@ export class LocationsController {
               h.room_delivery_authorized AS "roomDeliveryAuthorized",
               dl.id AS "deliveryLocationId", dl.label AS "locationLabel",
               dl.handover_instructions AS "handoverInstructions",
-              sz.delivery_fee_paise::int AS "deliveryFeePaise", sz.min_order_paise::int AS "minOrderPaise",
               sz.estimated_delivery_min_minutes AS "estimatedMinutesMin",
               sz.estimated_delivery_max_minutes AS "estimatedMinutesMax",
+              COALESCE(hss.delivery_fee_paise, sz.delivery_fee_paise)::int AS "deliveryFeePaise",
+              COALESCE(hss.min_order_paise, sz.min_order_paise)::int AS "minOrderPaise",
               COALESCE((
                 SELECT json_agg(json_build_object('id', hb.id, 'code', hb.code, 'name', hb.name, 'isActive', hb.is_active) ORDER BY hb.code)
                 FROM hostel_blocks hb
@@ -66,6 +67,7 @@ export class LocationsController {
        FROM hostels h
        JOIN delivery_locations dl ON dl.hostel_id = h.id AND dl.is_approved = TRUE AND dl.is_active = TRUE
        JOIN service_zones sz ON sz.id = dl.service_zone_id AND sz.is_active = TRUE
+       LEFT JOIN hostel_store_settings hss ON hss.hostel_id = h.id
        WHERE h.is_serviceable = TRUE
          AND ($1::uuid IS NULL OR h.campus_id = $1::uuid)
        ORDER BY h.is_pilot DESC, h.code ASC`,
@@ -93,7 +95,7 @@ export class LocationsController {
       return { serviceable: false, reason: 'EMERGENCY_SUSPENDED' };
     }
 
-    const snapshot = await loadStoreConfigSnapshot(this.db, campusId);
+    const snapshot = await loadStoreConfigSnapshot(this.db, campusId, hostelId);
 
     const hostelRes = await this.db.query(
       `SELECT id FROM hostels WHERE id = $1 AND campus_id = $2 AND is_serviceable = TRUE`,

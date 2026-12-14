@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
   Check,
@@ -30,14 +30,16 @@ import type {
 } from '@nightbite/domain-types';
 
 export function BannersPanel({
+  scopeLabel,
   banners,
   onCreate,
   onToggle,
   onUpdateImage,
   onDelete,
 }: {
+  scopeLabel?: string;
   banners: AdminBannerView[];
-  onCreate: (input: Omit<AdminBannerView, 'id'>) => void;
+  onCreate: (input: Omit<AdminBannerView, 'id'> & { applyToAllHostels?: boolean }) => void;
   onToggle: (id: string, isActive: boolean) => void;
   onUpdateImage: (id: string, imageUrl: string) => void;
   onDelete: (id: string) => void;
@@ -49,17 +51,28 @@ export function BannersPanel({
   const [imageUrl, setImageUrl] = useState('/images/banners/banner-1.svg');
   const [sortOrder, setSortOrder] = useState('1');
   const [editingBannerId, setEditingBannerId] = useState<string | null>(null);
+  const [applyGlobal, setApplyGlobal] = useState(false);
 
   return (
     <div className="space-y-5">
       <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs space-y-4">
-        <div>
-          <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
-            <ImageIcon className="h-5 w-5 text-[#4B3ED4]" /> Homepage Banners
-          </h2>
-          <p className="text-xs text-[#646E88] mt-0.5">
-            Create hero banners and upload/crop custom 5:1 banner artwork for the customer homepage.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
+              <ImageIcon className="h-5 w-5 text-[#4B3ED4]" /> Homepage Banners{scopeLabel ? ` · ${scopeLabel}` : ''}
+            </h2>
+            <p className="text-xs text-[#646E88] mt-0.5">
+              {scopeLabel
+                ? `Manage homepage hero banners shown to ${scopeLabel} residents.`
+                : 'Create hero banners and upload/crop custom 5:1 banner artwork for the customer homepage.'}
+            </p>
+          </div>
+          {scopeLabel && (
+            <label className="flex items-center gap-2 rounded-lg border border-[#E2E5F0] bg-[#F8F9FC] px-3 py-1.5 text-xs font-bold cursor-pointer">
+              <input type="checkbox" checked={applyGlobal} onChange={(e) => setApplyGlobal(e.target.checked)} className="accent-[#4B3ED4]" />
+              <span>Share across All Hostels</span>
+            </label>
+          )}
         </div>
 
         <form
@@ -74,6 +87,7 @@ export function BannersPanel({
               imageUrl: imageUrl.trim() || '/images/banners/banner-1.svg',
               sortOrder: Math.max(0, Number(sortOrder || 0)),
               isActive: true,
+              applyToAllHostels: applyGlobal,
             });
             setTitle('');
             setSubtitle('');
@@ -170,13 +184,15 @@ export function BannersPanel({
 }
 
 export function CategoriesPanel({
+  scopeLabel,
   categories,
   onCreate,
   onToggle,
   onDelete,
 }: {
+  scopeLabel?: string;
   categories: AdminCategoryView[];
-  onCreate: (input: { slug: string; name: string; iconName: string; sortOrder: number; isActive: boolean }) => void;
+  onCreate: (input: { slug: string; name: string; iconName: string; sortOrder: number; isActive: boolean; applyToAllHostels?: boolean }) => void;
   onToggle: (id: string, isActive: boolean) => void;
   onDelete: (id: string) => void;
 }) {
@@ -184,16 +200,29 @@ export function CategoriesPanel({
   const [slug, setSlug] = useState('');
   const [iconName, setIconName] = useState('sparkles');
   const [sortOrder, setSortOrder] = useState('10');
+  const [applyGlobal, setApplyGlobal] = useState(false);
 
   return (
     <div className="space-y-5">
       <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs">
-        <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
-          <Layers className="h-5 w-5 text-[#4B3ED4]" /> Categories Management
-        </h2>
-        <p className="text-xs text-[#646E88] mt-0.5">
-          Add, organize, or pause storefront categories synced with product grouping.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
+              <Layers className="h-5 w-5 text-[#4B3ED4]" /> Categories Management{scopeLabel ? ` · ${scopeLabel}` : ''}
+            </h2>
+            <p className="text-xs text-[#646E88] mt-0.5">
+              {scopeLabel
+                ? `Configure category visibility, ordering, and hostel-specific categories independently for ${scopeLabel}.`
+                : 'Add, organize, or pause storefront categories synced with product grouping.'}
+            </p>
+          </div>
+          {scopeLabel && (
+            <label className="flex items-center gap-2 rounded-lg border border-[#E2E5F0] bg-[#F8F9FC] px-3 py-1.5 text-xs font-bold cursor-pointer">
+              <input type="checkbox" checked={applyGlobal} onChange={(e) => setApplyGlobal(e.target.checked)} className="accent-[#4B3ED4]" />
+              <span>Share new category across All Hostels</span>
+            </label>
+          )}
+        </div>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -205,6 +234,7 @@ export function CategoriesPanel({
               iconName: iconName.trim() || 'tag',
               sortOrder: Math.max(0, Number(sortOrder || 0)),
               isActive: true,
+              applyToAllHostels: applyGlobal,
             });
             setName('');
             setSlug('');
@@ -273,12 +303,14 @@ export function CategoriesPanel({
 export function RidersPanel({
   riders,
   hostelCodes,
+  defaultHostelCode,
   riderPortalUrl,
   onCreate,
   onUpdate,
 }: {
   riders: AdminRiderView[];
   hostelCodes: string[];
+  defaultHostelCode?: string;
   riderPortalUrl: string;
   onCreate: (input: {
     displayName: string;
@@ -293,11 +325,17 @@ export function RidersPanel({
     patch: Partial<AdminRiderView> & { username?: string; passcode?: string },
   ) => Promise<void> | void;
 }) {
-  const defaultHostel = hostelCodes[0] ?? 'BH13';
+  const defaultHostel = defaultHostelCode ?? hostelCodes[0] ?? 'BH13';
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
   const [assignedHostelCode, setAssignedHostelCode] = useState(defaultHostel);
   const [username, setUsername] = useState('');
+
+  useEffect(() => {
+    if (defaultHostelCode) {
+      setAssignedHostelCode(defaultHostelCode);
+    }
+  }, [defaultHostelCode]);
   const [passcode, setPasscode] = useState('');
   const [showPasscode, setShowPasscode] = useState(true);
   const [vehicleType, setVehicleType] = useState<'ON_FOOT' | 'BICYCLE' | 'SCOOTER'>('ON_FOOT');
@@ -624,11 +662,13 @@ export function RidersPanel({
 }
 
 export function CouponsPanel({
+  scopeLabel,
   coupons,
   onCreate,
   onToggle,
   onDelete,
 }: {
+  scopeLabel?: string;
   coupons: AdminCouponView[];
   onCreate: (input: {
     code: string;
@@ -638,6 +678,7 @@ export function CouponsPanel({
     minOrderPaise: number;
     firstOrderOnly: boolean;
     daysValid: number;
+    applyToAllHostels?: boolean;
   }) => void;
   onToggle: (id: string, isActive: boolean) => void;
   onDelete: (id: string) => void;
@@ -648,16 +689,29 @@ export function CouponsPanel({
   const [maxCapRupees, setMaxCapRupees] = useState('40');
   const [minOrderRupees, setMinOrderRupees] = useState('149');
   const [firstOrderOnly, setFirstOrderOnly] = useState(false);
+  const [applyGlobal, setApplyGlobal] = useState(false);
 
   return (
     <div className="space-y-5">
       <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs">
-        <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
-          <Tag className="h-5 w-5 text-[#4B3ED4]" /> Promo Coupons &amp; Student Offers
-        </h2>
-        <p className="text-xs text-[#646E88] mt-0.5">
-          Server-verified coupons with no stacking abuse, enforced on both Web Checkout and NestJS Checkout API.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
+              <Tag className="h-5 w-5 text-[#4B3ED4]" /> Promo Coupons &amp; Offers{scopeLabel ? ` · ${scopeLabel}` : ''}
+            </h2>
+            <p className="text-xs text-[#646E88] mt-0.5">
+              {scopeLabel
+                ? `Create & manage promo coupons scoped specifically to ${scopeLabel} (or share across all hostels).`
+                : 'Server-verified coupons with no stacking abuse, enforced on both Web Checkout and NestJS Checkout API.'}
+            </p>
+          </div>
+          {scopeLabel && (
+            <label className="flex items-center gap-2 rounded-lg border border-[#E2E5F0] bg-[#F8F9FC] px-3 py-1.5 text-xs font-bold cursor-pointer">
+              <input type="checkbox" checked={applyGlobal} onChange={(e) => setApplyGlobal(e.target.checked)} className="accent-[#4B3ED4]" />
+              <span>Allow across All Hostels</span>
+            </label>
+          )}
+        </div>
 
         <form
           onSubmit={(e) => {
@@ -677,6 +731,7 @@ export function CouponsPanel({
               minOrderPaise: Math.max(0, Math.round(Number(minOrderRupees || 0) * 100)),
               firstOrderOnly,
               daysValid: 90,
+              applyToAllHostels: applyGlobal,
             });
             setCode('');
           }}
@@ -751,16 +806,21 @@ export function CouponsPanel({
 }
 
 export function ReportsPanel({
+  scopeLabel,
   orders,
   hostelBreakdown,
+  topProducts = [],
   onExportCsv,
 }: {
+  scopeLabel?: string;
   orders: Array<{ orderNumber: string; hostelCode: string; status: string; totalPayablePaise: number; deliveryFeePaise: number; createdAt: string }>;
   hostelBreakdown: Array<{ hostelCode: string; hostelName: string; orderCount: number; gmvPaise: number }>;
+  topProducts?: Array<{ productId: string; name: string; unitsSold: number; revenuePaise: number }>;
   onExportCsv: () => void;
 }) {
   const validOrders = orders.filter((o) => o.status !== 'CANCELLED');
   const totalGmv = validOrders.reduce((s, o) => s + o.totalPayablePaise, 0);
+  const totalDelivery = validOrders.reduce((s, o) => s + (o.deliveryFeePaise ?? 0), 0);
   const delivered = orders.filter((o) => o.status === 'DELIVERED').length;
   const cancelled = orders.filter((o) => o.status === 'CANCELLED').length;
   const aov = validOrders.length > 0 ? Math.round(totalGmv / validOrders.length) : 0;
@@ -770,23 +830,54 @@ export function ReportsPanel({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-white p-5 shadow-xs">
         <div>
           <h2 className="font-display text-lg font-black text-[#141D38] flex items-center gap-2">
-            <BarChart3 className="h-5 w-5 text-[#4B3ED4]" /> Operations &amp; Sales Reports
+            <BarChart3 className="h-5 w-5 text-[#4B3ED4]" /> Operations &amp; Sales Reports{scopeLabel ? ` · ${scopeLabel}` : ''}
           </h2>
           <p className="text-xs text-[#646E88] mt-0.5">
-            Live order metrics calculated exclusively from recorded NIGHTBITE orders (no fabricated statistics).
+            {scopeLabel
+              ? `Live orders, delivery fees, AOV, and top sellers calculated strictly for ${scopeLabel}.`
+              : 'Live order metrics calculated exclusively from recorded NIGHTBITE orders across all hostels.'}
           </p>
         </div>
         <NbButton size="sm" variant="secondary" onClick={onExportCsv}>
-          <Download className="h-3.5 w-3.5" /> Export Orders CSV
+          <Download className="h-3.5 w-3.5" /> Export {scopeLabel ?? 'All'} CSV
         </NbButton>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-4 text-xs">
+      <div className="grid gap-4 sm:grid-cols-5 text-xs">
         <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Recorded Orders</p><p className="mt-1 text-xl font-black">{orders.length}</p></div>
         <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Delivered / Cancelled</p><p className="mt-1 text-xl font-black">{delivered} / <span className="text-[#DC2626]">{cancelled}</span></p></div>
         <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Recorded GMV</p><p className="mt-1 text-xl font-black text-[#15803D]">{formatInrPaise(totalGmv)}</p></div>
+        <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Delivery Revenue</p><p className="mt-1 text-xl font-black text-[#4B3ED4]">{formatInrPaise(totalDelivery)}</p></div>
         <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Avg Order Value</p><p className="mt-1 text-xl font-black">{formatInrPaise(aov)}</p></div>
       </div>
+
+      {topProducts.length > 0 && (
+        <div className="rounded-2xl border border-[#E2E5F0] bg-white overflow-x-auto text-xs shadow-xs">
+          <div className="border-b px-4 py-3 font-extrabold text-[#141D38]">
+            Top Selling Products{scopeLabel ? ` in ${scopeLabel}` : ''}
+          </div>
+          <table className="w-full text-left">
+            <thead className="border-b bg-[#F8F9FC]">
+              <tr>
+                <th className="p-3">Rank</th>
+                <th className="p-3">Product</th>
+                <th className="p-3">Units Sold</th>
+                <th className="p-3">Revenue</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {topProducts.map((tp, idx) => (
+                <tr key={tp.productId}>
+                  <td className="p-3 font-mono font-bold text-[#4B3ED4]">#{idx + 1}</td>
+                  <td className="p-3 font-extrabold text-[#141D38]">{tp.name}</td>
+                  <td className="p-3 font-bold">{tp.unitsSold}</td>
+                  <td className="p-3 font-bold text-[#15803D]">{formatInrPaise(tp.revenuePaise)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <div className="rounded-2xl border border-[#E2E5F0] bg-white overflow-x-auto text-xs shadow-xs">
         <div className="border-b px-4 py-3 font-extrabold text-[#141D38]">Orders &amp; GMV by Hostel</div>

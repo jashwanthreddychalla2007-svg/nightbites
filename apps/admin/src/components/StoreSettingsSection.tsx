@@ -41,6 +41,7 @@ function to24From12(hour12: number, minute: string, period: 'AM' | 'PM'): string
 }
 
 export interface StoreSettingsSectionProps {
+  scopeLabel?: string;
   availabilityMode: StoreAvailabilityMode;
   manualReason: string;
   isOpenNow: boolean;
@@ -48,6 +49,7 @@ export interface StoreSettingsSectionProps {
   weeklyHours: WeeklyOperatingDay[];
   deliveryFeePaise: number;
   processingFeePaise: number;
+  minOrderPaise?: number;
   commissionBps: number;
   maintenanceMode: boolean;
   campusSuspended: boolean;
@@ -61,6 +63,7 @@ export interface StoreSettingsSectionProps {
   onSaveWeeklyHours: (days: WeeklyOperatingDay[]) => void;
   onChangeDeliveryFeePaise: (paise: number) => void;
   onChangeProcessingFeePaise: (paise: number) => void;
+  onChangeMinOrderPaise?: (paise: number) => void;
   onChangeCommissionBps: (bps: number) => void;
   onSaveCharges: () => void;
   onToggleMaintenance: () => void;
@@ -101,11 +104,22 @@ export function StoreSettingsSection(props: StoreSettingsSectionProps) {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="font-display text-2xl font-black text-[#141D38]">Store &amp; Checkout Settings</h2>
-        <p className="text-xs text-[#646E88] mt-1">
-          Manage store LIVE/CLOSED availability, operating hours (IST), checkout charges, and dashboard appearance.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-display text-2xl font-black text-[#141D38]">
+            Store &amp; Checkout Settings{props.scopeLabel ? ` · ${props.scopeLabel}` : ''}
+          </h2>
+          <p className="text-xs text-[#646E88] mt-1">
+            {props.scopeLabel
+              ? `Independent availability, IST hours, fees, and checkout rules strictly for ${props.scopeLabel}.`
+              : 'Manage default campus LIVE/CLOSED availability, operating hours (IST), checkout charges, and dashboard appearance.'}
+          </p>
+        </div>
+        {props.scopeLabel && (
+          <span className="rounded-lg border border-[#C7C3F6] bg-[#EEEDFC] px-3 py-1.5 text-xs font-extrabold text-[#4B3ED4]">
+            Scoped to {props.scopeLabel}
+          </span>
+        )}
       </div>
       <section className="rounded-2xl border border-[#E2E5F0] bg-white p-6 shadow-xs space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -397,7 +411,7 @@ export function StoreSettingsSection(props: StoreSettingsSectionProps) {
           </div>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-4">
           <div>
             <label htmlFor="settings-delivery-fee" className="block font-bold mb-1">
               Delivery Charges (₹)
@@ -414,7 +428,7 @@ export function StoreSettingsSection(props: StoreSettingsSectionProps) {
           </div>
           <div>
             <label htmlFor="settings-processing-fee" className="block font-bold mb-1">
-              Processing / Handling Fee (₹)
+              Processing Fee (₹)
             </label>
             <input
               id="settings-processing-fee"
@@ -426,9 +440,25 @@ export function StoreSettingsSection(props: StoreSettingsSectionProps) {
               className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-bold"
             />
           </div>
+          {props.onChangeMinOrderPaise && (
+            <div>
+              <label htmlFor="settings-min-order" className="block font-bold mb-1">
+                Min Order (₹)
+              </label>
+              <input
+                id="settings-min-order"
+                type="number"
+                min="0"
+                step="1"
+                value={Math.round((props.minOrderPaise ?? 0) / 100)}
+                onChange={(e) => props.onChangeMinOrderPaise?.(Math.max(0, Math.round(Number(e.target.value || 0) * 100)))}
+                className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-bold"
+              />
+            </div>
+          )}
           <div>
             <label htmlFor="settings-commission-bps" className="block font-bold mb-1">
-              Partner Commission (bps · 1200 = 12%)
+              Commission (bps)
             </label>
             <input
               id="settings-commission-bps"

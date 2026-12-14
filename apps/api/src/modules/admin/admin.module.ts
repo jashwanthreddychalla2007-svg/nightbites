@@ -23,9 +23,11 @@ import {
   adminCouponSchema,
   adminCreateHostelSchema,
   adminCreateProductSchema,
+  adminHostelStoreSettingsSchema,
   adminManageBlockSchema,
   adminRiderSchema,
   adminSiteMediaSchema,
+  adminStockTransferSchema,
   adminUpdateProductSchema,
   adminUpdateStoreAvailabilitySchema,
   adminUpdateWeeklyHoursSchema,
@@ -45,9 +47,11 @@ export class AdminController {
   constructor(private readonly db: DatabaseService) {}
 
   @Get('products')
-  async listAdminProducts() {
+  async listAdminProducts(@Query('hostelId') hostelId?: string) {
+    const cleanHostelId = hostelId?.trim() || null;
     const res = await this.db.query<Record<string, unknown>>(
       `SELECT ci.id, pv.id AS "variantId", ci.sku, ci.slug, ci.name, ci.generic_name AS "genericName",
+              ci.hostel_id AS "hostelId",
               cat.slug AS "categorySlug", cat.name AS "categoryName",
               s.id AS "sellerId", s.display_name AS "sellerDisplayName",
               s.fssai_license_number AS "fssaiLicenseNumber", s.consumer_care_email AS "consumerCareEmail",
@@ -57,23 +61,52 @@ export class AdminController {
               ci.tax_classification AS "taxClassification", ci.gst_rate_bps AS "gstRateBps",
               ci.country_of_origin AS "countryOfOrigin", ci.ingredients_text AS "ingredientsText",
               ci.storage_requirements AS "storageRequirements",
-              pv.mrp_paise AS "mrpPaise", pv.selling_price_paise AS "sellingPricePaise",
+              pv.mrp_paise AS "mrpPaise",
+              LEAST(pv.mrp_paise, COALESCE(hps.selling_price_paise, pv.selling_price_paise)) AS "sellingPricePaise",
+              hps.selling_price_paise AS "hostelSellingPricePaise",
+              COALESCE(hps.is_enabled, TRUE) AS "isEnabledForHostel",
               pv.prior_30d_lowest_paise AS "prior30dLowestPaise", pv.pack_quantity AS "packQuantity",
               pv.unit_price_display AS "unitPriceDisplay", pv.net_weight_value AS "netWeightValue",
               pv.net_weight_unit AS "netWeightUnit",
               CASE WHEN ci.fulfillment_source = 'CANTEEN_FRESH' THEN NULL ELSE COALESCE(ib.quantity_sellable, 0) END AS "availableQty",
-              (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 0) > 0)) AS "inStock",
+              (
+                CASE
+                  WHEN hps.is_in_stock_override IS NOT NULL THEN hps.is_in_stock_override
+                  ELSE (ci.publication_status = 'PUBLISHED')
+                END
+                AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 0) > 0)
+              ) AS "inStock",
+              COALESCE(sales.units_sold_30d, 0)::int AS "unitsSold30d",
               COALESCE(pi.image_url, '/images/products/chips.svg') AS "imageUrl"
        FROM catalog_items ci
        JOIN categories cat ON cat.id = ci.category_id
        JOIN sellers s ON s.id = ci.seller_id
        JOIN product_variants pv ON pv.catalog_item_id = ci.id AND pv.is_active = TRUE
-       LEFT JOIN inventory_balances ib ON ib.variant_id = pv.id
+       LEFT JOIN hostel_product_settings hps
+         ON $1::uuid IS NOT NULL AND hps.hostel_id = $1::uuid AND hps.catalog_item_id = ci.id
+       LEFT JOIN LATERAL (
+         SELECT COALESCE(SUM(ib2.quantity_sellable), 0)::int AS quantity_sellable
+         FROM inventory_balances ib2
+         JOIN warehouses w ON w.id = ib2.warehouse_id
+         WHERE ib2.variant_id = pv.id
+           AND ($1::uuid IS NULL OR w.hostel_id = $1::uuid)
+       ) ib ON TRUE
+       LEFT JOIN LATERAL (
+         SELECT COALESCE(SUM(oi.quantity), 0)::int AS units_sold_30d
+         FROM order_items oi
+         JOIN orders o ON o.id = oi.order_id AND o.order_status <> 'CANCELLED'
+         JOIN product_variants pv_s ON pv_s.id = oi.variant_id
+         WHERE pv_s.catalog_item_id = ci.id
+           AND ($1::uuid IS NULL OR o.hostel_id = $1::uuid)
+           AND o.created_at >= NOW() - INTERVAL '30 days'
+       ) sales ON TRUE
        LEFT JOIN LATERAL (
          SELECT image_url FROM product_images WHERE catalog_item_id = ci.id ORDER BY is_primary DESC, sort_order ASC LIMIT 1
        ) pi ON TRUE
        WHERE ci.publication_status <> 'ARCHIVED'
+         AND (ci.hostel_id IS NULL OR $1::uuid IS NULL OR ci.hostel_id = $1::uuid)
        ORDER BY ci.created_at DESC`,
+      [cleanHostelId],
     );
     const products = res.rows.map((r) => ({
       id: r.id,
@@ -81,6 +114,13 @@ export class AdminController {
       sku: r.sku,
       slug: r.slug,
       name: r.name,
+      hostelId: r.hostelId ? String(r.hostelId) : null,
+      isEnabledForHostel: Boolean(r.isEnabledForHostel ?? true),
+      hostelSellingPricePaise:
+        r.hostelSellingPricePaise !== null && r.hostelSellingPricePaise !== undefined
+          ? Number(r.hostelSellingPricePaise)
+          : null,
+      unitsSold30d: Number(r.unitsSold30d ?? 0),
       categorySlug: r.categorySlug,
       categoryName: r.categoryName,
       sellerId: r.sellerId,
@@ -117,6 +157,141 @@ export class AdminController {
     return { products };
   }
 
+  @Get('inventory/matrix')
+  async getInventoryMatrix() {
+    const res = await this.db.query<{
+      productId: string;
+      variantId: string;
+      sku: string;
+      name: string;
+      fulfillmentSource: 'NIGHTBITE_STOCK' | 'CANTEEN_FRESH';
+      hostelId: string;
+      hostelCode: string;
+      warehouseId: string;
+      quantityOnHand: number;
+      quantityReserved: number;
+      quantitySellable: number;
+    }>(
+      `SELECT ci.id AS "productId", pv.id AS "variantId", ci.sku, ci.name,
+              ci.fulfillment_source AS "fulfillmentSource",
+              h.id AS "hostelId", h.code AS "hostelCode", w.id AS "warehouseId",
+              COALESCE(ib.quantity_on_hand, 0)::int AS "quantityOnHand",
+              COALESCE(ib.quantity_reserved, 0)::int AS "quantityReserved",
+              COALESCE(ib.quantity_sellable, 0)::int AS "quantitySellable"
+       FROM catalog_items ci
+       JOIN product_variants pv ON pv.catalog_item_id = ci.id AND pv.is_active = TRUE
+       CROSS JOIN hostels h
+       JOIN warehouses w ON w.hostel_id = h.id
+       LEFT JOIN inventory_balances ib ON ib.warehouse_id = w.id AND ib.variant_id = pv.id
+       WHERE ci.publication_status <> 'ARCHIVED'
+         AND ci.fulfillment_source = 'NIGHTBITE_STOCK'
+         AND (ci.hostel_id IS NULL OR ci.hostel_id = h.id)
+       ORDER BY ci.name ASC, h.code ASC`,
+    );
+    const byVariant = new Map<string, {
+      productId: string;
+      variantId: string;
+      sku: string;
+      name: string;
+      fulfillmentSource: 'NIGHTBITE_STOCK' | 'CANTEEN_FRESH';
+      byHostel: Record<string, {
+        hostelCode: string;
+        warehouseId: string;
+        quantityOnHand: number;
+        quantityReserved: number;
+        quantitySellable: number;
+      }>;
+    }>();
+    for (const row of res.rows) {
+      let entry = byVariant.get(row.variantId);
+      if (!entry) {
+        entry = {
+          productId: row.productId,
+          variantId: row.variantId,
+          sku: row.sku,
+          name: row.name,
+          fulfillmentSource: row.fulfillmentSource,
+          byHostel: {},
+        };
+        byVariant.set(row.variantId, entry);
+      }
+      entry.byHostel[row.hostelId] = {
+        hostelCode: row.hostelCode,
+        warehouseId: row.warehouseId,
+        quantityOnHand: Number(row.quantityOnHand),
+        quantityReserved: Number(row.quantityReserved),
+        quantitySellable: Number(row.quantitySellable),
+      };
+    }
+    return { rows: Array.from(byVariant.values()) };
+  }
+
+  @Post('inventory/transfer')
+  @Roles('super_admin', 'operations_manager', 'inventory_operator')
+  async transferStockBetweenHostels(
+    @Req() req: Request,
+    @Body(new ZodValidationPipe(adminStockTransferSchema))
+    body: ReturnType<typeof adminStockTransferSchema.parse>,
+  ) {
+    if (body.fromHostelId === body.toHostelId) {
+      throw new BadRequestException({ code: 'SAME_HOSTEL', message: 'Source and destination hostels must differ.' });
+    }
+    return this.db.withTransaction(async (client) => {
+      const whRes = await client.query<{ hostel_id: string; warehouse_id: string; hostel_code: string }>(
+        `SELECT h.id AS hostel_id, w.id AS warehouse_id, h.code AS hostel_code
+         FROM hostels h
+         JOIN warehouses w ON w.hostel_id = h.id
+         WHERE h.id IN ($1::uuid, $2::uuid)`,
+        [body.fromHostelId, body.toHostelId],
+      );
+      const fromWh = whRes.rows.find((r) => r.hostel_id === body.fromHostelId);
+      const toWh = whRes.rows.find((r) => r.hostel_id === body.toHostelId);
+      if (!fromWh || !toWh) {
+        throw new BadRequestException({ code: 'WAREHOUSE_NOT_FOUND', message: 'Hostel warehouse not found.' });
+      }
+      const deb = await client.query(
+        `UPDATE inventory_balances
+         SET quantity_on_hand = quantity_on_hand - $3, updated_at = NOW()
+         WHERE warehouse_id = $1 AND variant_id = $2
+           AND (quantity_on_hand - quantity_reserved) >= $3
+         RETURNING quantity_sellable`,
+        [fromWh.warehouse_id, body.variantId, body.quantity],
+      );
+      if (deb.rowCount === 0) {
+        throw new BadRequestException({
+          code: 'INSUFFICIENT_SOURCE_STOCK',
+          message: `Insufficient sellable stock in ${fromWh.hostel_code} to transfer ${body.quantity} unit(s).`,
+        });
+      }
+      await client.query(
+        `INSERT INTO inventory_balances (warehouse_id, variant_id, quantity_on_hand, quantity_reserved, reorder_threshold)
+         VALUES ($1, $2, $3, 0, 5)
+         ON CONFLICT (warehouse_id, variant_id)
+         DO UPDATE SET quantity_on_hand = inventory_balances.quantity_on_hand + EXCLUDED.quantity_on_hand, updated_at = NOW()`,
+        [toWh.warehouse_id, body.variantId, body.quantity],
+      );
+      const note = body.reason?.trim() || `Transfer ${fromWh.hostel_code} -> ${toWh.hostel_code}`;
+      await client.query(
+        `INSERT INTO inventory_movements (warehouse_id, variant_id, movement_type, quantity_delta, reference_type, reason, performed_by)
+         VALUES ($1, $2, 'ADJUSTMENT', $3, 'HOSTEL_TRANSFER', $4, $5),
+                ($6, $2, 'ADJUSTMENT', $7, 'HOSTEL_TRANSFER', $4, $5)`,
+        [fromWh.warehouse_id, body.variantId, -body.quantity, note, req.principal!.userId, toWh.warehouse_id, body.quantity],
+      );
+      await client.query(
+        `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
+         VALUES ($1, $2, 'STOCK_TRANSFERRED', 'product_variant', $3, $4, $5::jsonb)`,
+        [
+          req.principal!.userId,
+          body.toHostelId,
+          body.variantId,
+          (req.headers['x-correlation-id'] as string) ?? 'none',
+          JSON.stringify({ from: fromWh.hostel_code, to: toWh.hostel_code, quantity: body.quantity }),
+        ],
+      );
+      return { transferred: true, quantity: body.quantity };
+    });
+  }
+
   @Post('products')
   @Roles('super_admin', 'operations_manager', 'inventory_operator')
   async createProduct(
@@ -143,8 +318,10 @@ export class AdminController {
       countryOfOrigin: string;
       storageRequirements: string;
       publicationStatus: 'DRAFT' | 'PUBLISHED';
+      hostelId?: string | null;
     };
 
+    const targetHostelId = b.hostelId?.trim() || null;
     const slug = `${b.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${Date.now().toString().slice(-4)}`;
     const unitPriceDisplay = `₹${(b.sellingPricePaise / 100).toFixed(2)} / ${b.packQuantity}`;
     const sellerId =
@@ -166,10 +343,10 @@ export class AdminController {
 
       const itemRes = await client.query<{ id: string }>(
         `INSERT INTO catalog_items
-           (sku, slug, name, generic_name, category_id, seller_id, fulfillment_source, description, dietary_type,
+           (sku, slug, name, generic_name, category_id, seller_id, hostel_id, fulfillment_source, description, dietary_type,
             ingredients_text, storage_requirements, country_of_origin, tax_classification, gst_rate_bps,
             prep_time_minutes, publication_status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
          RETURNING id`,
         [
           b.sku.toUpperCase(),
@@ -178,6 +355,7 @@ export class AdminController {
           b.genericName,
           categoryId,
           sellerId,
+          targetHostelId,
           b.fulfillmentSource,
           `${b.name} (${b.packQuantity})`,
           b.dietaryType,
@@ -219,26 +397,45 @@ export class AdminController {
       );
 
       if (b.fulfillmentSource === 'NIGHTBITE_STOCK') {
+        if (targetHostelId) {
+          await client.query(
+            `INSERT INTO inventory_balances (warehouse_id, variant_id, quantity_on_hand, quantity_reserved, reorder_threshold)
+             SELECT w.id, $1, $2, 0, 5 FROM warehouses w WHERE w.hostel_id = $3::uuid LIMIT 1
+             ON CONFLICT (warehouse_id, variant_id)
+             DO UPDATE SET quantity_on_hand = EXCLUDED.quantity_on_hand, updated_at = NOW()`,
+            [variantId, b.initialStockQty, targetHostelId],
+          );
+        } else {
+          await client.query(
+            `INSERT INTO inventory_balances (warehouse_id, variant_id, quantity_on_hand, quantity_reserved, reorder_threshold)
+             SELECT id, $1, $2, 0, 5 FROM warehouses
+             ON CONFLICT (warehouse_id, variant_id) DO NOTHING`,
+            [variantId, b.initialStockQty],
+          );
+        }
+      }
+
+      if (targetHostelId) {
         await client.query(
-          `INSERT INTO inventory_balances (warehouse_id, variant_id, quantity_on_hand, quantity_reserved, reorder_threshold)
-           SELECT id, $1, $2, 0, 5 FROM warehouses LIMIT 1
-           ON CONFLICT DO NOTHING`,
-          [variantId, b.initialStockQty],
+          `INSERT INTO hostel_product_settings (hostel_id, catalog_item_id, is_enabled)
+           VALUES ($1::uuid, $2::uuid, TRUE) ON CONFLICT (hostel_id, catalog_item_id) DO NOTHING`,
+          [targetHostelId, itemId],
         );
       }
 
       await client.query(
-        `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
-         VALUES ($1, 'PRODUCT_CREATED', 'catalog_item', $2, $3, $4::jsonb)`,
+        `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
+         VALUES ($1, $2, 'PRODUCT_CREATED', 'catalog_item', $3, $4, $5::jsonb)`,
         [
           req.principal!.userId,
+          targetHostelId,
           itemId,
           (req.headers['x-correlation-id'] as string) ?? 'none',
-          JSON.stringify({ sku: b.sku, name: b.name, sellingPricePaise: b.sellingPricePaise }),
+          JSON.stringify({ sku: b.sku, name: b.name, sellingPricePaise: b.sellingPricePaise, hostelId: targetHostelId }),
         ],
       );
 
-      return { created: true, productId: itemId, variantId, slug };
+      return { created: true, productId: itemId, variantId, slug, hostelId: targetHostelId };
     });
   }
 
@@ -318,11 +515,22 @@ export class AdminController {
       availableQty?: number | null;
       inStock?: boolean;
       publicationStatus?: string;
+      hostelId?: string | null;
+      isEnabledForHostel?: boolean;
+      hostelSellingPricePaise?: number | null;
     },
   ) {
     return this.db.withTransaction(async (client) => {
-      const existing = await client.query<{ id: string; mrp_paise: number; selling_price_paise: number; variant_id: string }>(
-        `SELECT ci.id, pv.id AS variant_id, pv.mrp_paise, pv.selling_price_paise
+      const existing = await client.query<{
+        id: string;
+        mrp_paise: number;
+        selling_price_paise: number;
+        variant_id: string;
+        fulfillment_source: string;
+        item_hostel_id: string | null;
+      }>(
+        `SELECT ci.id, pv.id AS variant_id, pv.mrp_paise, pv.selling_price_paise,
+                ci.fulfillment_source, ci.hostel_id AS item_hostel_id
          FROM catalog_items ci
          JOIN product_variants pv ON pv.catalog_item_id = ci.id AND pv.is_active = TRUE
          WHERE ci.id = $1 LIMIT 1`,
@@ -332,13 +540,17 @@ export class AdminController {
         throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND', message: 'Product not found.' });
       }
       const row = existing.rows[0]!;
+      const targetHostelId = body.hostelId?.trim() || null;
       const nextMrp = body.mrpPaise ?? Number(row.mrp_paise);
       const nextPrice = body.sellingPricePaise ?? Number(row.selling_price_paise);
       if (nextPrice > nextMrp) {
         throw new BadRequestException({ code: 'INVALID_PRICE', message: 'Selling price cannot exceed MRP.' });
       }
+      if (body.hostelSellingPricePaise !== undefined && body.hostelSellingPricePaise !== null && body.hostelSellingPricePaise > nextMrp) {
+        throw new BadRequestException({ code: 'INVALID_PRICE', message: 'Hostel price cannot exceed MRP.' });
+      }
 
-      const nextPubStatus =
+      const rawPubStatus =
         body.publicationStatus ??
         (body.inStock === false
           ? 'OUT_OF_STOCK'
@@ -349,6 +561,11 @@ export class AdminController {
                 ? 'OUT_OF_STOCK'
                 : 'PUBLISHED'
               : undefined);
+      // Do not globally mark shared products OUT_OF_STOCK when scoped to a single hostel
+      const nextPubStatus =
+        targetHostelId && row.item_hostel_id !== targetHostelId && (rawPubStatus === 'OUT_OF_STOCK' || body.publicationStatus === undefined)
+          ? undefined
+          : rawPubStatus;
 
       if (
         body.name ||
@@ -421,29 +638,90 @@ export class AdminController {
 
       if (typeof body.availableQty === 'number') {
         const safeSellableQty = Math.max(0, Math.trunc(body.availableQty));
-        const invUpdated = await client.query(
-          `UPDATE inventory_balances
-           SET quantity_on_hand = quantity_reserved + $2,
-               updated_at = NOW()
-           WHERE variant_id = $1`,
-          [row.variant_id, safeSellableQty],
-        );
-        if (invUpdated.rowCount === 0) {
-          await client.query(
-            `INSERT INTO inventory_balances (warehouse_id, variant_id, quantity_on_hand, quantity_reserved, reorder_threshold)
-             SELECT id, $1, $2, 0, 5 FROM warehouses LIMIT 1
-             ON CONFLICT (warehouse_id, variant_id)
-             DO UPDATE SET quantity_on_hand = inventory_balances.quantity_reserved + EXCLUDED.quantity_on_hand, updated_at = NOW()`,
+        if (targetHostelId) {
+          const whRes = await client.query<{ id: string }>(
+            `SELECT id FROM warehouses WHERE hostel_id = $1::uuid LIMIT 1`,
+            [targetHostelId],
+          );
+          let warehouseId = whRes.rows[0]?.id;
+          if (!warehouseId) {
+            const insWh = await client.query<{ id: string }>(
+              `INSERT INTO warehouses (campus_id, hostel_id, code, name, pickup_instructions, is_active)
+               SELECT campus_id, id, code || '-PANTRY', name || ' Pantry Store', 'Pick from hostel rack.', TRUE
+               FROM hostels WHERE id = $1::uuid
+               RETURNING id`,
+              [targetHostelId],
+            );
+            warehouseId = insWh.rows[0]?.id;
+          }
+          if (warehouseId) {
+            await client.query(
+              `INSERT INTO inventory_balances (warehouse_id, variant_id, quantity_on_hand, quantity_reserved, reorder_threshold)
+               VALUES ($1, $2, $3, 0, 5)
+               ON CONFLICT (warehouse_id, variant_id)
+               DO UPDATE SET quantity_on_hand = inventory_balances.quantity_reserved + EXCLUDED.quantity_on_hand, updated_at = NOW()`,
+              [warehouseId, row.variant_id, safeSellableQty],
+            );
+          }
+        } else {
+          const invUpdated = await client.query(
+            `UPDATE inventory_balances
+             SET quantity_on_hand = quantity_reserved + $2,
+                 updated_at = NOW()
+             WHERE variant_id = $1`,
             [row.variant_id, safeSellableQty],
           );
+          if (invUpdated.rowCount === 0) {
+            await client.query(
+              `INSERT INTO inventory_balances (warehouse_id, variant_id, quantity_on_hand, quantity_reserved, reorder_threshold)
+               SELECT id, $1, $2, 0, 5 FROM warehouses
+               ON CONFLICT (warehouse_id, variant_id)
+               DO UPDATE SET quantity_on_hand = inventory_balances.quantity_reserved + EXCLUDED.quantity_on_hand, updated_at = NOW()`,
+              [row.variant_id, safeSellableQty],
+            );
+          }
         }
       }
 
+      if (targetHostelId) {
+        const overrideStock =
+          body.inStock !== undefined
+            ? body.inStock
+            : typeof body.availableQty === 'number'
+              ? body.availableQty > 0
+              : null;
+        await client.query(
+          `INSERT INTO hostel_product_settings (hostel_id, catalog_item_id, is_enabled, selling_price_paise, is_in_stock_override, updated_at)
+           VALUES (
+             $1::uuid,
+             $2::uuid,
+             COALESCE($3::boolean, TRUE),
+             CASE WHEN $4::boolean THEN $5::bigint ELSE NULL END,
+             $6::boolean,
+             NOW()
+           )
+           ON CONFLICT (hostel_id, catalog_item_id) DO UPDATE
+           SET is_enabled = COALESCE($3::boolean, hostel_product_settings.is_enabled),
+               selling_price_paise = CASE WHEN $4::boolean THEN $5::bigint ELSE hostel_product_settings.selling_price_paise END,
+               is_in_stock_override = COALESCE($6::boolean, hostel_product_settings.is_in_stock_override),
+               updated_at = NOW()`,
+          [
+            targetHostelId,
+            productId,
+            body.isEnabledForHostel ?? null,
+            body.hostelSellingPricePaise !== undefined,
+            body.hostelSellingPricePaise ?? null,
+            overrideStock,
+          ],
+        );
+      }
+
       await client.query(
-        `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
-         VALUES ($1, 'PRODUCT_UPDATED', 'catalog_item', $2, $3, $4::jsonb)`,
+        `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
+         VALUES ($1, $2, 'PRODUCT_UPDATED', 'catalog_item', $3, $4, $5::jsonb)`,
         [
           req.principal!.userId,
+          targetHostelId,
           productId,
           (req.headers['x-correlation-id'] as string) ?? 'none',
           JSON.stringify(body),
@@ -514,8 +792,9 @@ export class AdminController {
   }
 
   @Get('analytics')
-  async getAnalytics() {
-    const [summaryRes, byHostelRes, bySourceRes] = await Promise.all([
+  async getAnalytics(@Query('hostelId') hostelId?: string) {
+    const cleanHostelId = hostelId?.trim() || null;
+    const [summaryRes, byHostelRes, bySourceRes, topProductsRes] = await Promise.all([
       this.db.query(
         `SELECT
            COUNT(*)::int AS "totalOrders",
@@ -525,16 +804,23 @@ export class AdminController {
            COALESCE(SUM(total_payable_paise) FILTER (WHERE order_status <> 'CANCELLED'), 0)::bigint AS "gmvPaise",
            COALESCE(SUM(delivery_fee_paise) FILTER (WHERE order_status <> 'CANCELLED'), 0)::bigint AS "deliveryFeeRevenuePaise",
            COALESCE(AVG(total_payable_paise) FILTER (WHERE order_status <> 'CANCELLED'), 0)::bigint AS "avgOrderValuePaise"
-         FROM orders`,
+         FROM orders
+         WHERE ($1::uuid IS NULL OR hostel_id = $1::uuid)`,
+        [cleanHostelId],
       ),
       this.db.query(
-        `SELECT h.code AS "hostelCode", h.name AS "hostelName",
+        `SELECT h.id AS "hostelId", h.code AS "hostelCode", h.name AS "hostelName",
                 COUNT(o.id)::int AS "orderCount",
-                COALESCE(SUM(o.total_payable_paise) FILTER (WHERE o.order_status <> 'CANCELLED'), 0)::bigint AS "gmvPaise"
+                COUNT(o.id) FILTER (WHERE o.order_status = 'DELIVERED')::int AS "completedCount",
+                COUNT(o.id) FILTER (WHERE o.order_status = 'CANCELLED')::int AS "cancelledCount",
+                COALESCE(SUM(o.total_payable_paise) FILTER (WHERE o.order_status <> 'CANCELLED'), 0)::bigint AS "gmvPaise",
+                COALESCE(SUM(o.delivery_fee_paise) FILTER (WHERE o.order_status <> 'CANCELLED'), 0)::bigint AS "deliveryFeePaise"
          FROM hostels h
          LEFT JOIN orders o ON o.hostel_id = h.id
+         WHERE ($1::uuid IS NULL OR h.id = $1::uuid)
          GROUP BY h.id, h.code, h.name
          ORDER BY "orderCount" DESC, h.code ASC`,
+        [cleanHostelId],
       ),
       this.db.query(
         `SELECT ci.tax_classification AS "taxClassification",
@@ -542,7 +828,24 @@ export class AdminController {
                 COALESCE(SUM(ci.line_total_paise), 0)::bigint AS "grossPaise"
          FROM order_items ci
          JOIN orders o ON o.id = ci.order_id AND o.order_status <> 'CANCELLED'
+         WHERE ($1::uuid IS NULL OR o.hostel_id = $1::uuid)
          GROUP BY ci.tax_classification`,
+        [cleanHostelId],
+      ),
+      this.db.query(
+        `SELECT COALESCE(c.id::text, oi.item_name_snapshot) AS "productId",
+                oi.item_name_snapshot AS "name",
+                COALESCE(SUM(oi.quantity), 0)::int AS "unitsSold",
+                COALESCE(SUM(oi.line_total_paise), 0)::bigint AS "revenuePaise"
+         FROM order_items oi
+         JOIN orders o ON o.id = oi.order_id AND o.order_status <> 'CANCELLED'
+         LEFT JOIN product_variants pv ON pv.id = oi.variant_id
+         LEFT JOIN catalog_items c ON c.id = pv.catalog_item_id
+         WHERE ($1::uuid IS NULL OR o.hostel_id = $1::uuid)
+         GROUP BY COALESCE(c.id::text, oi.item_name_snapshot), oi.item_name_snapshot
+         ORDER BY "unitsSold" DESC, "revenuePaise" DESC
+         LIMIT 10`,
+        [cleanHostelId],
       ),
     ]);
     return {
@@ -550,6 +853,7 @@ export class AdminController {
         ...summaryRes.rows[0],
         byHostel: byHostelRes.rows,
         bySource: bySourceRes.rows,
+        topProducts: topProductsRes.rows,
       },
       isTestEnvironment: process.env.PAYMENT_MODE !== 'live',
     };
@@ -557,18 +861,102 @@ export class AdminController {
 
   @Get('audit-logs')
   @Roles('security_admin', 'super_admin')
-  async getAuditLogs() {
+  async getAuditLogs(@Query('hostelId') hostelId?: string) {
+    const cleanHostelId = hostelId?.trim() || null;
     const res = await this.db.query(
-      `SELECT id, actor_id AS "actorId", actor_role AS "actorRole", action, resource_type AS "resourceType",
+      `SELECT id, actor_id AS "actorId", actor_role AS "actorRole", hostel_id AS "hostelId",
+              action, resource_type AS "resourceType",
               resource_id AS "resourceId", correlation_id AS "correlationId", diff_json AS "diffJson", created_at AS "createdAt"
-       FROM audit_logs ORDER BY created_at DESC LIMIT 100`,
+       FROM audit_logs
+       WHERE ($1::uuid IS NULL OR hostel_id = $1::uuid)
+       ORDER BY created_at DESC LIMIT 100`,
+      [cleanHostelId],
     );
     return { auditLogs: res.rows };
   }
 
   @Get('store-settings')
-  async getStoreSettings() {
-    return { storeConfig: await loadStoreConfigSnapshot(this.db) };
+  async getStoreSettings(@Query('hostelId') hostelId?: string) {
+    return { storeConfig: await loadStoreConfigSnapshot(this.db, undefined, hostelId?.trim() || undefined) };
+  }
+
+  @Put('store-settings/hostels/:hostelId')
+  @Roles('super_admin', 'campus_manager', 'operations_manager')
+  async updateHostelStoreSettings(
+    @Req() req: Request,
+    @Param('hostelId') hostelId: string,
+    @Body(new ZodValidationPipe(adminHostelStoreSettingsSchema))
+    body: ReturnType<typeof adminHostelStoreSettingsSchema.parse>,
+  ) {
+    const storeConfig = await this.db.withTransaction(async (client) => {
+      const hRes = await client.query<{ campus_id: string }>(`SELECT campus_id FROM hostels WHERE id = $1::uuid LIMIT 1`, [
+        hostelId,
+      ]);
+      if (hRes.rowCount === 0) {
+        throw new NotFoundException({ code: 'HOSTEL_NOT_FOUND', message: 'Hostel not found.' });
+      }
+      const campusId = hRes.rows[0]!.campus_id;
+
+      await client.query(
+        `INSERT INTO hostel_store_settings (
+           hostel_id, delivery_fee_paise, processing_fee_paise, min_order_paise, commission_bps,
+           canteen_accepting, canteen_capacity, maintenance_mode, updated_by, updated_at
+         )
+         VALUES (
+           $1::uuid,
+           COALESCE($2, 1500),
+           COALESCE($3, 0),
+           COALESCE($4, 0),
+           COALESCE($5, 1200),
+           COALESCE($6, TRUE),
+           COALESCE($7, 15),
+           COALESCE($8, FALSE),
+           $9,
+           NOW()
+         )
+         ON CONFLICT (hostel_id) DO UPDATE
+         SET delivery_fee_paise = COALESCE($2, hostel_store_settings.delivery_fee_paise),
+             processing_fee_paise = COALESCE($3, hostel_store_settings.processing_fee_paise),
+             min_order_paise = COALESCE($4, hostel_store_settings.min_order_paise),
+             commission_bps = COALESCE($5, hostel_store_settings.commission_bps),
+             canteen_accepting = COALESCE($6, hostel_store_settings.canteen_accepting),
+             canteen_capacity = COALESCE($7, hostel_store_settings.canteen_capacity),
+             maintenance_mode = COALESCE($8, hostel_store_settings.maintenance_mode),
+             updated_by = $9,
+             updated_at = NOW()`,
+        [
+          hostelId,
+          body.deliveryFeePaise ?? null,
+          body.processingFeePaise ?? null,
+          body.minOrderPaise ?? null,
+          body.commissionBps ?? null,
+          body.canteenAccepting ?? null,
+          body.canteenCapacity ?? null,
+          body.maintenanceMode ?? null,
+          req.principal!.userId,
+        ],
+      );
+
+      if (body.deliveryFeePaise !== undefined || body.minOrderPaise !== undefined) {
+        await client.query(
+          `UPDATE service_zones sz
+           SET delivery_fee_paise = COALESCE($2, sz.delivery_fee_paise),
+               min_order_paise = COALESCE($3, sz.min_order_paise)
+           FROM delivery_locations dl
+           WHERE dl.service_zone_id = sz.id AND dl.hostel_id = $1::uuid`,
+          [hostelId, body.deliveryFeePaise ?? null, body.minOrderPaise ?? null],
+        );
+      }
+
+      await client.query(
+        `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
+         VALUES ($1, $2, 'HOSTEL_STORE_SETTINGS_UPDATED', 'hostel_store_settings', $2::text, $3, $4::jsonb)`,
+        [req.principal!.userId, hostelId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+      );
+
+      return loadStoreConfigSnapshot(client, campusId, hostelId);
+    });
+    return { updated: true, storeConfig };
   }
 
   @Put('store-settings/availability')
@@ -578,6 +966,26 @@ export class AdminController {
     @Body(new ZodValidationPipe(adminUpdateStoreAvailabilitySchema))
     body: ReturnType<typeof adminUpdateStoreAvailabilitySchema.parse>,
   ) {
+    const cleanHostelId = body.hostelId?.trim() || null;
+    if (cleanHostelId) {
+      await this.db.query(
+        `INSERT INTO hostel_store_settings (hostel_id, availability_mode, manual_reason, updated_by, updated_at)
+         VALUES ($1::uuid, $2, $3, $4, NOW())
+         ON CONFLICT (hostel_id) DO UPDATE
+         SET availability_mode = EXCLUDED.availability_mode,
+             manual_reason = EXCLUDED.manual_reason,
+             updated_by = EXCLUDED.updated_by,
+             updated_at = NOW()`,
+        [cleanHostelId, body.mode, body.manualReason ?? '', req.principal!.userId],
+      );
+      await this.db.query(
+        `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
+         VALUES ($1, $2, 'STORE_AVAILABILITY_UPDATED', 'hostel_store_settings', $2::text, $3, $4::jsonb)`,
+        [req.principal!.userId, cleanHostelId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+      );
+      return { updated: true, storeConfig: await loadStoreConfigSnapshot(this.db, undefined, cleanHostelId) };
+    }
+
     const payload = {
       availabilityMode: body.mode,
       manualReason: body.manualReason ?? '',
@@ -605,6 +1013,7 @@ export class AdminController {
     @Body(new ZodValidationPipe(adminUpdateWeeklyHoursSchema))
     body: ReturnType<typeof adminUpdateWeeklyHoursSchema.parse>,
   ) {
+    const cleanHostelId = body.hostelId?.trim() || null;
     const storeConfig = await this.db.withTransaction(async (client) => {
       const campusRes = await client.query<{ id: string }>(`SELECT id FROM campuses WHERE is_active = TRUE LIMIT 1`);
       const campusId = campusRes.rows[0]?.id;
@@ -618,30 +1027,50 @@ export class AdminController {
             message: 'Opening time and closing time cannot be identical.',
           });
         }
-        await client.query(
-          `INSERT INTO operating_hours (campus_id, day_of_week, opens_at, closes_at, is_active)
-           VALUES ($1, $2, $3::time, $4::time, $5)
-           ON CONFLICT (campus_id, day_of_week) DO UPDATE
-           SET opens_at = EXCLUDED.opens_at, closes_at = EXCLUDED.closes_at, is_active = EXCLUDED.is_active`,
-          [campusId, day.dayOfWeek, `${day.opensAt}:00`, `${day.closesAt}:00`, day.isActive],
-        );
+        if (cleanHostelId) {
+          await client.query(
+            `INSERT INTO hostel_operating_hours (hostel_id, day_of_week, opens_at, closes_at, is_active)
+             VALUES ($1::uuid, $2, $3::time, $4::time, $5)
+             ON CONFLICT (hostel_id, day_of_week) DO UPDATE
+             SET opens_at = EXCLUDED.opens_at, closes_at = EXCLUDED.closes_at, is_active = EXCLUDED.is_active`,
+            [cleanHostelId, day.dayOfWeek, `${day.opensAt}:00`, `${day.closesAt}:00`, day.isActive],
+          );
+        } else {
+          await client.query(
+            `INSERT INTO operating_hours (campus_id, day_of_week, opens_at, closes_at, is_active)
+             VALUES ($1, $2, $3::time, $4::time, $5)
+             ON CONFLICT (campus_id, day_of_week) DO UPDATE
+             SET opens_at = EXCLUDED.opens_at, closes_at = EXCLUDED.closes_at, is_active = EXCLUDED.is_active`,
+            [campusId, day.dayOfWeek, `${day.opensAt}:00`, `${day.closesAt}:00`, day.isActive],
+          );
+        }
       }
       await client.query(
-        `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
-         VALUES ($1, 'OPERATING_HOURS_UPDATED', 'operating_hours', $2, $3, $4::jsonb)`,
-        [req.principal!.userId, campusId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body.days)],
+        `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
+         VALUES ($1, $2, 'OPERATING_HOURS_UPDATED', 'operating_hours', $3, $4, $5::jsonb)`,
+        [
+          req.principal!.userId,
+          cleanHostelId,
+          cleanHostelId ?? campusId,
+          (req.headers['x-correlation-id'] as string) ?? 'none',
+          JSON.stringify(body.days),
+        ],
       );
-      return loadStoreConfigSnapshot(client, campusId);
+      return loadStoreConfigSnapshot(client, campusId, cleanHostelId ?? undefined);
     });
     return { updated: true, storeConfig };
   }
 
   @Get('banners')
-  async listAdminBanners() {
+  async listAdminBanners(@Query('hostelId') hostelId?: string) {
+    const cleanHostelId = hostelId?.trim() || null;
     const res = await this.db.query(
-      `SELECT id, title, subtitle, cta_label AS "ctaLabel", cta_href AS "ctaHref",
+      `SELECT id, hostel_id AS "hostelId", title, subtitle, cta_label AS "ctaLabel", cta_href AS "ctaHref",
               image_url AS "imageUrl", sort_order AS "sortOrder", is_active AS "isActive"
-       FROM banners ORDER BY sort_order ASC, title ASC`,
+       FROM banners
+       WHERE ($1::uuid IS NULL OR hostel_id IS NULL OR hostel_id = $1::uuid)
+       ORDER BY sort_order ASC, title ASC`,
+      [cleanHostelId],
     );
     return { banners: res.rows };
   }
@@ -652,18 +1081,19 @@ export class AdminController {
     @Req() req: Request,
     @Body(new ZodValidationPipe(adminBannerSchema)) body: ReturnType<typeof adminBannerSchema.parse>,
   ) {
+    const cleanHostelId = body.hostelId?.trim() || null;
     const campusRes = await this.db.query<{ id: string }>(`SELECT id FROM campuses WHERE is_active = TRUE LIMIT 1`);
     const campusId = campusRes.rows[0]?.id ?? null;
     const res = await this.db.query(
-      `INSERT INTO banners (campus_id, title, subtitle, cta_label, cta_href, image_url, theme_variant, sort_order, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, 'modern', $7, $8)
-       RETURNING id, title, subtitle, cta_label AS "ctaLabel", cta_href AS "ctaHref", image_url AS "imageUrl", sort_order AS "sortOrder", is_active AS "isActive"`,
-      [campusId, body.title, body.subtitle, body.ctaLabel, body.ctaHref, body.imageUrl, body.sortOrder, body.isActive],
+      `INSERT INTO banners (campus_id, hostel_id, title, subtitle, cta_label, cta_href, image_url, theme_variant, sort_order, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'modern', $8, $9)
+       RETURNING id, hostel_id AS "hostelId", title, subtitle, cta_label AS "ctaLabel", cta_href AS "ctaHref", image_url AS "imageUrl", sort_order AS "sortOrder", is_active AS "isActive"`,
+      [campusId, cleanHostelId, body.title, body.subtitle, body.ctaLabel, body.ctaHref, body.imageUrl, body.sortOrder, body.isActive],
     );
     await this.db.query(
-      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
-       VALUES ($1, 'BANNER_CREATED', 'banner', $2, $3, $4::jsonb)`,
-      [req.principal!.userId, res.rows[0]!.id, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+      `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, $2, 'BANNER_CREATED', 'banner', $3, $4, $5::jsonb)`,
+      [req.principal!.userId, cleanHostelId, res.rows[0]!.id, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
     );
     return { created: true, banner: res.rows[0] };
   }
@@ -738,14 +1168,27 @@ export class AdminController {
   }
 
   @Get('categories')
-  async listAdminCategories() {
+  async listAdminCategories(@Query('hostelId') hostelId?: string) {
+    const cleanHostelId = hostelId?.trim() || null;
     const res = await this.db.query(
-      `SELECT c.id, c.slug, c.name, c.icon_name AS "iconName", c.sort_order AS "sortOrder", c.is_active AS "isActive",
-              COUNT(ci.id) FILTER (WHERE ci.publication_status <> 'ARCHIVED')::int AS "productCount"
+      `SELECT c.id, c.hostel_id AS "hostelId", c.slug, c.name, c.icon_name AS "iconName",
+              COALESCE(hcs.sort_order, c.sort_order) AS "sortOrder",
+              COALESCE(hcs.is_active, c.is_active) AS "isActive",
+              COUNT(ci.id) FILTER (
+                WHERE ci.publication_status <> 'ARCHIVED'
+                  AND (ci.hostel_id IS NULL OR $1::uuid IS NULL OR ci.hostel_id = $1::uuid)
+                  AND ($1::uuid IS NULL OR COALESCE(hps.is_enabled, TRUE) = TRUE)
+              )::int AS "productCount"
        FROM categories c
+       LEFT JOIN hostel_category_settings hcs
+         ON $1::uuid IS NOT NULL AND hcs.hostel_id = $1::uuid AND hcs.category_id = c.id
        LEFT JOIN catalog_items ci ON ci.category_id = c.id
-       GROUP BY c.id
-       ORDER BY c.sort_order ASC, c.name ASC`,
+       LEFT JOIN hostel_product_settings hps
+         ON $1::uuid IS NOT NULL AND hps.hostel_id = $1::uuid AND hps.catalog_item_id = ci.id
+       WHERE (c.hostel_id IS NULL OR $1::uuid IS NULL OR c.hostel_id = $1::uuid)
+       GROUP BY c.id, hcs.sort_order, hcs.is_active
+       ORDER BY COALESCE(hcs.sort_order, c.sort_order) ASC, c.name ASC`,
+      [cleanHostelId],
     );
     return { categories: res.rows };
   }
@@ -756,17 +1199,27 @@ export class AdminController {
     @Req() req: Request,
     @Body(new ZodValidationPipe(adminCategorySchema)) body: ReturnType<typeof adminCategorySchema.parse>,
   ) {
-    const res = await this.db.query(
-      `INSERT INTO categories (slug, name, icon_name, sort_order, is_active)
-       VALUES ($1, $2, $3, $4, $5)
+    const cleanHostelId = body.hostelId?.trim() || null;
+    const res = await this.db.query<{ id: string }>(
+      `INSERT INTO categories (hostel_id, slug, name, icon_name, sort_order, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, icon_name = EXCLUDED.icon_name, sort_order = EXCLUDED.sort_order, is_active = EXCLUDED.is_active
-       RETURNING id, slug, name, icon_name AS "iconName", sort_order AS "sortOrder", is_active AS "isActive"`,
-      [body.slug, body.name, body.iconName ?? 'tag', body.sortOrder, body.isActive],
+       RETURNING id, hostel_id AS "hostelId", slug, name, icon_name AS "iconName", sort_order AS "sortOrder", is_active AS "isActive"`,
+      [cleanHostelId, body.slug, body.name, body.iconName ?? 'tag', body.sortOrder, body.isActive],
     );
+    if (cleanHostelId) {
+      await this.db.query(
+        `INSERT INTO hostel_category_settings (hostel_id, category_id, is_active, sort_order, updated_at)
+         VALUES ($1::uuid, $2::uuid, $3, $4, NOW())
+         ON CONFLICT (hostel_id, category_id) DO UPDATE
+         SET is_active = EXCLUDED.is_active, sort_order = EXCLUDED.sort_order, updated_at = NOW()`,
+        [cleanHostelId, res.rows[0]!.id, body.isActive, body.sortOrder],
+      );
+    }
     await this.db.query(
-      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
-       VALUES ($1, 'CATEGORY_SAVED', 'category', $2, $3, $4::jsonb)`,
-      [req.principal!.userId, res.rows[0]!.id, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+      `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, $2, 'CATEGORY_SAVED', 'category', $3, $4, $5::jsonb)`,
+      [req.principal!.userId, cleanHostelId, res.rows[0]!.id, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
     );
     return { created: true, category: res.rows[0] };
   }
@@ -776,45 +1229,99 @@ export class AdminController {
   async updateCategory(
     @Req() req: Request,
     @Param('categoryId') categoryId: string,
-    @Body() body: { isActive?: boolean; name?: string; sortOrder?: number },
+    @Body() body: { isActive?: boolean; name?: string; sortOrder?: number; hostelId?: string | null },
   ) {
+    const cleanHostelId = body.hostelId?.trim() || null;
+    if (cleanHostelId) {
+      await this.db.query(
+        `INSERT INTO hostel_category_settings (hostel_id, category_id, is_active, sort_order, updated_at)
+         VALUES ($1::uuid, $2::uuid, COALESCE($3, TRUE), $4, NOW())
+         ON CONFLICT (hostel_id, category_id) DO UPDATE
+         SET is_active = COALESCE($3, hostel_category_settings.is_active),
+             sort_order = COALESCE($4, hostel_category_settings.sort_order),
+             updated_at = NOW()`,
+        [cleanHostelId, categoryId, body.isActive ?? null, body.sortOrder ?? null],
+      );
+      if (body.name) {
+        await this.db.query(`UPDATE categories SET name = $2 WHERE id = $1 AND hostel_id = $3::uuid`, [
+          categoryId,
+          body.name,
+          cleanHostelId,
+        ]);
+      }
+    } else {
+      await this.db.query(
+        `UPDATE categories SET is_active = COALESCE($2, is_active), name = COALESCE($3, name), sort_order = COALESCE($4, sort_order) WHERE id = $1`,
+        [categoryId, body.isActive ?? null, body.name ?? null, body.sortOrder ?? null],
+      );
+    }
     await this.db.query(
-      `UPDATE categories SET is_active = COALESCE($2, is_active), name = COALESCE($3, name), sort_order = COALESCE($4, sort_order) WHERE id = $1`,
-      [categoryId, body.isActive ?? null, body.name ?? null, body.sortOrder ?? null],
-    );
-    await this.db.query(
-      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
-       VALUES ($1, 'CATEGORY_UPDATED', 'category', $2, $3, $4::jsonb)`,
-      [req.principal!.userId, categoryId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+      `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, $2, 'CATEGORY_UPDATED', 'category', $3, $4, $5::jsonb)`,
+      [req.principal!.userId, cleanHostelId, categoryId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
     );
     return { updated: true };
   }
 
   @Delete('categories/:categoryId')
   @Roles('super_admin', 'operations_manager')
-  async deleteCategory(@Req() req: Request, @Param('categoryId') categoryId: string) {
-    const inUse = await this.db.query<{ cnt: string }>(`SELECT COUNT(*) AS cnt FROM catalog_items WHERE category_id = $1 AND publication_status <> 'ARCHIVED'`, [categoryId]);
-    if (Number(inUse.rows[0]?.cnt ?? 0) > 0) {
-      await this.db.query(`UPDATE categories SET is_active = FALSE WHERE id = $1`, [categoryId]);
+  async deleteCategory(
+    @Req() req: Request,
+    @Param('categoryId') categoryId: string,
+    @Query('hostelId') hostelId?: string,
+  ) {
+    const cleanHostelId = hostelId?.trim() || null;
+    if (cleanHostelId) {
+      const catMeta = await this.db.query<{ hostel_id: string | null }>(
+        `SELECT hostel_id FROM categories WHERE id = $1 LIMIT 1`,
+        [categoryId],
+      );
+      if (catMeta.rows[0]?.hostel_id === cleanHostelId) {
+        const inUse = await this.db.query<{ cnt: string }>(
+          `SELECT COUNT(*) AS cnt FROM catalog_items WHERE category_id = $1 AND publication_status <> 'ARCHIVED'`,
+          [categoryId],
+        );
+        if (Number(inUse.rows[0]?.cnt ?? 0) > 0) {
+          await this.db.query(`UPDATE categories SET is_active = FALSE WHERE id = $1`, [categoryId]);
+        } else {
+          await this.db.query(`DELETE FROM categories WHERE id = $1`, [categoryId]);
+        }
+      } else {
+        await this.db.query(
+          `INSERT INTO hostel_category_settings (hostel_id, category_id, is_active, updated_at)
+           VALUES ($1::uuid, $2::uuid, FALSE, NOW())
+           ON CONFLICT (hostel_id, category_id) DO UPDATE SET is_active = FALSE, updated_at = NOW()`,
+          [cleanHostelId, categoryId],
+        );
+      }
     } else {
-      await this.db.query(`DELETE FROM categories WHERE id = $1`, [categoryId]);
+      const inUse = await this.db.query<{ cnt: string }>(`SELECT COUNT(*) AS cnt FROM catalog_items WHERE category_id = $1 AND publication_status <> 'ARCHIVED'`, [categoryId]);
+      if (Number(inUse.rows[0]?.cnt ?? 0) > 0) {
+        await this.db.query(`UPDATE categories SET is_active = FALSE WHERE id = $1`, [categoryId]);
+      } else {
+        await this.db.query(`DELETE FROM categories WHERE id = $1`, [categoryId]);
+      }
     }
     await this.db.query(
-      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
-       VALUES ($1, 'CATEGORY_REMOVED', 'category', $2, $3, '{}'::jsonb)`,
-      [req.principal!.userId, categoryId, (req.headers['x-correlation-id'] as string) ?? 'none'],
+      `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, $2, 'CATEGORY_REMOVED', 'category', $3, $4, '{}'::jsonb)`,
+      [req.principal!.userId, cleanHostelId, categoryId, (req.headers['x-correlation-id'] as string) ?? 'none'],
     );
     return { removed: true };
   }
 
   @Get('coupons')
-  async listAdminCoupons() {
+  async listAdminCoupons(@Query('hostelId') hostelId?: string) {
+    const cleanHostelId = hostelId?.trim() || null;
     const res = await this.db.query(
-      `SELECT id, code, discount_type AS "discountType", discount_value AS "discountValue",
+      `SELECT id, hostel_id AS "hostelId", code, discount_type AS "discountType", discount_value AS "discountValue",
               max_discount_paise AS "maxDiscountPaise", min_order_paise AS "minOrderPaise",
               first_order_only AS "firstOrderOnly", max_redemptions_total AS "maxRedemptionsTotal",
               starts_at AS "startsAt", ends_at AS "endsAt", is_active AS "isActive"
-       FROM coupons ORDER BY is_active DESC, code ASC`,
+       FROM coupons
+       WHERE ($1::uuid IS NULL OR hostel_id IS NULL OR hostel_id = $1::uuid)
+       ORDER BY is_active DESC, code ASC`,
+      [cleanHostelId],
     );
     return { coupons: res.rows };
   }
@@ -825,19 +1332,22 @@ export class AdminController {
     @Req() req: Request,
     @Body(new ZodValidationPipe(adminCouponSchema)) body: ReturnType<typeof adminCouponSchema.parse>,
   ) {
+    const cleanHostelId = body.hostelId?.trim() || null;
     const res = await this.db.query(
-      `INSERT INTO coupons (code, discount_type, discount_value, max_discount_paise, min_order_paise, first_order_only, max_redemptions_total, starts_at, ends_at, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW() + make_interval(days => $8), $9)
+      `INSERT INTO coupons (hostel_id, code, discount_type, discount_value, max_discount_paise, min_order_paise, first_order_only, max_redemptions_total, starts_at, ends_at, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW() + make_interval(days => $9), $10)
        ON CONFLICT (code) DO UPDATE
-       SET discount_type = EXCLUDED.discount_type, discount_value = EXCLUDED.discount_value,
+       SET hostel_id = EXCLUDED.hostel_id,
+           discount_type = EXCLUDED.discount_type, discount_value = EXCLUDED.discount_value,
            max_discount_paise = EXCLUDED.max_discount_paise, min_order_paise = EXCLUDED.min_order_paise,
            first_order_only = EXCLUDED.first_order_only, max_redemptions_total = EXCLUDED.max_redemptions_total,
            ends_at = EXCLUDED.ends_at, is_active = EXCLUDED.is_active
-       RETURNING id, code, discount_type AS "discountType", discount_value AS "discountValue",
+       RETURNING id, hostel_id AS "hostelId", code, discount_type AS "discountType", discount_value AS "discountValue",
                  max_discount_paise AS "maxDiscountPaise", min_order_paise AS "minOrderPaise",
                  first_order_only AS "firstOrderOnly", max_redemptions_total AS "maxRedemptionsTotal",
                  starts_at AS "startsAt", ends_at AS "endsAt", is_active AS "isActive"`,
       [
+        cleanHostelId,
         body.code,
         body.discountType,
         body.discountValue,
@@ -850,9 +1360,9 @@ export class AdminController {
       ],
     );
     await this.db.query(
-      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
-       VALUES ($1, 'COUPON_SAVED', 'coupon', $2, $3, $4::jsonb)`,
-      [req.principal!.userId, res.rows[0]!.id, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+      `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, $2, 'COUPON_SAVED', 'coupon', $3, $4, $5::jsonb)`,
+      [req.principal!.userId, cleanHostelId, res.rows[0]!.id, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
     );
     return { created: true, coupon: res.rows[0] };
   }
@@ -1110,10 +1620,13 @@ export class AdminController {
       locationLabel?: string;
       blocks: string[];
       deliveryFeePaise: number;
+      processingFeePaise?: number;
       minOrderPaise: number;
       estimatedMinutesMin: number;
       estimatedMinutesMax: number;
       roomDeliveryAuthorized: boolean;
+      cloneFromHostelId?: string;
+      copyInitialStock?: boolean;
     },
   ) {
     return this.db.withTransaction(async (client) => {
@@ -1168,18 +1681,89 @@ export class AdminController {
         ],
       );
 
+      // Provision isolated Pantry Warehouse for this hostel
+      const whRes = await client.query<{ id: string }>(
+        `INSERT INTO warehouses (campus_id, hostel_id, code, name, pickup_instructions, is_active)
+         VALUES ($1, $2, $3, $4, $5, TRUE)
+         ON CONFLICT (code) DO UPDATE SET hostel_id = EXCLUDED.hostel_id
+         RETURNING id`,
+        [
+          campusId,
+          hostelId,
+          `${code}-PANTRY`,
+          `${body.hostelName} Pantry Store`,
+          `Pick packed snacks from ${code} hostel storage rack.`,
+        ],
+      );
+      const warehouseId = whRes.rows[0]!.id;
+
+      // Provision isolated Store Settings & Weekly Hours
       await client.query(
-        `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
-         VALUES ($1, 'HOSTEL_CREATED', 'hostel', $2, $3, $4::jsonb)`,
+        `INSERT INTO hostel_store_settings (
+           hostel_id, availability_mode, manual_reason, delivery_fee_paise, processing_fee_paise,
+           min_order_paise, commission_bps, canteen_accepting, canteen_capacity, maintenance_mode, updated_by
+         )
+         VALUES ($1, 'AUTO', '', $2, $3, $4, 1200, TRUE, 15, FALSE, $5)
+         ON CONFLICT (hostel_id) DO NOTHING`,
+        [hostelId, body.deliveryFeePaise, body.processingFeePaise ?? 0, body.minOrderPaise, req.principal!.userId],
+      );
+
+      if (body.cloneFromHostelId) {
+        await client.query(
+          `INSERT INTO hostel_operating_hours (hostel_id, day_of_week, opens_at, closes_at, is_active)
+           SELECT $1::uuid, day_of_week, opens_at, closes_at, is_active
+           FROM hostel_operating_hours WHERE hostel_id = $2::uuid
+           ON CONFLICT (hostel_id, day_of_week) DO UPDATE
+           SET opens_at = EXCLUDED.opens_at, closes_at = EXCLUDED.closes_at, is_active = EXCLUDED.is_active`,
+          [hostelId, body.cloneFromHostelId],
+        );
+        await client.query(
+          `INSERT INTO hostel_category_settings (hostel_id, category_id, is_active, sort_order)
+           SELECT $1::uuid, category_id, is_active, sort_order
+           FROM hostel_category_settings WHERE hostel_id = $2::uuid
+           ON CONFLICT (hostel_id, category_id) DO NOTHING`,
+          [hostelId, body.cloneFromHostelId],
+        );
+        await client.query(
+          `INSERT INTO hostel_product_settings (hostel_id, catalog_item_id, is_enabled, selling_price_paise, is_in_stock_override)
+           SELECT $1::uuid, catalog_item_id, is_enabled, selling_price_paise, is_in_stock_override
+           FROM hostel_product_settings WHERE hostel_id = $2::uuid
+           ON CONFLICT (hostel_id, catalog_item_id) DO NOTHING`,
+          [hostelId, body.cloneFromHostelId],
+        );
+        if (body.copyInitialStock) {
+          await client.query(
+            `INSERT INTO inventory_balances (warehouse_id, variant_id, quantity_on_hand, quantity_reserved, reorder_threshold)
+             SELECT $1::uuid, ib.variant_id, GREATEST(0, ib.quantity_sellable), 0, ib.reorder_threshold
+             FROM inventory_balances ib
+             JOIN warehouses sw ON sw.id = ib.warehouse_id
+             WHERE sw.hostel_id = $2::uuid
+             ON CONFLICT (warehouse_id, variant_id) DO NOTHING`,
+            [warehouseId, body.cloneFromHostelId],
+          );
+        }
+      }
+
+      await client.query(
+        `INSERT INTO hostel_operating_hours (hostel_id, day_of_week, opens_at, closes_at, is_active)
+         SELECT $1::uuid, day_of_week, opens_at, closes_at, is_active
+         FROM operating_hours WHERE campus_id = $2::uuid
+         ON CONFLICT (hostel_id, day_of_week) DO NOTHING`,
+        [hostelId, campusId],
+      );
+
+      await client.query(
+        `INSERT INTO audit_logs (actor_id, hostel_id, action, resource_type, resource_id, correlation_id, diff_json)
+         VALUES ($1, $2, 'HOSTEL_CREATED', 'hostel', $2::text, $3, $4::jsonb)`,
         [
           req.principal!.userId,
           hostelId,
           (req.headers['x-correlation-id'] as string) ?? 'none',
-          JSON.stringify({ code, blocks: body.blocks }),
+          JSON.stringify({ code, blocks: body.blocks, warehouseId, clonedFrom: body.cloneFromHostelId ?? null }),
         ],
       );
 
-      return { created: true, hostelId, hostelCode: code };
+      return { created: true, hostelId, hostelCode: code, warehouseId };
     });
   }
 
@@ -1246,7 +1830,7 @@ export class AdminController {
 
   @Get('orders')
   @Roles('super_admin', 'operations_manager', 'campus_manager', 'support_agent')
-  async listOrdersByHostel(@Query('hostelCode') hostelCode?: string) {
+  async listOrdersByHostel(@Query('hostelCode') hostelCode?: string, @Query('hostelId') hostelId?: string) {
     const res = await this.db.query(
       `SELECT o.id AS "orderId", o.order_number AS "orderNumber", o.order_status AS "status",
               o.payment_status AS "paymentStatus", o.subtotal_paise AS "subtotalPaise",
@@ -1281,9 +1865,10 @@ export class AdminController {
        LEFT JOIN riders rd ON rd.id = d.rider_id
        LEFT JOIN profiles rp ON rp.id = rd.user_id
        WHERE ($1::text IS NULL OR h.code = $1)
+         AND ($2::uuid IS NULL OR h.id = $2::uuid)
        ORDER BY o.created_at DESC
        LIMIT 200`,
-      [hostelCode?.trim() || null],
+      [hostelCode?.trim() || null, hostelId?.trim() || null],
     );
     return { orders: res.rows };
   }
@@ -1454,17 +2039,22 @@ export class AdminController {
 
   @Get('support-tickets')
   @Roles('super_admin', 'operations_manager', 'support_agent', 'security_admin')
-  async listSupportTickets() {
+  async listSupportTickets(@Query('hostelId') hostelId?: string) {
+    const cleanHostelId = hostelId?.trim() || null;
     const res = await this.db.query(
       `SELECT st.id, st.ticket_number AS "ticketNumber", st.category, st.subject, st.status, st.priority,
+              COALESCE(st.hostel_id, o.hostel_id) AS "hostelId",
               st.created_at AS "createdAt", p.full_name AS "customerName", p.email AS "customerEmail",
-              COALESCE(p.email, 'Verified Resident') AS "hostelLabel",
+              COALESCE(h.code, p.email, 'Verified Resident') AS "hostelLabel",
               o.order_number AS "orderNumber",
               COALESCE((SELECT sm.body FROM support_messages sm WHERE sm.ticket_id = st.id ORDER BY sm.created_at ASC LIMIT 1), '') AS message
        FROM support_tickets st
        JOIN profiles p ON p.id = st.user_id
        LEFT JOIN orders o ON o.id = st.order_id
+       LEFT JOIN hostels h ON h.id = COALESCE(st.hostel_id, o.hostel_id)
+       WHERE ($1::uuid IS NULL OR COALESCE(st.hostel_id, o.hostel_id) = $1::uuid)
        ORDER BY st.created_at DESC LIMIT 100`,
+      [cleanHostelId],
     );
     return { tickets: res.rows };
   }

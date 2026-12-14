@@ -355,6 +355,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const customerTokenRef = useRef<string>('');
   const campusIdRef = useRef<string | undefined>(undefined);
+  const roomAddressRef = useRef<CustomerRoomAddress>(roomAddress);
+  roomAddressRef.current = roomAddress;
 
   const apiClient = useMemo(
     () =>
@@ -448,25 +450,47 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setApiConnected(true);
       const campusId = cmpRes.campuses[0]?.campusId;
       campusIdRef.current = campusId;
-      const [hRes, pRes, cfgRes, bRes, cpRes, catRes, smRes, hlRes] = await Promise.all([
-        apiClient.getHostels(campusId),
-        apiClient.getProducts(campusId ? { campusId } : {}),
-        apiClient.getStoreConfig().catch(() => null),
-        apiClient.getBanners().catch(() => null),
-        apiClient.getActiveCoupons().catch(() => null),
-        apiClient.getCategories().catch(() => null),
+      const hRes = await apiClient.getHostels(campusId);
+      let activeHostelId = roomAddressRef.current.hostelId || undefined;
+      if (hRes.hostels.length > 0) {
+        setHostels(hRes.hostels);
+        try { localStorage.setItem(HOSTELS_STORAGE_KEY, JSON.stringify(hRes.hostels)); } catch { /* ignore */ }
+        const matched =
+          hRes.hostels.find((h) => h.hostelId === roomAddressRef.current.hostelId) ??
+          hRes.hostels.find((h) => h.hostelCode === roomAddressRef.current.hostelCode) ??
+          hRes.hostels.find((h) => h.isServiceable !== false) ??
+          hRes.hostels[0]!;
+        activeHostelId = matched.hostelId;
+        if (matched.hostelId !== roomAddressRef.current.hostelId || matched.hostelName !== roomAddressRef.current.hostelName) {
+          const validBlock = matched.blocks?.some((b) => b.code === roomAddressRef.current.blockCode)
+            ? roomAddressRef.current.blockCode
+            : matched.blocks?.find((b) => b.isActive)?.code ?? matched.blocks?.[0]?.code ?? 'A';
+          const syncedRoom: CustomerRoomAddress = {
+            ...roomAddressRef.current,
+            hostelId: matched.hostelId,
+            hostelCode: matched.hostelCode,
+            hostelName: matched.hostelName,
+            blockCode: validBlock,
+          };
+          roomAddressRef.current = syncedRoom;
+          setRoomAddressState(syncedRoom);
+          try { localStorage.setItem(ROOM_STORAGE_KEY, JSON.stringify(syncedRoom)); } catch { /* ignore */ }
+        }
+      }
+      const [pRes, cfgRes, bRes, cpRes, catRes, smRes, hlRes] = await Promise.all([
+        apiClient.getProducts({ ...(campusId ? { campusId } : {}), ...(activeHostelId ? { hostelId: activeHostelId } : {}) }),
+        apiClient.getStoreConfig(activeHostelId).catch(() => null),
+        apiClient.getBanners(activeHostelId).catch(() => null),
+        apiClient.getActiveCoupons(activeHostelId).catch(() => null),
+        apiClient.getCategories(activeHostelId).catch(() => null),
         apiClient.getSiteMedia().catch(() => null),
-        apiClient.getHighlights().catch(() => null),
+        apiClient.getHighlights(activeHostelId).catch(() => null),
       ]);
       if (hlRes && Array.isArray(hlRes.trendingIds)) {
         setTrendingIds(hlRes.trendingIds);
       }
 
-      if (hRes.hostels.length > 0) {
-        setHostels(hRes.hostels);
-        try { localStorage.setItem(HOSTELS_STORAGE_KEY, JSON.stringify(hRes.hostels)); } catch { /* ignore */ }
-      }
-      if (pRes.products.length > 0) {
+      if (Array.isArray(pRes.products)) {
         const rankedProducts = rankProductsByMerchandising(pRes.products);
         setCatalog(rankedProducts);
         try { localStorage.setItem(CATALOG_STORAGE_KEY, JSON.stringify(rankedProducts)); } catch { /* ignore */ }
@@ -476,7 +500,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setBanners(activeBanners);
         try { localStorage.setItem('nb_banners_v1', JSON.stringify(activeBanners)); } catch { /* ignore */ }
       }
-      if (catRes && Array.isArray(catRes.categories) && catRes.categories.length > 0) {
+      if (catRes && Array.isArray(catRes.categories)) {
         setCategories(catRes.categories.filter((c) => c.isActive));
       }
       if (smRes?.siteMedia) {
@@ -596,7 +620,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       } catch { /* ignore */ }
       try {
         const savedRoom = localStorage.getItem(ROOM_STORAGE_KEY);
-        if (savedRoom) setRoomAddressState(JSON.parse(savedRoom) as CustomerRoomAddress);
+        if (savedRoom) {
+          const parsedRoom = JSON.parse(savedRoom) as CustomerRoomAddress;
+          roomAddressRef.current = parsedRoom;
+          setRoomAddressState(parsedRoom);
+        }
       } catch { /* ignore */ }
       try {
         const savedSession = localStorage.getItem(SESSION_STORAGE_KEY);
@@ -727,13 +755,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       hostelName: h.hostelName,
       blockCode: firstActiveBlock,
     };
+    roomAddressRef.current = next;
     setRoomAddressState(next);
     localStorage.setItem(ROOM_STORAGE_KEY, JSON.stringify(next));
+    void syncFromBackend();
   };
 
   const setRoomAddress = (next: CustomerRoomAddress) => {
+    roomAddressRef.current = next;
     setRoomAddressState(next);
     localStorage.setItem(ROOM_STORAGE_KEY, JSON.stringify(next));
+    void syncFromBackend();
   };
 
   const signInCustomer: StoreContextValue['signInCustomer'] = (session, address) => {

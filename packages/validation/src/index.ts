@@ -159,6 +159,7 @@ export const adminCreateProductSchema = z
     countryOfOrigin: z.string().trim().min(2).max(60).default('India'),
     storageRequirements: z.string().trim().min(3).max(200).default('Store in a cool, dry hygienic place.'),
     publicationStatus: z.enum(['DRAFT', 'PUBLISHED']).default('PUBLISHED'),
+    hostelId: uuidSchema.nullable().optional(),
   })
   .strict()
   .refine((data) => data.sellingPricePaise <= data.mrpPaise, {
@@ -168,6 +169,9 @@ export const adminCreateProductSchema = z
 
 export const adminUpdateProductSchema = z
   .object({
+    hostelId: uuidSchema.nullable().optional(),
+    isEnabledForHostel: z.boolean().optional(),
+    hostelSellingPricePaise: z.number().int().positive().max(1000000).nullable().optional(),
     name: z.string().trim().min(2).max(140).optional(),
     genericName: z.string().trim().min(2).max(100).optional(),
     packQuantity: z.string().trim().min(1).max(40).optional(),
@@ -194,10 +198,13 @@ export const adminCreateHostelSchema = z
     locationLabel: z.string().trim().min(3).max(120).optional(),
     blocks: z.array(z.string().trim().min(1).max(24)).min(1).max(20),
     deliveryFeePaise: z.number().int().min(0).max(50000).default(1500),
+    processingFeePaise: z.number().int().min(0).max(50000).default(0),
     minOrderPaise: z.number().int().min(0).max(100000).default(7900),
     estimatedMinutesMin: z.number().int().min(5).max(120).default(12),
     estimatedMinutesMax: z.number().int().min(5).max(120).default(22),
     roomDeliveryAuthorized: z.boolean().default(true),
+    cloneFromHostelId: uuidSchema.optional(),
+    copyInitialStock: z.boolean().default(false),
   })
   .strict();
 
@@ -222,6 +229,7 @@ const hhmmRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const adminUpdateStoreAvailabilitySchema = z
   .object({
+    hostelId: uuidSchema.nullable().optional(),
     mode: z.enum(['AUTO', 'MANUAL_OPEN', 'MANUAL_CLOSED']),
     manualReason: z.string().trim().max(200).optional(),
   })
@@ -229,6 +237,7 @@ export const adminUpdateStoreAvailabilitySchema = z
 
 export const adminUpdateWeeklyHoursSchema = z
   .object({
+    hostelId: uuidSchema.nullable().optional(),
     days: z
       .array(
         z.object({
@@ -243,8 +252,31 @@ export const adminUpdateWeeklyHoursSchema = z
   })
   .strict();
 
+export const adminHostelStoreSettingsSchema = z
+  .object({
+    deliveryFeePaise: z.number().int().min(0).max(50000).optional(),
+    processingFeePaise: z.number().int().min(0).max(50000).optional(),
+    minOrderPaise: z.number().int().min(0).max(100000).optional(),
+    commissionBps: z.number().int().min(0).max(5000).optional(),
+    canteenAccepting: z.boolean().optional(),
+    canteenCapacity: z.number().int().min(0).max(500).optional(),
+    maintenanceMode: z.boolean().optional(),
+  })
+  .strict();
+
+export const adminStockTransferSchema = z
+  .object({
+    variantId: uuidSchema,
+    fromHostelId: uuidSchema,
+    toHostelId: uuidSchema,
+    quantity: z.number().int().min(1).max(10000),
+    reason: z.string().trim().max(200).optional(),
+  })
+  .strict();
+
 export const adminBannerSchema = z
   .object({
+    hostelId: uuidSchema.nullable().optional(),
     title: z.string().trim().min(2).max(120),
     subtitle: z.string().trim().min(2).max(240),
     ctaLabel: z.string().trim().min(1).max(40),
@@ -257,6 +289,7 @@ export const adminBannerSchema = z
 
 export const adminCategorySchema = z
   .object({
+    hostelId: uuidSchema.nullable().optional(),
     slug: z.string().trim().toLowerCase().regex(/^[a-z0-9-]+$/).min(2).max(60),
     name: z.string().trim().min(2).max(80),
     iconName: z.string().trim().max(40).optional(),
@@ -267,6 +300,7 @@ export const adminCategorySchema = z
 
 export const adminCouponSchema = z
   .object({
+    hostelId: uuidSchema.nullable().optional(),
     code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,32}$/),
     discountType: z.enum(['FLAT_PAISE', 'PERCENT_BPS']),
     discountValue: z.number().int().positive().max(100000),

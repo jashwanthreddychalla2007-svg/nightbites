@@ -6,6 +6,7 @@ import type {
   CampusLocationSummary,
   CatalogProductView,
   HostelDeliveryPoint,
+  HostelStockAllocationRow,
   SiteMediaConfig,
   StoreAvailabilityMode,
   StoreConfigResponse,
@@ -47,9 +48,10 @@ export class NightbiteApiClient {
     return this.request<{ hostels: HostelDeliveryPoint[] }>(`/hostels${qs}`);
   }
 
-  getProducts(params: { campusId?: string; category?: string; dietary?: string; source?: string } = {}) {
+  getProducts(params: { campusId?: string; hostelId?: string; category?: string; dietary?: string; source?: string } = {}) {
     const sp = new URLSearchParams();
     if (params.campusId) sp.set('campusId', params.campusId);
+    if (params.hostelId) sp.set('hostelId', params.hostelId);
     if (params.category) sp.set('category', params.category);
     if (params.dietary) sp.set('dietary', params.dietary);
     if (params.source) sp.set('source', params.source);
@@ -72,8 +74,9 @@ export class NightbiteApiClient {
     }>(`/search?${sp.toString()}`);
   }
 
-  getHighlights() {
-    return this.request<{ trendingIds: string[]; source: string }>('/highlights');
+  getHighlights(hostelId?: string) {
+    const qs = hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : '';
+    return this.request<{ trendingIds: string[]; source: string }>(`/highlights${qs}`);
   }
 
   getProductReviews(slug: string) {
@@ -260,8 +263,26 @@ export class NightbiteApiClient {
     });
   }
 
-  getAdminProducts() {
-    return this.request<{ products: Array<Record<string, unknown>> }>('/admin/products');
+  getAdminProducts(hostelId?: string) {
+    const qs = hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : '';
+    return this.request<{ products: Array<Record<string, unknown>> }>(`/admin/products${qs}`);
+  }
+
+  getAdminInventoryMatrix() {
+    return this.request<{ rows: HostelStockAllocationRow[] }>('/admin/inventory/matrix');
+  }
+
+  transferAdminStock(body: {
+    variantId: string;
+    fromHostelId: string;
+    toHostelId: string;
+    quantity: number;
+    reason?: string;
+  }) {
+    return this.request<{ transferred: boolean; quantity: number }>('/admin/inventory/transfer', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
   }
 
   createAdminProduct(body: Record<string, unknown>) {
@@ -302,9 +323,32 @@ export class NightbiteApiClient {
     });
   }
 
-  getAdminOrders(hostelCode?: string) {
-    const qs = hostelCode ? `?hostelCode=${encodeURIComponent(hostelCode)}` : '';
-    return this.request<{ orders: Array<Record<string, unknown>> }>(`/admin/orders${qs}`);
+  toggleAdminHostelBlock(hostelId: string, blockId: string, isActive: boolean) {
+    return this.request<{ updated: boolean }>(`/admin/hostels/${hostelId}/blocks/${blockId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive }),
+    });
+  }
+
+  deleteAdminHostelBlock(hostelId: string, blockId: string) {
+    return this.request<{ removed: boolean }>(`/admin/hostels/${hostelId}/blocks/${blockId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  updateAdminHostel(hostelId: string, body: { isServiceable?: boolean; roomDeliveryAuthorized?: boolean }) {
+    return this.request<{ updated: boolean }>(`/admin/hostels/${hostelId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    });
+  }
+
+  getAdminOrders(hostelCode?: string, hostelId?: string) {
+    const sp = new URLSearchParams();
+    if (hostelCode) sp.set('hostelCode', hostelCode);
+    if (hostelId) sp.set('hostelId', hostelId);
+    const qs = sp.toString();
+    return this.request<{ orders: Array<Record<string, unknown>> }>(`/admin/orders${qs ? `?${qs}` : ''}`);
   }
 
   updateAdminOrderStatus(orderId: string, status: string, reason?: string) {
@@ -340,8 +384,9 @@ export class NightbiteApiClient {
     );
   }
 
-  getAdminSupportTickets() {
-    return this.request<{ tickets: Array<Record<string, unknown>> }>('/admin/support-tickets');
+  getAdminSupportTickets(hostelId?: string) {
+    const qs = hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : '';
+    return this.request<{ tickets: Array<Record<string, unknown>> }>(`/admin/support-tickets${qs}`);
   }
 
   updateAdminSupportTicket(ticketId: string, status: 'ACKNOWLEDGED' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED') {
@@ -351,46 +396,71 @@ export class NightbiteApiClient {
     });
   }
 
-  getAdminAnalytics() {
-    return this.request<{ analytics: Record<string, unknown>; isTestEnvironment: boolean }>('/admin/analytics');
+  getAdminAnalytics(hostelId?: string) {
+    const qs = hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : '';
+    return this.request<{ analytics: Record<string, unknown>; isTestEnvironment: boolean }>(`/admin/analytics${qs}`);
   }
 
-  getAdminAuditLogs() {
-    return this.request<{ auditLogs: Array<Record<string, unknown>> }>('/admin/audit-logs');
+  getAdminAuditLogs(hostelId?: string) {
+    const qs = hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : '';
+    return this.request<{ auditLogs: Array<Record<string, unknown>> }>(`/admin/audit-logs${qs}`);
   }
 
-  getStoreConfig() {
-    return this.request<StoreConfigResponse>('/store-config');
+  getStoreConfig(hostelId?: string) {
+    const qs = hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : '';
+    return this.request<StoreConfigResponse>(`/store-config${qs}`);
   }
 
-  getBanners() {
-    return this.request<{ banners: AdminBannerView[] }>('/banners');
+  getAdminStoreSettings(hostelId?: string) {
+    const qs = hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : '';
+    return this.request<{ storeConfig: StoreConfigResponse }>(`/admin/store-settings${qs}`);
   }
 
-  getCategories() {
-    return this.request<{ categories: AdminCategoryView[] }>('/categories');
+  updateAdminHostelStoreSettings(hostelId: string, body: Record<string, unknown>) {
+    return this.request<{ updated: boolean; storeConfig: StoreConfigResponse }>(
+      `/admin/store-settings/hostels/${encodeURIComponent(hostelId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      },
+    );
   }
 
-  getActiveCoupons() {
-    return this.request<{ coupons: AdminCouponView[] }>('/coupons/active');
+  getBanners(hostelId?: string) {
+    const qs = hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : '';
+    return this.request<{ banners: AdminBannerView[] }>(`/banners${qs}`);
   }
 
-  updateAdminStoreAvailability(body: { mode: StoreAvailabilityMode; manualReason?: string }) {
+  getCategories(hostelId?: string) {
+    const qs = hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : '';
+    return this.request<{ categories: AdminCategoryView[] }>(`/categories${qs}`);
+  }
+
+  getActiveCoupons(hostelId?: string) {
+    const qs = hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : '';
+    return this.request<{ coupons: AdminCouponView[] }>(`/coupons/active${qs}`);
+  }
+
+  updateAdminStoreAvailability(body: { mode: StoreAvailabilityMode; manualReason?: string; hostelId?: string | null }) {
     return this.request<{ updated: boolean; storeConfig: StoreConfigResponse }>('/admin/store-settings/availability', {
       method: 'PUT',
       body: JSON.stringify(body),
     });
   }
 
-  updateAdminWeeklyHours(days: Array<Pick<WeeklyOperatingDay, 'dayOfWeek' | 'isActive' | 'opensAt' | 'closesAt'>>) {
+  updateAdminWeeklyHours(
+    days: Array<Pick<WeeklyOperatingDay, 'dayOfWeek' | 'isActive' | 'opensAt' | 'closesAt'>>,
+    hostelId?: string | null,
+  ) {
     return this.request<{ updated: boolean; storeConfig: StoreConfigResponse }>('/admin/store-settings/operating-hours', {
       method: 'PUT',
-      body: JSON.stringify({ days }),
+      body: JSON.stringify({ days, ...(hostelId ? { hostelId } : {}) }),
     });
   }
 
-  getAdminBanners() {
-    return this.request<{ banners: AdminBannerView[] }>('/admin/banners');
+  getAdminBanners(hostelId?: string) {
+    const qs = hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : '';
+    return this.request<{ banners: AdminBannerView[] }>(`/admin/banners${qs}`);
   }
 
   createAdminBanner(body: Record<string, unknown>) {
@@ -413,8 +483,9 @@ export class NightbiteApiClient {
     });
   }
 
-  getAdminCategories() {
-    return this.request<{ categories: AdminCategoryView[] }>('/admin/categories');
+  getAdminCategories(hostelId?: string) {
+    const qs = hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : '';
+    return this.request<{ categories: AdminCategoryView[] }>(`/admin/categories${qs}`);
   }
 
   createAdminCategory(body: Record<string, unknown>) {
@@ -431,14 +502,16 @@ export class NightbiteApiClient {
     });
   }
 
-  deleteAdminCategory(categoryId: string) {
-    return this.request<{ removed: boolean }>(`/admin/categories/${categoryId}`, {
+  deleteAdminCategory(categoryId: string, hostelId?: string) {
+    const qs = hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : '';
+    return this.request<{ removed: boolean }>(`/admin/categories/${categoryId}${qs}`, {
       method: 'DELETE',
     });
   }
 
-  getAdminCoupons() {
-    return this.request<{ coupons: AdminCouponView[] }>('/admin/coupons');
+  getAdminCoupons(hostelId?: string) {
+    const qs = hostelId ? `?hostelId=${encodeURIComponent(hostelId)}` : '';
+    return this.request<{ coupons: AdminCouponView[] }>(`/admin/coupons${qs}`);
   }
 
   createAdminCoupon(body: Record<string, unknown>) {

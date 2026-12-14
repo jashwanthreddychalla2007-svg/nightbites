@@ -8,36 +8,49 @@ export class CatalogController {
   constructor(private readonly db: DatabaseService) {}
 
   @Get('categories')
-  async listCategories() {
+  async listCategories(@Query('hostelId') hostelId?: string) {
     const res = await this.db.query(
-      `SELECT id, slug, name, sort_order AS "sortOrder", icon_name AS "iconName", is_active AS "isActive"
-       FROM categories WHERE is_active = TRUE ORDER BY sort_order ASC`,
+      `SELECT c.id, c.hostel_id AS "hostelId", c.slug, c.name,
+              COALESCE(hcs.sort_order, c.sort_order) AS "sortOrder",
+              c.icon_name AS "iconName",
+              COALESCE(hcs.is_active, c.is_active) AS "isActive"
+       FROM categories c
+       LEFT JOIN hostel_category_settings hcs
+         ON $1::uuid IS NOT NULL AND hcs.hostel_id = $1::uuid AND hcs.category_id = c.id
+       WHERE COALESCE(hcs.is_active, c.is_active) = TRUE
+         AND (c.hostel_id IS NULL OR ($1::uuid IS NOT NULL AND c.hostel_id = $1::uuid))
+       ORDER BY COALESCE(hcs.sort_order, c.sort_order) ASC, c.name ASC`,
+      [hostelId?.trim() || null],
     );
     return { categories: res.rows };
   }
 
   @Get('banners')
-  async listBanners() {
+  async listBanners(@Query('hostelId') hostelId?: string) {
     const res = await this.db.query(
-      `SELECT id, title, subtitle, cta_label AS "ctaLabel", cta_href AS "ctaHref",
+      `SELECT id, hostel_id AS "hostelId", title, subtitle, cta_label AS "ctaLabel", cta_href AS "ctaHref",
               image_url AS "imageUrl", sort_order AS "sortOrder", is_active AS "isActive"
        FROM banners
        WHERE is_active = TRUE
+         AND (hostel_id IS NULL OR ($1::uuid IS NOT NULL AND hostel_id = $1::uuid))
        ORDER BY sort_order ASC, title ASC`,
+      [hostelId?.trim() || null],
     );
     return { banners: res.rows };
   }
 
   @Get('coupons/active')
-  async listActiveCoupons() {
+  async listActiveCoupons(@Query('hostelId') hostelId?: string) {
     const res = await this.db.query(
-      `SELECT id, code, discount_type AS "discountType", discount_value AS "discountValue",
+      `SELECT id, hostel_id AS "hostelId", code, discount_type AS "discountType", discount_value AS "discountValue",
               max_discount_paise AS "maxDiscountPaise", min_order_paise AS "minOrderPaise",
               first_order_only AS "firstOrderOnly", max_redemptions_total AS "maxRedemptionsTotal",
               starts_at AS "startsAt", ends_at AS "endsAt", is_active AS "isActive"
        FROM coupons
        WHERE is_active = TRUE AND NOW() BETWEEN starts_at AND ends_at
+         AND (hostel_id IS NULL OR ($1::uuid IS NOT NULL AND hostel_id = $1::uuid))
        ORDER BY min_order_paise ASC, code ASC`,
+      [hostelId?.trim() || null],
     );
     return { coupons: res.rows };
   }
@@ -70,12 +83,15 @@ export class CatalogController {
   @Get('products')
   async listProducts(
     @Query('campusId') campusId?: string,
+    @Query('hostelId') hostelId?: string,
     @Query('category') categorySlug?: string,
     @Query('dietary') dietary?: string,
     @Query('source') source?: string,
   ) {
+    const cleanHostelId = hostelId?.trim() || null;
     const res = await this.db.query<Record<string, unknown>>(
       `SELECT ci.id, pv.id AS "variantId", ci.sku, ci.slug, ci.name, ci.generic_name AS "genericName",
+              ci.hostel_id AS "hostelId",
               cat.slug AS "categorySlug", cat.name AS "categoryName",
               s.id AS "sellerId", s.display_name AS "sellerDisplayName",
               s.fssai_license_number AS "fssaiLicenseNumber", s.consumer_care_email AS "consumerCareEmail",
@@ -83,7 +99,8 @@ export class CatalogController {
               ci.fulfillment_source AS "fulfillmentSource", ci.dietary_type AS "dietaryType",
               ci.prep_time_minutes AS "prepTimeMinutes", ci.is_sponsored AS "isSponsored",
               ci.tax_classification AS "taxClassification", ci.gst_rate_bps AS "gstRateBps",
-              pv.mrp_paise AS "mrpPaise", pv.selling_price_paise AS "sellingPricePaise",
+              pv.mrp_paise AS "mrpPaise",
+              LEAST(pv.mrp_paise, COALESCE(hps.selling_price_paise, pv.selling_price_paise)) AS "sellingPricePaise",
               pv.prior_30d_lowest_paise AS "prior30dLowestPaise",
               pv.unit_price_display AS "unitPriceDisplay", pv.pack_quantity AS "packQuantity",
               pv.net_weight_value AS "netWeightValue", pv.net_weight_unit AS "netWeightUnit",
@@ -91,7 +108,13 @@ export class CatalogController {
               ci.storage_requirements AS "storageRequirements",
               COALESCE(pi.image_url, '/images/products/chips.svg') AS "imageUrl",
               CASE WHEN ci.fulfillment_source = 'CANTEEN_FRESH' THEN NULL ELSE COALESCE(ib.quantity_sellable, 0) END AS "availableQty",
-              (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 0) > 0)) AS "inStock",
+              (
+                CASE
+                  WHEN hps.is_in_stock_override IS NOT NULL THEN hps.is_in_stock_override
+                  ELSE (ci.publication_status = 'PUBLISHED')
+                END
+                AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 0) > 0)
+              ) AS "inStock",
               rv.avg_rating AS "avgRating",
               COALESCE(rv.review_count, 0)::int AS "reviewCount",
               COALESCE(sales.units_sold_7d, 0)::int AS "unitsSold7d",
@@ -128,11 +151,25 @@ export class CatalogController {
                   'mrpPaise', pv2.mrp_paise::int,
                   'unitPriceDisplay', pv2.unit_price_display,
                   'availableQty', CASE WHEN ci.fulfillment_source = 'CANTEEN_FRESH' THEN NULL ELSE COALESCE((
-                    SELECT COALESCE(SUM(ib3.quantity_sellable), 0)::int FROM inventory_balances ib3 WHERE ib3.variant_id = pv2.id
+                    SELECT COALESCE(SUM(ib3.quantity_sellable), 0)::int
+                    FROM inventory_balances ib3
+                    JOIN warehouses w3 ON w3.id = ib3.warehouse_id
+                    WHERE ib3.variant_id = pv2.id
+                      AND ($5::uuid IS NULL OR w3.hostel_id = $5::uuid)
                   ), 0) END,
-                  'inStock', (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE((
-                    SELECT COALESCE(SUM(ib3.quantity_sellable), 0)::int FROM inventory_balances ib3 WHERE ib3.variant_id = pv2.id
-                  ), 0) > 0))
+                  'inStock', (
+                    CASE
+                      WHEN hps.is_in_stock_override IS NOT NULL THEN hps.is_in_stock_override
+                      ELSE (ci.publication_status = 'PUBLISHED')
+                    END
+                    AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE((
+                      SELECT COALESCE(SUM(ib3.quantity_sellable), 0)::int
+                      FROM inventory_balances ib3
+                      JOIN warehouses w3 ON w3.id = ib3.warehouse_id
+                      WHERE ib3.variant_id = pv2.id
+                        AND ($5::uuid IS NULL OR w3.hostel_id = $5::uuid)
+                    ), 0) > 0)
+                  )
                 ) ORDER BY pv2.selling_price_paise ASC)
                 FROM product_variants pv2
                 WHERE pv2.catalog_item_id = ci.id AND pv2.is_active = TRUE
@@ -140,6 +177,8 @@ export class CatalogController {
        FROM catalog_items ci
        JOIN categories cat ON cat.id = ci.category_id
        JOIN sellers s ON s.id = ci.seller_id
+       LEFT JOIN hostel_product_settings hps
+         ON $5::uuid IS NOT NULL AND hps.hostel_id = $5::uuid AND hps.catalog_item_id = ci.id
        JOIN LATERAL (
          SELECT pv_main.*
          FROM product_variants pv_main
@@ -159,6 +198,7 @@ export class CatalogController {
          JOIN orders o ON o.id = oi.order_id AND o.order_status <> 'CANCELLED'
          JOIN product_variants pv_s ON pv_s.id = oi.variant_id
          WHERE pv_s.catalog_item_id = ci.id
+           AND ($5::uuid IS NULL OR o.hostel_id = $5::uuid)
            AND o.created_at >= NOW() - INTERVAL '30 days'
        ) sales ON TRUE
        LEFT JOIN LATERAL (
@@ -172,22 +212,33 @@ export class CatalogController {
          FROM inventory_balances ib2
          JOIN warehouses w ON w.id = ib2.warehouse_id
          WHERE ib2.variant_id = pv.id
-           AND ($1::uuid IS NULL OR w.campus_id = $1::uuid)
+           AND (
+             ($5::uuid IS NOT NULL AND w.hostel_id = $5::uuid)
+             OR ($5::uuid IS NULL AND ($1::uuid IS NULL OR w.campus_id = $1::uuid))
+           )
        ) ib ON TRUE
        LEFT JOIN LATERAL (
          SELECT image_url FROM product_images WHERE catalog_item_id = ci.id ORDER BY is_primary DESC, sort_order ASC LIMIT 1
        ) pi ON TRUE
        WHERE ci.publication_status IN ('PUBLISHED', 'OUT_OF_STOCK')
+         AND (ci.hostel_id IS NULL OR ($5::uuid IS NOT NULL AND ci.hostel_id = $5::uuid))
+         AND COALESCE(hps.is_enabled, TRUE) = TRUE
          AND ($2::text IS NULL OR cat.slug = $2)
          AND ($3::text IS NULL OR ci.dietary_type = $3)
          AND ($4::text IS NULL OR ci.fulfillment_source = $4)
        ORDER BY
-         (ci.publication_status = 'PUBLISHED' AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 0) > 0)) DESC,
+         (
+           CASE
+             WHEN hps.is_in_stock_override IS NOT NULL THEN hps.is_in_stock_override
+             ELSE (ci.publication_status = 'PUBLISHED')
+           END
+           AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(ib.quantity_sellable, 0) > 0)
+         ) DESC,
          "merchScore" DESC,
          COALESCE(sales.units_sold_30d, 0) DESC,
          COALESCE(favs.likes_count, 0) DESC,
          ci.name ASC`,
-      [campusId ?? null, categorySlug ?? null, dietary ?? null, source ?? null],
+      [campusId ?? null, categorySlug ?? null, dietary ?? null, source ?? null, cleanHostelId],
     );
     const products = res.rows.map((r) => ({
       id: r.id,
@@ -195,6 +246,7 @@ export class CatalogController {
       sku: r.sku,
       slug: r.slug,
       name: r.name,
+      hostelId: r.hostelId ? String(r.hostelId) : null,
       categorySlug: r.categorySlug,
       categoryName: r.categoryName,
       sellerId: r.sellerId,
@@ -264,17 +316,20 @@ export class CatalogController {
   }
 
   @Get('highlights')
-  async getHighlights() {
+  async getHighlights(@Query('hostelId') hostelId?: string) {
     const res = await this.db.query<{ id: string }>(
       `SELECT ci.id
        FROM catalog_items ci
        JOIN product_variants pv ON pv.catalog_item_id = ci.id AND pv.is_active = TRUE
+       LEFT JOIN hostel_product_settings hps
+         ON $1::uuid IS NOT NULL AND hps.hostel_id = $1::uuid AND hps.catalog_item_id = ci.id
        LEFT JOIN LATERAL (
          SELECT COALESCE(SUM(oi.quantity), 0)::int AS units_sold_30d
          FROM order_items oi
          JOIN orders o ON o.id = oi.order_id AND o.order_status <> 'CANCELLED'
          JOIN product_variants pv_s ON pv_s.id = oi.variant_id
          WHERE pv_s.catalog_item_id = ci.id
+           AND ($1::uuid IS NULL OR o.hostel_id = $1::uuid)
            AND o.created_at >= NOW() - INTERVAL '30 days'
        ) sales ON TRUE
        LEFT JOIN LATERAL (
@@ -283,14 +338,24 @@ export class CatalogController {
        LEFT JOIN LATERAL (
          SELECT COALESCE(SUM(ib.quantity_sellable), 0)::int AS qty
          FROM inventory_balances ib
+         JOIN warehouses w ON w.id = ib.warehouse_id
          WHERE ib.variant_id = pv.id
+           AND ($1::uuid IS NULL OR w.hostel_id = $1::uuid)
        ) stock ON TRUE
-       WHERE ci.publication_status = 'PUBLISHED'
-         AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(stock.qty, 0) > 0)
+       WHERE (ci.hostel_id IS NULL OR ($1::uuid IS NOT NULL AND ci.hostel_id = $1::uuid))
+         AND COALESCE(hps.is_enabled, TRUE) = TRUE
+         AND (
+           CASE
+             WHEN hps.is_in_stock_override IS NOT NULL THEN hps.is_in_stock_override
+             ELSE (ci.publication_status = 'PUBLISHED')
+           END
+           AND (ci.fulfillment_source = 'CANTEEN_FRESH' OR COALESCE(stock.qty, 0) > 0)
+         )
          AND (COALESCE(sales.units_sold_30d, 0) > 0 OR COALESCE(favs.likes_count, 0) > 0)
        GROUP BY ci.id, sales.units_sold_30d, favs.likes_count
        ORDER BY (COALESCE(sales.units_sold_30d, 0) * 3 + COALESCE(favs.likes_count, 0) * 2) DESC, ci.id ASC
        LIMIT 12`,
+      [hostelId?.trim() || null],
     );
     return { trendingIds: res.rows.map((r) => r.id), source: 'orders_30d_and_likes' };
   }

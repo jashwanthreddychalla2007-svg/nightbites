@@ -62,6 +62,7 @@ import type {
   DietaryType,
   FulfillmentSource,
   HostelDeliveryPoint,
+  HostelStockAllocationRow,
   SiteMediaConfig,
   StoreAvailabilityMode,
   WeeklyOperatingDay,
@@ -482,12 +483,28 @@ export default function AdminPortalPage() {
   const riderPortalUrl = process.env.NEXT_PUBLIC_RIDER_URL ?? 'http://localhost:3002';
 
   const [showAddHostelForm, setShowAddHostelForm] = useState(false);
-  const [newHostelCode, setNewHostelCode] = useState('BH-15');
+  const [newHostelCode, setNewHostelCode] = useState('BH14');
   const [newHostelName, setNewHostelName] = useState('');
   const [newHostelBlocks, setNewHostelBlocks] = useState('A, B, C, D');
   const [newHostelFeeRupees, setNewHostelFeeRupees] = useState('15');
+  const [newHostelProcRupees, setNewHostelProcRupees] = useState('0');
+  const [newHostelMinOrderRupees, setNewHostelMinOrderRupees] = useState('79');
+  const [cloneFromHostelId, setCloneFromHostelId] = useState('');
+  const [copyInitialStock, setCopyInitialStock] = useState(true);
   const [newRoomDelivery, setNewRoomDelivery] = useState(true);
   const [blockDraftByHostel, setBlockDraftByHostel] = useState<Record<string, string>>({});
+  const [workspaceHostelId, setWorkspaceHostelId] = useState<string>('ALL');
+  const [minOrderPaise, setMinOrderPaise] = useState<number>(7900);
+  const [inventoryMatrix, setInventoryMatrix] = useState<HostelStockAllocationRow[]>([]);
+  const [transferProductId, setTransferProductId] = useState('');
+  const [transferFromHostelId, setTransferFromHostelId] = useState('');
+  const [transferToHostelId, setTransferToHostelId] = useState('');
+  const [transferQty, setTransferQty] = useState('5');
+  const [transferReason, setTransferReason] = useState('Stock rebalancing between hostels');
+  const [transferringStock, setTransferringStock] = useState(false);
+  const [topProducts, setTopProducts] = useState<Array<{ productId: string; name: string; unitsSold: number; revenuePaise: number }>>([]);
+  const [newProductScopeAll, setNewProductScopeAll] = useState(true);
+  const [hostelPriceDrafts, setHostelPriceDrafts] = useState<Record<string, string>>({});
 
   const [showAddProductForm, setShowAddProductForm] = useState(false);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
@@ -654,26 +671,48 @@ export default function AdminPortalPage() {
       localStorage.setItem('nb_store_config_v1', JSON.stringify(nextCfg));
     } catch { /* ignore */ }
     if (apiConnected) {
-      apiClient
-        .updateAdminSetting('pilot.assumptions', {
-          defaultDeliveryFeePaise: nextCfg.deliveryFeePaise,
-          defaultProcessingFeePaise: nextCfg.processingFeePaise,
-          defaultCommissionBps: nextCfg.commissionBps,
-          maintenanceMode: nextCfg.maintenanceMode,
-          campusSuspended: nextCfg.campusSuspended,
-          canteenAccepting: nextCfg.canteenAccepting,
-          canteenCapacity: nextCfg.canteenCapacity,
-        })
-        .catch((err) => handleApiError('Live API setting sync', err));
+      const targetHostelId = workspaceHostelId === 'ALL' ? undefined : workspaceHostelId;
+      if (targetHostelId) {
+        apiClient
+          .updateAdminHostelStoreSettings(targetHostelId, {
+            deliveryFeePaise: nextCfg.deliveryFeePaise,
+            processingFeePaise: nextCfg.processingFeePaise,
+            minOrderPaise,
+            commissionBps: nextCfg.commissionBps,
+            maintenanceMode: nextCfg.maintenanceMode,
+            isServiceable: !nextCfg.campusSuspended,
+            canteenAccepting: nextCfg.canteenAccepting,
+            canteenCapacity: nextCfg.canteenCapacity,
+          })
+          .then(() => apiClient.getAdminHostels())
+          .then((hRes) => {
+            if (hRes?.hostels?.length) setHostels(hRes.hostels);
+          })
+          .catch((err) => handleApiError('Live hostel settings sync', err));
+      } else {
+        apiClient
+          .updateAdminSetting('pilot.assumptions', {
+            defaultDeliveryFeePaise: nextCfg.deliveryFeePaise,
+            defaultProcessingFeePaise: nextCfg.processingFeePaise,
+            defaultCommissionBps: nextCfg.commissionBps,
+            maintenanceMode: nextCfg.maintenanceMode,
+            campusSuspended: nextCfg.campusSuspended,
+            canteenAccepting: nextCfg.canteenAccepting,
+            canteenCapacity: nextCfg.canteenCapacity,
+          })
+          .catch((err) => handleApiError('Live API setting sync', err));
+      }
     }
   };
 
   const refreshStoreStatusFromApi = async () => {
     try {
-      const cfgRes = await apiClient.getStoreConfig();
+      const targetHostelId = workspaceHostelId === 'ALL' ? undefined : workspaceHostelId;
+      const cfgRes = await apiClient.getStoreConfig(targetHostelId);
       setApiConnected(true);
       setDeliveryFeePaise(cfgRes.deliveryFeePaise);
       setProcessingFeePaise(cfgRes.processingFeePaise);
+      setMinOrderPaise(cfgRes.minOrderPaise ?? 7900);
       setCommissionBps(cfgRes.commissionBps);
       setMaintenanceMode(cfgRes.maintenanceMode);
       setCampusSuspended(cfgRes.campusSuspended);
@@ -829,8 +868,9 @@ export default function AdminPortalPage() {
       .then(async () => {
         setApiConnected(true);
         try {
+          const targetHostelId = workspaceHostelId === 'ALL' ? undefined : workspaceHostelId;
           const [cfgRes, smRes] = await Promise.all([
-            apiClient.getStoreConfig().catch(() => null),
+            apiClient.getStoreConfig(targetHostelId).catch(() => null),
             apiClient.getSiteMedia().catch(() => null),
           ]);
           if (smRes?.siteMedia) {
@@ -843,6 +883,7 @@ export default function AdminPortalPage() {
           if (cfgRes) {
             setDeliveryFeePaise(cfgRes.deliveryFeePaise);
             setProcessingFeePaise(cfgRes.processingFeePaise);
+            setMinOrderPaise(cfgRes.minOrderPaise ?? 7900);
             setCommissionBps(cfgRes.commissionBps);
             setMaintenanceMode(cfgRes.maintenanceMode);
             setCampusSuspended(cfgRes.campusSuspended);
@@ -857,41 +898,112 @@ export default function AdminPortalPage() {
         } catch { /* ignore */ }
       })
       .catch(() => setApiConnected(false));
-  }, [apiClient]);
+  }, [apiClient, workspaceHostelId]);
+
+  const scopedHostelId = workspaceHostelId === 'ALL' ? undefined : workspaceHostelId;
+  const activeWorkspaceHostel = useMemo(
+    () => hostels.find((h) => h.hostelId === workspaceHostelId) ?? null,
+    [hostels, workspaceHostelId],
+  );
+  const workspaceScopeLabel = activeWorkspaceHostel
+    ? `${activeWorkspaceHostel.hostelCode} · ${activeWorkspaceHostel.hostelName}`
+    : 'All Hostels (Campus HQ)';
 
   useEffect(() => {
     if (!authorized || !apiConnected || !adminToken) return;
     let active = true;
     Promise.all([
       apiClient.getAdminHostels(),
-      apiClient.getAdminProducts(),
-      apiClient.getAdminOrders().catch(() => null),
-      apiClient.getAdminSupportTickets().catch(() => null),
-      apiClient.getAdminBanners().catch(() => null),
-      apiClient.getAdminCategories().catch(() => null),
-      apiClient.getAdminCoupons().catch(() => null),
+      apiClient.getAdminProducts(scopedHostelId),
+      apiClient.getAdminOrders(undefined, scopedHostelId).catch(() => null),
+      apiClient.getAdminSupportTickets(scopedHostelId).catch(() => null),
+      apiClient.getAdminBanners(scopedHostelId).catch(() => null),
+      apiClient.getAdminCategories(scopedHostelId).catch(() => null),
+      apiClient.getAdminCoupons(scopedHostelId).catch(() => null),
       apiClient.getAdminRiders().catch(() => null),
+      apiClient.getAdminStoreSettings(scopedHostelId).catch(() => null),
+      apiClient.getAdminAnalytics(scopedHostelId).catch(() => null),
+      apiClient.getAdminInventoryMatrix().catch(() => null),
+      apiClient.getAdminAuditLogs(scopedHostelId).catch(() => null),
     ])
-      .then(([hRes, pRes, oRes, tRes, bRes, cRes, cpRes, rRes]) => {
+      .then(([hRes, pRes, oRes, tRes, bRes, cRes, cpRes, rRes, ssRes, anRes, mxRes, auRes]) => {
         if (!active) return;
-        if (hRes.hostels.length > 0) setHostels(hRes.hostels);
-        if (pRes.products.length > 0) setProducts(pRes.products as unknown as CatalogProductView[]);
+        if (hRes.hostels.length > 0) {
+          setHostels(hRes.hostels);
+          setTransferFromHostelId((prev) => prev || hRes.hostels[0]!.hostelId);
+          setTransferToHostelId((prev) => prev || (hRes.hostels[1] ?? hRes.hostels[0])!.hostelId);
+        }
+        if (pRes.products) {
+          const list = pRes.products as unknown as CatalogProductView[];
+          setProducts(list);
+          setTransferProductId((prev) => {
+            if (prev && list.some((p) => p.id === prev)) return prev;
+            return list.find((p) => p.fulfillmentSource === 'NIGHTBITE_STOCK')?.id ?? list[0]?.id ?? '';
+          });
+        }
         if (oRes && Array.isArray(oRes.orders)) {
           const mappedOrders = oRes.orders.map((o) => normalizeAdminOrder(o));
           setOrders(mappedOrders);
           seenOrderIdsRef.current = new Set(mappedOrders.map((o) => o.orderId));
         }
         if (tRes && Array.isArray(tRes.tickets)) setTickets(tRes.tickets as unknown as AdminTicketRow[]);
-        if (bRes && Array.isArray(bRes.banners) && bRes.banners.length > 0) setBanners(bRes.banners);
-        if (cRes && Array.isArray(cRes.categories) && cRes.categories.length > 0) setCategories(cRes.categories);
-        if (cpRes && Array.isArray(cpRes.coupons) && cpRes.coupons.length > 0) setCoupons(cpRes.coupons);
+        if (bRes && Array.isArray(bRes.banners)) setBanners(bRes.banners);
+        if (cRes && Array.isArray(cRes.categories)) setCategories(cRes.categories);
+        if (cpRes && Array.isArray(cpRes.coupons)) setCoupons(cpRes.coupons);
         if (rRes && Array.isArray(rRes.riders)) setRiders(rRes.riders);
+        if (ssRes?.storeConfig) {
+          const cfg = ssRes.storeConfig;
+          setDeliveryFeePaise(cfg.deliveryFeePaise);
+          setProcessingFeePaise(cfg.processingFeePaise);
+          setMinOrderPaise(cfg.minOrderPaise ?? 7900);
+          setCommissionBps(cfg.commissionBps);
+          setMaintenanceMode(cfg.maintenanceMode);
+          setCampusSuspended(cfg.campusSuspended);
+          if (typeof cfg.canteenAccepting === 'boolean') setCanteenAccepting(cfg.canteenAccepting);
+          if (typeof cfg.canteenCapacity === 'number') setCanteenCapacity(cfg.canteenCapacity);
+          setAvailabilityMode(cfg.availabilityMode);
+          setManualReason(cfg.manualReason ?? '');
+          if (Array.isArray(cfg.weeklyHours) && cfg.weeklyHours.length > 0) {
+            setWeeklyHours(cfg.weeklyHours);
+          }
+        }
+        if (anRes) {
+          const rawTop = (anRes.analytics as { topProducts?: unknown })?.topProducts;
+          if (Array.isArray(rawTop)) {
+            setTopProducts(
+              rawTop.map((tp) => {
+                const row = tp as Record<string, unknown>;
+                return {
+                  productId: String(row.productId ?? row.id ?? row.name ?? ''),
+                  name: String(row.name ?? 'Product'),
+                  unitsSold: Number(row.unitsSold ?? 0),
+                  revenuePaise: Number(row.revenuePaise ?? 0),
+                };
+              }),
+            );
+          } else {
+            setTopProducts([]);
+          }
+        }
+        if (mxRes && Array.isArray(mxRes.rows)) {
+          setInventoryMatrix(mxRes.rows);
+        }
+        if (auRes && Array.isArray(auRes.auditLogs)) {
+          setAuditLogs(
+            auRes.auditLogs.map((l) => ({
+              id: String(l.id ?? Date.now()),
+              timestamp: String(l.createdAt ?? new Date().toISOString()),
+              action: String(l.action ?? 'ACTION'),
+              detail: `${String(l.resourceType ?? '')} ${String(l.resourceId ?? '')}`.trim(),
+            })),
+          );
+        }
       })
       .catch(() => { /* handled via session guard */ });
     return () => {
       active = false;
     };
-  }, [authorized, apiConnected, adminToken, apiClient]);
+  }, [authorized, apiConnected, adminToken, apiClient, scopedHostelId]);
 
   useEffect(() => {
     if (!authorized || !apiConnected || pollIntervalSec <= 0) return;
@@ -918,7 +1030,7 @@ export default function AdminPortalPage() {
 
     const timer = setInterval(() => {
       apiClient
-        .getAdminOrders()
+        .getAdminOrders(undefined, scopedHostelId)
         .then((res) => {
           if (!Array.isArray(res.orders)) return;
           const mapped = res.orders.map((o) => normalizeAdminOrder(o));
@@ -935,7 +1047,7 @@ export default function AdminPortalPage() {
         .catch(() => { /* ignore background poll failures */ });
     }, pollIntervalSec * 1000);
     return () => clearInterval(timer);
-  }, [authorized, apiConnected, pollIntervalSec, soundAlertsEnabled, apiClient]);
+  }, [authorized, apiConnected, pollIntervalSec, soundAlertsEnabled, apiClient, scopedHostelId]);
 
   const filteredProducts = useMemo(() => {
     const q = productSearch.trim().toLowerCase();
@@ -1299,6 +1411,70 @@ export default function AdminPortalPage() {
         </div>
       )}
 
+      <div className="rounded-2xl border border-[#C7C3F6] bg-white p-3.5 shadow-xs space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs">
+            <Building2 className="h-4 w-4 text-[#4B3ED4]" />
+            <span className="font-extrabold uppercase tracking-wider text-[#4B3ED4]">Active Hostel Workspace:</span>
+            <span className="font-display font-black text-[#141D38]">{workspaceScopeLabel}</span>
+          </div>
+          <div className="flex items-center gap-2 text-[11px] font-bold text-[#646E88]">
+            <span>{scopedHostelId ? 'Scoped stock, orders, prices, reports & store settings' : 'Campus-wide aggregate across all hostels'}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('hostels');
+                setShowAddHostelForm(true);
+              }}
+              className="rounded-lg bg-[#EEEDFC] px-2.5 py-1 text-[11px] font-extrabold text-[#4B3ED4] hover:bg-[#E0DEFA] cursor-pointer"
+            >
+              + New Hostel
+            </button>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setWorkspaceHostelId('ALL');
+              setSelectedHostelTab('ALL');
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer transition-colors ${
+              workspaceHostelId === 'ALL'
+                ? 'bg-[#141D38] text-white shadow-xs'
+                : 'border border-[#E2E5F0] bg-[#F4F5FA] text-[#475069] hover:border-[#4B3ED4]'
+            }`}
+          >
+            All Hostels (Campus HQ · {hostels.length})
+          </button>
+          {hostels.map((h) => {
+            const isSelected = workspaceHostelId === h.hostelId;
+            return (
+              <button
+                key={h.hostelId}
+                type="button"
+                onClick={() => {
+                  setWorkspaceHostelId(h.hostelId);
+                  setSelectedHostelTab(h.hostelCode);
+                  showNotice('info', `Switched workspace to ${h.hostelCode} · ${h.hostelName}`);
+                }}
+                className={`inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-extrabold cursor-pointer transition-colors ${
+                  isSelected
+                    ? 'bg-[#4B3ED4] text-white shadow-xs'
+                    : 'border border-[#E2E5F0] bg-[#F4F5FA] text-[#141D38] hover:border-[#4B3ED4]'
+                }`}
+              >
+                <span className={`h-2 w-2 rounded-full ${h.isServiceable !== false ? 'bg-[#22C55E]' : 'bg-[#EF4444]'}`} />
+                <span>{h.hostelCode}</span>
+                <span className={`text-[10px] font-bold ${isSelected ? 'text-white/80' : 'text-[#646E88]'}`}>
+                  ₹{Math.round(Number(h.deliveryFeePaise ?? 1500) / 100)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="grid gap-6 lg:grid-cols-12 items-start">
         <aside className="lg:col-span-3 space-y-2 rounded-2xl border border-[#E2E5F0] bg-white p-3 shadow-xs lg:sticky lg:top-6">
           <p className="px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#646E88]">Modules</p>
@@ -1325,7 +1501,7 @@ export default function AdminPortalPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-white p-4 shadow-xs">
                 <div>
                   <h2 className="font-display text-lg font-black text-[#141D38]">Hostels &amp; Block Management</h2>
-                  <p className="text-xs text-[#646E88]">Add campus hostels, add/pause/remove blocks, and control room-door delivery.</p>
+                  <p className="text-xs text-[#646E88]">Add campus hostels (auto-provisions dedicated warehouse, settings &amp; IST schedule), manage blocks, and jump into each hostel&apos;s workspace.</p>
                 </div>
                 <NbButton size="sm" variant="accent" onClick={() => setShowAddHostelForm((v) => !v)}>
                   <Plus className="h-4 w-4" /> {showAddHostelForm ? 'Close Form' : 'Add New Hostel'}
@@ -1334,7 +1510,7 @@ export default function AdminPortalPage() {
 
               {showAddHostelForm && (
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
                     const code = newHostelCode.trim().toUpperCase();
                     if (!code || !newHostelName.trim()) return;
@@ -1343,6 +1519,9 @@ export default function AdminPortalPage() {
                       .map((s) => s.trim().toUpperCase())
                       .filter(Boolean);
                     const id = crypto.randomUUID();
+                    const feePaise = Math.max(0, Math.round(Number(newHostelFeeRupees || 0) * 100));
+                    const procPaise = Math.max(0, Math.round(Number(newHostelProcRupees || 0) * 100));
+                    const minOrdPaise = Math.max(0, Math.round(Number(newHostelMinOrderRupees || 0) * 100));
                     const nextHostel: HostelDeliveryPoint = {
                       hostelId: id,
                       hostelCode: code,
@@ -1353,38 +1532,73 @@ export default function AdminPortalPage() {
                       deliveryLocationId: crypto.randomUUID(),
                       locationLabel: newRoomDelivery ? 'Block & Room Delivery' : 'Hostel Gate',
                       handoverInstructions: 'Delivered with 6-digit OTP verification.',
-                      deliveryFeePaise: Math.max(0, Math.round(Number(newHostelFeeRupees) * 100)),
-                      minOrderPaise: 7900,
+                      deliveryFeePaise: feePaise,
+                      minOrderPaise: minOrdPaise,
                       estimatedMinutesMin: 12,
                       estimatedMinutesMax: 22,
                       blocks: blocks.map((b) => ({ id: `${id}-${b}`, code: b, name: `Block ${b}`, isActive: true })),
                     };
                     persistAdminHostels([...hostels, nextHostel]);
                     addAudit('HOSTEL_ADDED', `Added ${code} (${nextHostel.hostelName}) with blocks ${blocks.join(', ')}`);
-                    showNotice('success', `Added ${code} (${nextHostel.hostelName}).`);
+                    showNotice('success', `Provisioned ${code} (${nextHostel.hostelName}) with dedicated pantry warehouse & store settings.`);
                     if (apiConnected) {
-                      apiClient.createAdminHostel({
-                        hostelCode: code,
-                        hostelName: newHostelName.trim(),
-                        blocks,
-                        deliveryFeePaise: nextHostel.deliveryFeePaise,
-                        roomDeliveryAuthorized: newRoomDelivery,
-                      }).catch((err) => handleApiError('Live API hostel sync', err));
+                      try {
+                        await apiClient.createAdminHostel({
+                          hostelCode: code,
+                          hostelName: newHostelName.trim(),
+                          blocks,
+                          deliveryFeePaise: feePaise,
+                          processingFeePaise: procPaise,
+                          minOrderPaise: minOrdPaise,
+                          roomDeliveryAuthorized: newRoomDelivery,
+                          ...(cloneFromHostelId ? { cloneFromHostelId, copyInitialStock } : {}),
+                        });
+                        const [hRes, mxRes] = await Promise.all([
+                          apiClient.getAdminHostels(),
+                          apiClient.getAdminInventoryMatrix().catch(() => null),
+                        ]);
+                        if (hRes.hostels.length > 0) setHostels(hRes.hostels);
+                        if (mxRes?.rows) setInventoryMatrix(mxRes.rows);
+                      } catch (err) {
+                        handleApiError('Live API hostel sync', err);
+                      }
                     }
                     setNewHostelName('');
                     setShowAddHostelForm(false);
                   }}
                   className="rounded-2xl border border-[#C7C3F6] bg-white p-5 space-y-4 shadow-sm text-xs"
                 >
-                  <h3 className="font-display text-base font-black">Add New Hostel</h3>
+                  <h3 className="font-display text-base font-black">Add New Hostel (Auto-Provisions Warehouse, Settings &amp; Hours)</h3>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div><label className="block font-bold mb-1">Hostel Code *</label><input required value={newHostelCode} onChange={(e) => setNewHostelCode(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-bold uppercase" /></div>
-                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Hostel Name *</label><input required value={newHostelName} onChange={(e) => setNewHostelName(e.target.value)} placeholder="e.g. Boys Hostel 15" className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
-                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Blocks (comma separated) *</label><input required value={newHostelBlocks} onChange={(e) => setNewHostelBlocks(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 uppercase font-bold" /></div>
+                    <div className="sm:col-span-2"><label className="block font-bold mb-1">Hostel Name *</label><input required value={newHostelName} onChange={(e) => setNewHostelName(e.target.value)} placeholder="e.g. Boys Hostel 14" className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">Blocks (comma separated) *</label><input required value={newHostelBlocks} onChange={(e) => setNewHostelBlocks(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 uppercase font-bold" /></div>
                     <div><label className="block font-bold mb-1">Delivery Fee (₹)</label><input type="number" min="0" value={newHostelFeeRupees} onChange={(e) => setNewHostelFeeRupees(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">Processing Fee (₹)</label><input type="number" min="0" value={newHostelProcRupees} onChange={(e) => setNewHostelProcRupees(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
+                    <div><label className="block font-bold mb-1">Min Order (₹)</label><input type="number" min="0" value={newHostelMinOrderRupees} onChange={(e) => setNewHostelMinOrderRupees(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
+                    <div className="sm:col-span-2">
+                      <label className="block font-bold mb-1">Clone Store Settings, Schedule &amp; Product Rules From (Optional)</label>
+                      <select
+                        value={cloneFromHostelId}
+                        onChange={(e) => setCloneFromHostelId(e.target.value)}
+                        className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-bold"
+                      >
+                        <option value="">Start Fresh (Default IST Schedule &amp; Empty Pantry)</option>
+                        {hostels.map((h) => (
+                          <option key={h.hostelId} value={h.hostelId}>
+                            Clone from {h.hostelCode} · {h.hostelName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
-                  <label className="flex items-center gap-2 font-bold cursor-pointer"><input type="checkbox" checked={newRoomDelivery} onChange={(e) => setNewRoomDelivery(e.target.checked)} className="h-4 w-4" /> Enable direct Room-Door Delivery</label>
-                  <div className="flex justify-end gap-2"><NbButton type="button" size="sm" variant="secondary" onClick={() => setShowAddHostelForm(false)}>Cancel</NbButton><NbButton type="submit" size="sm">+ Save Hostel</NbButton></div>
+                  <div className="flex flex-wrap gap-5">
+                    <label className="flex items-center gap-2 font-bold cursor-pointer"><input type="checkbox" checked={newRoomDelivery} onChange={(e) => setNewRoomDelivery(e.target.checked)} className="h-4 w-4" /> Enable direct Room-Door Delivery</label>
+                    {cloneFromHostelId && (
+                      <label className="flex items-center gap-2 font-bold cursor-pointer text-[#4B3ED4]"><input type="checkbox" checked={copyInitialStock} onChange={(e) => setCopyInitialStock(e.target.checked)} className="h-4 w-4" /> Copy initial stock quantities from source hostel</label>
+                    )}
+                  </div>
+                  <div className="flex justify-end gap-2"><NbButton type="button" size="sm" variant="secondary" onClick={() => setShowAddHostelForm(false)}>Cancel</NbButton><NbButton type="submit" size="sm">+ Save &amp; Provision Hostel</NbButton></div>
                 </form>
               )}
 
@@ -1428,11 +1642,17 @@ export default function AdminPortalPage() {
                           size="sm"
                           variant="secondary"
                           onClick={() => {
+                            const nextServiceable = h.isServiceable === false;
                             const nextState = hostels.map((x) =>
-                              x.hostelId === h.hostelId ? { ...x, isServiceable: x.isServiceable === false } : x,
+                              x.hostelId === h.hostelId ? { ...x, isServiceable: nextServiceable } : x,
                             );
                             persistAdminHostels(nextState);
-                            addAudit('HOSTEL_TOGGLED', `${h.hostelCode} serviceable: ${h.isServiceable === false}`);
+                            addAudit('HOSTEL_TOGGLED', `${h.hostelCode} serviceable: ${nextServiceable}`);
+                            if (apiConnected) {
+                              apiClient
+                                .updateAdminHostel(h.hostelId, { isServiceable: nextServiceable })
+                                .catch((err) => handleApiError('Update hostel serviceable status', err));
+                            }
                           }}
                         >
                           {h.isServiceable !== false ? 'Pause Hostel' : 'Enable Hostel'}
@@ -1446,9 +1666,26 @@ export default function AdminPortalPage() {
                             );
                             persistAdminHostels(nextState);
                             addAudit('HOSTEL_DELIVERY_TOGGLED', `${h.hostelCode} room delivery: ${!h.roomDeliveryAuthorized}`);
+                            if (apiConnected) {
+                              apiClient
+                                .updateAdminHostel(h.hostelId, { roomDeliveryAuthorized: !h.roomDeliveryAuthorized })
+                                .catch((err) => handleApiError('Update hostel room delivery', err));
+                            }
                           }}
                         >
                           {h.roomDeliveryAuthorized ? 'Room Delivery: ON' : 'Room Delivery: OFF'}
+                        </NbButton>
+                        <NbButton
+                          size="sm"
+                          variant={workspaceHostelId === h.hostelId ? 'primary' : 'accent'}
+                          onClick={() => {
+                            setWorkspaceHostelId(h.hostelId);
+                            setSelectedHostelTab(h.hostelCode);
+                            setActiveTab('overview');
+                            showNotice('success', `Opened workspace for ${h.hostelCode} · ${h.hostelName}.`);
+                          }}
+                        >
+                          {workspaceHostelId === h.hostelId ? 'Active Workspace' : 'Open Workspace →'}
                         </NbButton>
                       </div>
 
@@ -1459,8 +1696,16 @@ export default function AdminPortalPage() {
                           persistAdminHostels(
                             hostels.map((x) => (x.hostelId === h.hostelId ? { ...x, deliveryFeePaise: feeP } : x)),
                           );
+                          if (workspaceHostelId === h.hostelId) {
+                            setDeliveryFeePaise(feeP);
+                          }
                           addAudit('HOSTEL_FEE_UPDATED', `${h.hostelCode} delivery fee set to ₹${(feeP / 100).toFixed(0)}`);
                           showNotice('success', `${h.hostelCode} delivery fee updated to ₹${(feeP / 100).toFixed(0)}.`);
+                          if (apiConnected) {
+                            apiClient
+                              .updateAdminHostelStoreSettings(h.hostelId, { deliveryFeePaise: feeP })
+                              .catch((err) => handleApiError('Update hostel fee', err));
+                          }
                         }}
                         className="flex items-center gap-2 text-xs"
                       >
@@ -1484,14 +1729,17 @@ export default function AdminPortalPage() {
                               <button
                                 type="button"
                                 onClick={() => {
+                                  const nextActive = !b.isActive;
+                                  const nextBlocks = (h.blocks ?? []).map((blk) => blk.code === b.code ? { ...blk, isActive: nextActive } : blk);
                                   persistAdminHostels(
-                                    hostels.map((x) =>
-                                      x.hostelId === h.hostelId
-                                        ? { ...x, blocks: (x.blocks ?? []).map((blk) => blk.code === b.code ? { ...blk, isActive: !blk.isActive } : blk) }
-                                        : x,
-                                    ),
+                                    hostels.map((x) => (x.hostelId === h.hostelId ? { ...x, blocks: nextBlocks } : x)),
                                   );
-                                  addAudit('BLOCK_TOGGLED', `${h.hostelCode} Block ${b.code}`);
+                                  addAudit('BLOCK_TOGGLED', `${h.hostelCode} Block ${b.code} -> ${nextActive ? 'ACTIVE' : 'PAUSED'}`);
+                                  if (apiConnected && /^[0-9a-f]{8}-/i.test(b.id)) {
+                                    apiClient
+                                      .toggleAdminHostelBlock(h.hostelId, b.id, nextActive)
+                                      .catch((err) => handleApiError('Toggle hostel block', err));
+                                  }
                                 }}
                                 className="cursor-pointer"
                               >
@@ -1500,14 +1748,17 @@ export default function AdminPortalPage() {
                               <button
                                 type="button"
                                 onClick={() => {
+                                  if ((h.blocks?.length ?? 0) <= 1) return;
+                                  const nextBlocks = (h.blocks ?? []).filter((blk) => blk.code !== b.code);
                                   persistAdminHostels(
-                                    hostels.map((x) =>
-                                      x.hostelId === h.hostelId && (x.blocks?.length ?? 0) > 1
-                                        ? { ...x, blocks: (x.blocks ?? []).filter((blk) => blk.code !== b.code) }
-                                        : x,
-                                    ),
+                                    hostels.map((x) => (x.hostelId === h.hostelId ? { ...x, blocks: nextBlocks } : x)),
                                   );
                                   addAudit('BLOCK_REMOVED', `${h.hostelCode} Block ${b.code}`);
+                                  if (apiConnected && /^[0-9a-f]{8}-/i.test(b.id)) {
+                                    apiClient
+                                      .deleteAdminHostelBlock(h.hostelId, b.id)
+                                      .catch((err) => handleApiError('Remove hostel block', err));
+                                  }
                                 }}
                                 className="text-[#9CA3AF] hover:text-[#DC2626] cursor-pointer"
                               >
@@ -1521,10 +1772,11 @@ export default function AdminPortalPage() {
                             e.preventDefault();
                             const code = draftBlk.trim().toUpperCase();
                             if (!code || h.blocks?.some((blk) => blk.code === code)) return;
+                            const tempBlockId = `${h.hostelId}-${code}`;
                             persistAdminHostels(
                               hostels.map((x) =>
                                 x.hostelId === h.hostelId
-                                  ? { ...x, blocks: [...(x.blocks ?? []), { id: `${h.hostelId}-${code}`, code, name: `Block ${code}`, isActive: true }] }
+                                  ? { ...x, blocks: [...(x.blocks ?? []), { id: tempBlockId, code, name: `Block ${code}`, isActive: true }] }
                                   : x,
                               ),
                             );
@@ -1532,6 +1784,17 @@ export default function AdminPortalPage() {
                             if (apiConnected) {
                               apiClient
                                 .addAdminHostelBlock(h.hostelId, { code, name: `Block ${code}`, isActive: true })
+                                .then((res) => {
+                                  if (res.blockId) {
+                                    setHostels((prev) =>
+                                      prev.map((x) =>
+                                        x.hostelId === h.hostelId
+                                          ? { ...x, blocks: (x.blocks ?? []).map((blk) => (blk.code === code ? { ...blk, id: res.blockId } : blk)) }
+                                          : x,
+                                      ),
+                                    );
+                                  }
+                                })
                                 .catch((err) => handleApiError('Live API block sync', err));
                             }
                             setBlockDraftByHostel((p) => ({ ...p, [h.hostelId]: '' }));
@@ -1563,13 +1826,16 @@ export default function AdminPortalPage() {
                   showNotice('info', 'API offline (Local Preview): showing locally persisted hostel orders.');
                   return;
                 }
-                Promise.all([apiClient.getAdminOrders(), apiClient.getAdminRiders().catch(() => null)])
+                Promise.all([
+                  apiClient.getAdminOrders(undefined, scopedHostelId),
+                  apiClient.getAdminRiders().catch(() => null),
+                ])
                   .then(([r, rRes]) => {
                     const mapped = r.orders.map((o) => normalizeAdminOrder(o));
                     setOrders(mapped);
                     seenOrderIdsRef.current = new Set(mapped.map((o) => o.orderId));
                     if (rRes && Array.isArray(rRes.riders)) setRiders(rRes.riders);
-                    showNotice('success', `Synced ${mapped.length} live order(s) from backend.`);
+                    showNotice('success', `Synced ${mapped.length} live order(s) for ${workspaceScopeLabel}.`);
                   })
                   .catch((err) => handleApiError('Failed to fetch live orders', err));
               }}
@@ -1649,8 +1915,12 @@ export default function AdminPortalPage() {
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-white p-4 shadow-xs">
                 <div>
-                  <h2 className="font-display text-lg font-black">Add / Remove Products</h2>
-                  <p className="text-xs text-[#646E88]">Add complete product details, upload &amp; adjust product photos, edit metadata, or remove SKUs.</p>
+                  <h2 className="font-display text-lg font-black">Products — {workspaceScopeLabel}</h2>
+                  <p className="text-xs text-[#646E88]">
+                    {scopedHostelId
+                      ? `Manage hostel-exclusive SKUs, toggle availability, or override selling prices specifically for ${activeWorkspaceHostel?.hostelCode}.`
+                      : 'Add complete product details, upload & adjust product photos, edit metadata, or remove SKUs.'}
+                  </p>
                 </div>
                 <div className="flex gap-2">
                   <NbButton size="sm" variant="secondary" onClick={() => persistAdminProducts(INITIAL_PRODUCTS)}>
@@ -1730,6 +2000,7 @@ export default function AdminPortalPage() {
                       if (apiConnected) {
                         apiClient
                           .updateAdminProduct(editingProductId, {
+                            ...(scopedHostelId ? { hostelId: scopedHostelId } : {}),
                             name: newName.trim(),
                             genericName: newGenericName.trim() || newName.trim(),
                             packQuantity: newPackQty.trim(),
@@ -1745,6 +2016,10 @@ export default function AdminPortalPage() {
                             mrpPaise,
                             availableQty: stockCount,
                           })
+                          .then(() => apiClient.getAdminInventoryMatrix().catch(() => null))
+                          .then((mxRes) => {
+                            if (mxRes?.rows) setInventoryMatrix(mxRes.rows);
+                          })
                           .catch((err) => handleApiError('Live product update', err));
                       }
                       setProductFormMsg(`Updated ${newName.trim()}`);
@@ -1753,9 +2028,11 @@ export default function AdminPortalPage() {
                       return;
                     }
 
+                    const targetHostelExclusive = scopedHostelId && !newProductScopeAll ? scopedHostelId : null;
                     const created: CatalogProductView = {
                       id: crypto.randomUUID(),
                       variantId: crypto.randomUUID(),
+                      hostelId: targetHostelExclusive,
                       sku: newSku.trim().toUpperCase(),
                       slug: `${newName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${Date.now().toString().slice(-4)}`,
                       name: newName.trim(),
@@ -1793,7 +2070,7 @@ export default function AdminPortalPage() {
                       },
                     };
                     persistAdminProducts([created, ...products]);
-                    addAudit('PRODUCT_CREATED', `${created.sku} · ${created.name}`);
+                    addAudit('PRODUCT_CREATED', `${created.sku} · ${created.name}${targetHostelExclusive ? ` (${activeWorkspaceHostel?.hostelCode})` : ' (Shared)'}`);
                     if (apiConnected) {
                       apiClient
                         .createAdminProduct({
@@ -1816,6 +2093,15 @@ export default function AdminPortalPage() {
                           countryOfOrigin: created.disclosure.countryOfOrigin,
                           storageRequirements: created.disclosure.storageRequirements,
                           publicationStatus: 'PUBLISHED',
+                          ...(targetHostelExclusive ? { hostelId: targetHostelExclusive } : {}),
+                        })
+                        .then(async () => {
+                          const [pRes, mxRes] = await Promise.all([
+                            apiClient.getAdminProducts(scopedHostelId),
+                            apiClient.getAdminInventoryMatrix().catch(() => null),
+                          ]);
+                          if (pRes.products) setProducts(pRes.products as unknown as CatalogProductView[]);
+                          if (mxRes?.rows) setInventoryMatrix(mxRes.rows);
                         })
                         .catch((err) => handleApiError('Live product create', err));
                     }
@@ -1860,6 +2146,19 @@ export default function AdminPortalPage() {
 
                     {newSource === 'NIGHTBITE_STOCK' && (
                       <div><label className="block font-bold mb-1">Initial Stock Qty</label><input type="number" min="0" value={newStockQty} onChange={(e) => setNewStockQty(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-bold" /></div>
+                    )}
+                    {scopedHostelId && !editingProductId && (
+                      <div className="sm:col-span-2">
+                        <label className="block font-bold mb-1">Hostel Catalog Scope</label>
+                        <select
+                          value={newProductScopeAll ? 'ALL' : 'HOSTEL'}
+                          onChange={(e) => setNewProductScopeAll(e.target.value === 'ALL')}
+                          className="w-full rounded-xl border border-[#C7C3F6] bg-[#EEEDFC] px-3 py-2 font-bold text-[#4B3ED4]"
+                        >
+                          <option value="ALL">Shared Catalog (All Hostels)</option>
+                          <option value="HOSTEL">Exclusive to {activeWorkspaceHostel?.hostelCode} Only</option>
+                        </select>
+                      </div>
                     )}
                     <div><label className="block font-bold mb-1">Manufacturer / Kitchen</label><input value={newManufacturer} onChange={(e) => setNewManufacturer(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2" /></div>
                     <div><label className="block font-bold mb-1">FSSAI License No.</label><input value={newFssai} onChange={(e) => setNewFssai(e.target.value)} className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-mono" /></div>
@@ -1918,12 +2217,24 @@ export default function AdminPortalPage() {
                   </thead>
                   <tbody className="divide-y divide-[#F3F4F6]">
                     {filteredProducts.map((p) => (
-                      <tr key={p.id}>
+                      <tr key={p.id} className={scopedHostelId && p.isEnabledForHostel === false ? 'bg-[#FEF2F2]/40 opacity-85' : ''}>
                         <td className="p-3.5">
                           <div className="flex items-center gap-3">
                             <img src={p.imageUrl} alt={p.name} className="h-11 w-11 rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] object-contain p-1 shrink-0" />
                             <div>
-                              <span className="font-mono text-[10px] font-bold text-[#646E88] block">{p.sku}</span>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-mono text-[10px] font-bold text-[#646E88]">{p.sku}</span>
+                                {p.hostelId ? (
+                                  <span className="rounded bg-[#EEEDFC] px-1.5 py-0.5 text-[9px] font-extrabold text-[#4B3ED4]">
+                                    EXCLUSIVE
+                                  </span>
+                                ) : null}
+                                {scopedHostelId && p.isEnabledForHostel === false && (
+                                  <span className="rounded bg-[#FEF2F2] border border-[#FECACA] px-1.5 py-0.5 text-[9px] font-extrabold text-[#DC2626]">
+                                    HIDDEN IN {activeWorkspaceHostel?.hostelCode}
+                                  </span>
+                                )}
+                              </div>
                               <span className="font-extrabold text-[#141D38]">{p.name}</span>
                             </div>
                           </div>
@@ -1932,15 +2243,96 @@ export default function AdminPortalPage() {
                           <span className="block font-semibold text-[#141D38]">{p.categoryName}</span>
                           <span className="text-[11px] text-[#646E88]">{p.fulfillmentSource === 'CANTEEN_FRESH' ? 'Order from Canteen' : 'Our Snacks'}</span>
                         </td>
-                        <td className="p-3.5">
-                          <span className="font-extrabold text-[#141D38]">{formatInrPaise(p.disclosure.sellingPricePaise)}</span>
-                          <span className="block text-[11px] text-[#646E88] line-through">MRP {formatInrPaise(p.disclosure.mrpPaise)}</span>
+                        <td className="p-3.5 space-y-1">
+                          <div>
+                            <span className="font-extrabold text-[#141D38]">{formatInrPaise(p.hostelSellingPricePaise ?? p.disclosure.sellingPricePaise)}</span>
+                            <span className="block text-[11px] text-[#646E88] line-through">MRP {formatInrPaise(p.disclosure.mrpPaise)}</span>
+                          </div>
+                          {scopedHostelId && (
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                const draft = hostelPriceDrafts[p.id] ?? '';
+                                const overridePaise = draft.trim() ? Math.max(100, Math.round(Number(draft) * 100)) : null;
+                                persistAdminProducts(
+                                  products.map((x) =>
+                                    x.id === p.id ? { ...x, hostelSellingPricePaise: overridePaise } : x,
+                                  ),
+                                );
+                                addAudit(
+                                  'HOSTEL_PRICE_UPDATED',
+                                  `${p.sku} in ${activeWorkspaceHostel?.hostelCode}: ${overridePaise ? `₹${(overridePaise / 100).toFixed(0)}` : 'Base price'}`,
+                                );
+                                showNotice(
+                                  'success',
+                                  overridePaise
+                                    ? `${p.name} price set to ₹${(overridePaise / 100).toFixed(0)} for ${activeWorkspaceHostel?.hostelCode}.`
+                                    : `${p.name} reset to base price for ${activeWorkspaceHostel?.hostelCode}.`,
+                                );
+                                if (apiConnected) {
+                                  apiClient
+                                    .updateAdminProduct(p.id, {
+                                      hostelId: scopedHostelId,
+                                      hostelSellingPricePaise: overridePaise,
+                                    })
+                                    .catch((err) => handleApiError('Hostel price override', err));
+                                }
+                              }}
+                              className="flex items-center gap-1 pt-0.5"
+                            >
+                              <input
+                                type="number"
+                                min="1"
+                                placeholder={String(Math.round((p.hostelSellingPricePaise ?? p.disclosure.sellingPricePaise) / 100))}
+                                value={hostelPriceDrafts[p.id] ?? (p.hostelSellingPricePaise ? String(Math.round(p.hostelSellingPricePaise / 100)) : '')}
+                                onChange={(e) => setHostelPriceDrafts((d) => ({ ...d, [p.id]: e.target.value }))}
+                                className="w-16 rounded border border-[#E2E5F0] bg-[#F4F5FA] px-1.5 py-0.5 text-[10px] font-bold"
+                                title={`Custom price (₹) for ${activeWorkspaceHostel?.hostelCode}. Clear to use base price.`}
+                              />
+                              <button
+                                type="submit"
+                                className="rounded bg-[#EEEDFC] px-1.5 py-0.5 text-[10px] font-extrabold text-[#4B3ED4] hover:bg-[#E0DEFA] cursor-pointer"
+                              >
+                                {activeWorkspaceHostel?.hostelCode} ₹
+                              </button>
+                            </form>
+                          )}
                         </td>
                         <td className="p-3.5">
                           <span className="block font-semibold">{p.disclosure.packQuantity}</span>
                           <span className="text-[10px] font-bold text-[#15803D]">{p.dietaryType}</span>
                         </td>
-                        <td className="p-3.5 text-right space-x-1.5">
+                        <td className="p-3.5 text-right space-x-1.5 whitespace-nowrap">
+                          {scopedHostelId && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextEnabled = p.isEnabledForHostel === false;
+                                persistAdminProducts(
+                                  products.map((x) => (x.id === p.id ? { ...x, isEnabledForHostel: nextEnabled } : x)),
+                                );
+                                addAudit(
+                                  nextEnabled ? 'HOSTEL_PRODUCT_ENABLED' : 'HOSTEL_PRODUCT_HIDDEN',
+                                  `${p.sku} in ${activeWorkspaceHostel?.hostelCode}`,
+                                );
+                                if (apiConnected) {
+                                  apiClient
+                                    .updateAdminProduct(p.id, {
+                                      hostelId: scopedHostelId,
+                                      isEnabledForHostel: nextEnabled,
+                                    })
+                                    .catch((err) => handleApiError('Toggle hostel product', err));
+                                }
+                              }}
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 font-bold cursor-pointer ${
+                                p.isEnabledForHostel === false
+                                  ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]'
+                                  : 'border-[#FDE68A] bg-[#FEFCE8] text-[#B45309]'
+                              }`}
+                            >
+                              {p.isEnabledForHostel === false ? `Show in ${activeWorkspaceHostel?.hostelCode}` : `Hide in ${activeWorkspaceHostel?.hostelCode}`}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -2065,8 +2457,12 @@ export default function AdminPortalPage() {
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E5F0] bg-white p-4 shadow-xs">
                 <div>
-                  <h2 className="font-display text-lg font-black">Stock &amp; Availability Management</h2>
-                  <p className="text-xs text-[#646E88]">Update stock counts for added products or mark unavailable items Out of Stock on the customer website.</p>
+                  <h2 className="font-display text-lg font-black">Stock &amp; Availability — {workspaceScopeLabel}</h2>
+                  <p className="text-xs text-[#646E88]">
+                    {scopedHostelId
+                      ? `Manage pantry stock specifically inside ${activeWorkspaceHostel?.hostelCode}'s warehouse or mark items Out of Stock for that hostel.`
+                      : 'View aggregated pantry stock across all hostel warehouses, or switch to a hostel above to allocate its dedicated stock.'}
+                  </p>
                 </div>
                 <span className="rounded-lg bg-[#EEEDFC] border border-[#C7C3F6] px-3 py-1.5 text-xs font-extrabold text-[#4B3ED4]">
                   {outOfStockCount} Product{outOfStockCount === 1 ? '' : 's'} Currently Out of Stock
@@ -2117,14 +2513,19 @@ export default function AdminPortalPage() {
                         persistAdminProducts(nextList);
                         addAudit(
                           nextInStock ? 'STOCK_UPDATED' : 'MARKED_OUT_OF_STOCK',
-                          `${p.sku} · Qty: ${nextQty ?? 'Fresh'} · Available: ${nextInStock}`,
+                          `${workspaceScopeLabel} · ${p.sku} · Qty: ${nextQty ?? 'Fresh'} · Available: ${nextInStock}`,
                         );
                         if (apiConnected) {
                           apiClient
                             .updateAdminProduct(p.id, {
+                              hostelId: scopedHostelId ?? null,
                               availableQty: nextQty,
                               inStock: nextInStock,
                               publicationStatus: nextInStock ? 'PUBLISHED' : 'OUT_OF_STOCK',
+                            })
+                            .then(() => apiClient.getAdminInventoryMatrix().catch(() => null))
+                            .then((mxRes) => {
+                              if (mxRes?.rows) setInventoryMatrix(mxRes.rows);
                             })
                             .catch((err) => handleApiError('Live stock update', err));
                         }
@@ -2248,10 +2649,196 @@ export default function AdminPortalPage() {
                   </tbody>
                 </table>
               </div>
+
+              {hostels.length > 0 && (
+                <div className="rounded-2xl border border-[#C7C3F6] bg-white p-5 shadow-xs space-y-4 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-display text-base font-black text-[#141D38]">Cross-Hostel Stock Allocation Matrix &amp; Inter-Hostel Transfer</h3>
+                      <p className="text-[#646E88] mt-0.5">Live pantry inventory distribution across every hostel warehouse. Transfer units safely between hostels with audit trail.</p>
+                    </div>
+                    <NbButton
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        if (!apiConnected) return;
+                        apiClient
+                          .getAdminInventoryMatrix()
+                          .then((r) => {
+                            setInventoryMatrix(r.rows ?? []);
+                            showNotice('success', `Synced cross-hostel stock matrix (${r.rows?.length ?? 0} SKUs).`);
+                          })
+                          .catch((err) => handleApiError('Sync stock matrix', err));
+                      }}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" /> Refresh Matrix
+                    </NbButton>
+                  </div>
+
+                  {hostels.length >= 2 && inventoryMatrix.length > 0 && (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const qtyNum = Math.max(1, Math.round(Number(transferQty || 0)));
+                        if (!transferProductId || !transferFromHostelId || !transferToHostelId || transferFromHostelId === transferToHostelId || transferringStock) return;
+                        const row = inventoryMatrix.find((r) => r.variantId === transferProductId || r.productId === transferProductId);
+                        if (!row) return;
+                        setTransferringStock(true);
+                        try {
+                          await apiClient.transferAdminStock({
+                            variantId: row.variantId,
+                            fromHostelId: transferFromHostelId,
+                            toHostelId: transferToHostelId,
+                            quantity: qtyNum,
+                            reason: transferReason.trim() || 'Inter-hostel stock rebalancing',
+                          });
+                          const fromCode = hostels.find((h) => h.hostelId === transferFromHostelId)?.hostelCode ?? '';
+                          const toCode = hostels.find((h) => h.hostelId === transferToHostelId)?.hostelCode ?? '';
+                          addAudit('STOCK_TRANSFERRED', `Moved ${qtyNum}x ${row.sku} from ${fromCode} -> ${toCode}`);
+                          showNotice('success', `Transferred ${qtyNum} units of ${row.name} from ${fromCode} to ${toCode}.`);
+                          const [mxRes, pRes] = await Promise.all([
+                            apiClient.getAdminInventoryMatrix().catch(() => null),
+                            apiClient.getAdminProducts(scopedHostelId).catch(() => null),
+                          ]);
+                          if (mxRes?.rows) setInventoryMatrix(mxRes.rows);
+                          if (pRes?.products) setProducts(pRes.products as unknown as CatalogProductView[]);
+                        } catch (err) {
+                          handleApiError('Transfer stock between hostels', err);
+                        } finally {
+                          setTransferringStock(false);
+                        }
+                      }}
+                      className="grid gap-3 sm:grid-cols-6 items-end rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-3.5"
+                    >
+                      <div className="sm:col-span-2">
+                        <label className="block font-bold mb-1">Product SKU *</label>
+                        <select
+                          value={transferProductId}
+                          onChange={(e) => setTransferProductId(e.target.value)}
+                          className="w-full rounded-lg border border-[#E2E5F0] bg-white px-2.5 py-2 font-bold"
+                        >
+                          {inventoryMatrix.map((row) => (
+                            <option key={row.variantId} value={row.variantId}>
+                              {row.sku} · {row.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-bold mb-1">From Hostel *</label>
+                        <select
+                          value={transferFromHostelId}
+                          onChange={(e) => setTransferFromHostelId(e.target.value)}
+                          className="w-full rounded-lg border border-[#E2E5F0] bg-white px-2.5 py-2 font-bold"
+                        >
+                          {hostels.map((h) => (
+                            <option key={h.hostelId} value={h.hostelId}>
+                              {h.hostelCode}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-bold mb-1">To Hostel *</label>
+                        <select
+                          value={transferToHostelId}
+                          onChange={(e) => setTransferToHostelId(e.target.value)}
+                          className="w-full rounded-lg border border-[#E2E5F0] bg-white px-2.5 py-2 font-bold"
+                        >
+                          {hostels.map((h) => (
+                            <option key={h.hostelId} value={h.hostelId}>
+                              {h.hostelCode}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-bold mb-1">Units *</label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={transferQty}
+                          onChange={(e) => setTransferQty(e.target.value)}
+                          className="w-full rounded-lg border border-[#E2E5F0] bg-white px-2.5 py-2 font-black"
+                        />
+                      </div>
+                      <NbButton
+                        type="submit"
+                        size="sm"
+                        disabled={!apiConnected || transferringStock || transferFromHostelId === transferToHostelId}
+                      >
+                        {transferringStock ? 'Moving...' : 'Transfer Stock'}
+                      </NbButton>
+                      <div className="sm:col-span-6">
+                        <input
+                          value={transferReason}
+                          onChange={(e) => setTransferReason(e.target.value)}
+                          placeholder="Transfer note (optional)"
+                          className="w-full rounded-lg border border-[#E2E5F0] bg-white px-2.5 py-1.5"
+                        />
+                      </div>
+                    </form>
+                  )}
+
+                  {inventoryMatrix.length > 0 && (
+                    <div className="overflow-x-auto rounded-xl border border-[#E2E5F0]">
+                      <table className="w-full text-left text-xs">
+                        <thead className="border-b border-[#E2E5F0] bg-[#F8F9FC] text-[#646E88]">
+                          <tr>
+                            <th className="p-3">SKU &amp; Product</th>
+                            {hostels.map((h) => (
+                              <th key={h.hostelId} className="p-3 text-right">
+                                {h.hostelCode}
+                              </th>
+                            ))}
+                            <th className="p-3 text-right">Total Campus</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#F3F4F6]">
+                          {inventoryMatrix.map((row) => {
+                            const totalQty = hostels.reduce(
+                              (sum, h) => sum + Number(row.byHostel[h.hostelId]?.quantitySellable ?? 0),
+                              0,
+                            );
+                            return (
+                              <tr key={row.variantId}>
+                                <td className="p-3">
+                                  <span className="font-mono text-[10px] font-bold text-[#646E88] block">{row.sku}</span>
+                                  <span className="font-extrabold text-[#141D38]">{row.name}</span>
+                                </td>
+                                {hostels.map((h) => {
+                                  const qty = Number(row.byHostel[h.hostelId]?.quantitySellable ?? 0);
+                                  return (
+                                    <td key={h.hostelId} className="p-3 text-right font-black">
+                                      <span className={qty <= 0 ? 'text-[#DC2626]' : qty <= 5 ? 'text-[#B45309]' : 'text-[#15803D]'}>
+                                        {qty}
+                                      </span>
+                                    </td>
+                                  );
+                                })}
+                                <td className="p-3 text-right font-black text-[#141D38]">{totalQty}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
           {activeTab === 'overview' && (
             <div className="space-y-5">
+              <div className="rounded-2xl border border-[#E2E5F0] bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-[#475069]">
+                  Viewing Metrics &amp; Controls for: <strong className="text-[#141D38]">{workspaceScopeLabel}</strong>
+                </span>
+                <span className="font-bold text-[#4B3ED4]">
+                  {scopedHostelId ? 'Independent Hostel Settings & Stock' : 'Campus-Wide Rollup'}
+                </span>
+              </div>
               <section className="grid gap-4 sm:grid-cols-4 text-xs">
                 <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Gross Merchandise Value</p><p className="mt-1 text-xl font-black">{formatInrPaise(totalGmvPaise)}</p></div>
                 <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4"><p className="text-[#646E88]">Our Snacks Revenue</p><p className="mt-1 text-xl font-black">{formatInrPaise(ownedGrossPaise)}</p></div>
@@ -2260,7 +2847,7 @@ export default function AdminPortalPage() {
               </section>
               <section className="grid gap-4 sm:grid-cols-2">
                 <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 flex items-center justify-between">
-                  <span className="font-bold text-sm">Maintenance Mode</span>
+                  <span className="font-bold text-sm">{scopedHostelId ? 'Hostel Maintenance Mode' : 'Maintenance Mode'}</span>
                   <NbButton
                     size="sm"
                     variant={maintenanceMode ? 'danger' : 'secondary'}
@@ -2268,15 +2855,15 @@ export default function AdminPortalPage() {
                       const nextVal = !maintenanceMode;
                       setMaintenanceMode(nextVal);
                       persistAdminConfig({ maintenanceMode: nextVal });
-                      addAudit('MAINTENANCE_MODE_TOGGLED', `Maintenance Mode: ${nextVal ? 'ACTIVE' : 'OFF'}`);
-                      showNotice(nextVal ? 'error' : 'success', `Maintenance Mode ${nextVal ? 'ENABLED' : 'DISABLED'}.`);
+                      addAudit('MAINTENANCE_MODE_TOGGLED', `${workspaceScopeLabel} Maintenance Mode: ${nextVal ? 'ACTIVE' : 'OFF'}`);
+                      showNotice(nextVal ? 'error' : 'success', `Maintenance Mode ${nextVal ? 'ENABLED' : 'DISABLED'} (${workspaceScopeLabel}).`);
                     }}
                   >
                     {maintenanceMode ? 'ACTIVE' : 'Enable'}
                   </NbButton>
                 </div>
                 <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 flex items-center justify-between">
-                  <span className="font-bold text-sm">Emergency Campus Suspension</span>
+                  <span className="font-bold text-sm">{scopedHostelId ? 'Hostel Service Suspension' : 'Emergency Campus Suspension'}</span>
                   <NbButton
                     size="sm"
                     variant={campusSuspended ? 'danger' : 'secondary'}
@@ -2284,8 +2871,8 @@ export default function AdminPortalPage() {
                       const nextVal = !campusSuspended;
                       setCampusSuspended(nextVal);
                       persistAdminConfig({ campusSuspended: nextVal });
-                      addAudit('CAMPUS_SUSPENSION_TOGGLED', `Campus Suspended: ${nextVal ? 'YES' : 'NO'}`);
-                      showNotice(nextVal ? 'error' : 'success', `Emergency Campus Suspension ${nextVal ? 'ACTIVE' : 'CLEARED'}.`);
+                      addAudit('CAMPUS_SUSPENSION_TOGGLED', `${workspaceScopeLabel} Suspended: ${nextVal ? 'YES' : 'NO'}`);
+                      showNotice(nextVal ? 'error' : 'success', `Service Suspension ${nextVal ? 'ACTIVE' : 'CLEARED'} (${workspaceScopeLabel}).`);
                     }}
                   >
                     {campusSuspended ? 'SUSPENDED' : 'Suspend'}
@@ -2294,10 +2881,10 @@ export default function AdminPortalPage() {
               </section>
               <section className="rounded-2xl border border-[#E2E5F0] bg-white p-6 space-y-4 text-xs">
                 <div>
-                  <h2 className="font-display text-base font-black text-[#141D38]">Delivery Charges &amp; Processing Fee (No Taxes)</h2>
-                  <p className="text-[#646E88] mt-0.5">Configure the only two charges applied at checkout: Delivery Charges and Processing Fee.</p>
+                  <h2 className="font-display text-base font-black text-[#141D38]">Delivery Charges, Processing Fee &amp; Min Order ({workspaceScopeLabel})</h2>
+                  <p className="text-[#646E88] mt-0.5">Configure Delivery Charges and Processing Fee for checkout (Taxes: ₹0).</p>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-3">
+                <div className="grid gap-4 sm:grid-cols-4">
                   <div>
                     <label htmlFor="admin-delivery-fee" className="block font-bold mb-1">Delivery Charges (₹)</label>
                     <input
@@ -2323,6 +2910,18 @@ export default function AdminPortalPage() {
                     />
                   </div>
                   <div>
+                    <label htmlFor="admin-min-order" className="block font-bold mb-1">Min Order (₹)</label>
+                    <input
+                      id="admin-min-order"
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={Math.round(minOrderPaise / 100)}
+                      onChange={(e) => setMinOrderPaise(Math.max(0, Math.round(Number(e.target.value || 0) * 100)))}
+                      className="w-full rounded-xl border border-[#E2E5F0] bg-[#F4F5FA] px-3 py-2 font-bold"
+                    />
+                  </div>
+                  <div>
                     <label htmlFor="admin-commission-bps" className="block font-bold mb-1">Partner Commission (bps)</label>
                     <input
                       id="admin-commission-bps"
@@ -2336,16 +2935,16 @@ export default function AdminPortalPage() {
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#F3F4F6]">
                   <p className="text-[#475069]">
-                    Active Customer Charges: <strong>Delivery {formatInrPaise(deliveryFeePaise)}</strong> + <strong>Processing {formatInrPaise(processingFeePaise)}</strong> (Taxes: ₹0)
+                    Active Customer Charges: <strong>Delivery {formatInrPaise(deliveryFeePaise)}</strong> + <strong>Processing {formatInrPaise(processingFeePaise)}</strong> · Min {formatInrPaise(minOrderPaise)}
                   </p>
                   <NbButton
                     type="button"
                     size="sm"
                     onClick={() => {
                       persistAdminConfig({ deliveryFeePaise, processingFeePaise, commissionBps });
-                      addAudit('FEE_CONFIG_UPDATED', `Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} · Processing ₹${(processingFeePaise / 100).toFixed(0)}`);
-                      setFeeSavedMsg(`Saved: Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} + Processing ₹${(processingFeePaise / 100).toFixed(0)}`);
-                      showNotice('success', `Fee settings saved: Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} + Processing ₹${(processingFeePaise / 100).toFixed(0)}.`);
+                      addAudit('FEE_CONFIG_UPDATED', `${workspaceScopeLabel}: Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} · Processing ₹${(processingFeePaise / 100).toFixed(0)} · Min ₹${(minOrderPaise / 100).toFixed(0)}`);
+                      setFeeSavedMsg(`Saved (${workspaceScopeLabel}): Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} + Processing ₹${(processingFeePaise / 100).toFixed(0)}`);
+                      showNotice('success', `Fee settings saved (${workspaceScopeLabel}): Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} + Processing ₹${(processingFeePaise / 100).toFixed(0)}.`);
                     }}
                   >
                     Save Fee Settings
@@ -2550,17 +3149,25 @@ export default function AdminPortalPage() {
 
           {activeTab === 'banners' && (
             <BannersPanel
+              scopeLabel={workspaceScopeLabel}
               banners={banners}
               onCreate={(input) => {
-                const temp: AdminBannerView = { id: `bn-${Date.now()}`, ...input };
+                const { applyToAllHostels, ...bannerPayload } = input;
+                const targetHostelId = scopedHostelId && !applyToAllHostels ? scopedHostelId : null;
+                const temp: AdminBannerView = {
+                  id: `bn-${Date.now()}`,
+                  ...bannerPayload,
+                  hostelId: targetHostelId,
+                  hostelCode: targetHostelId ? activeWorkspaceHostel?.hostelCode ?? null : null,
+                };
                 const next = [...banners, temp];
                 setBanners(next);
                 try { localStorage.setItem('nb_banners_v1', JSON.stringify(next)); } catch { /* ignore */ }
-                addAudit('BANNER_CREATED', input.title);
-                showNotice('success', `Homepage banner "${input.title}" created.`);
+                addAudit('BANNER_CREATED', `${bannerPayload.title} (${targetHostelId ? activeWorkspaceHostel?.hostelCode : 'Global'})`);
+                showNotice('success', `Homepage banner "${bannerPayload.title}" created.`);
                 if (apiConnected) {
                   apiClient
-                    .createAdminBanner(input)
+                    .createAdminBanner({ ...bannerPayload, ...(targetHostelId ? { hostelId: targetHostelId } : {}) })
                     .then((res) => {
                       const synced = next.map((b) => (b.id === temp.id ? res.banner : b));
                       setBanners(synced);
@@ -2650,32 +3257,42 @@ export default function AdminPortalPage() {
 
           {activeTab === 'categories' && (
             <CategoriesPanel
+              scopeLabel={workspaceScopeLabel}
               categories={categories}
               onCreate={(input) => {
-                const temp: AdminCategoryView = { id: input.slug, ...input, productCount: 0 };
-                const next = [...categories.filter((c) => c.slug !== input.slug), temp].sort((a, b) => a.sortOrder - b.sortOrder);
+                const { applyToAllHostels, ...catPayload } = input;
+                const targetHostelId = scopedHostelId && !applyToAllHostels ? scopedHostelId : null;
+                const temp: AdminCategoryView = {
+                  id: catPayload.slug,
+                  ...catPayload,
+                  hostelId: targetHostelId,
+                  productCount: 0,
+                };
+                const next = [...categories.filter((c) => c.slug !== catPayload.slug), temp].sort((a, b) => a.sortOrder - b.sortOrder);
                 setCategories(next);
-                addAudit('CATEGORY_SAVED', `${input.name} (${input.slug})`);
-                showNotice('success', `Category "${input.name}" saved.`);
+                addAudit('CATEGORY_SAVED', `${catPayload.name} (${catPayload.slug} · ${targetHostelId ? activeWorkspaceHostel?.hostelCode : 'Global'})`);
+                showNotice('success', `Category "${catPayload.name}" saved.`);
                 if (apiConnected) {
                   apiClient
-                    .createAdminCategory(input)
-                    .then((res) => setCategories((prev) => prev.map((c) => (c.slug === input.slug ? { ...res.category, productCount: c.productCount ?? 0 } : c))))
+                    .createAdminCategory({ ...catPayload, ...(targetHostelId ? { hostelId: targetHostelId } : {}) })
+                    .then((res) => setCategories((prev) => prev.map((c) => (c.slug === catPayload.slug ? { ...res.category, productCount: c.productCount ?? 0 } : c))))
                     .catch((err) => handleApiError('Create category', err));
                 }
               }}
               onToggle={(id, isActive) => {
                 setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, isActive } : c)));
-                addAudit('CATEGORY_TOGGLED', `${id} -> ${isActive ? 'ACTIVE' : 'PAUSED'}`);
+                addAudit('CATEGORY_TOGGLED', `${id} -> ${isActive ? 'ACTIVE' : 'PAUSED'} (${workspaceScopeLabel})`);
                 if (apiConnected) {
-                  apiClient.updateAdminCategory(id, { isActive }).catch((err) => handleApiError('Update category', err));
+                  apiClient
+                    .updateAdminCategory(id, { isActive, ...(scopedHostelId ? { hostelId: scopedHostelId } : {}) })
+                    .catch((err) => handleApiError('Update category', err));
                 }
               }}
               onDelete={(id) => {
                 setCategories((prev) => prev.filter((c) => c.id !== id));
-                addAudit('CATEGORY_REMOVED', id);
+                addAudit('CATEGORY_REMOVED', `${id} (${workspaceScopeLabel})`);
                 if (apiConnected) {
-                  apiClient.deleteAdminCategory(id).catch((err) => handleApiError('Remove category', err));
+                  apiClient.deleteAdminCategory(id, scopedHostelId).catch((err) => handleApiError('Remove category', err));
                 }
               }}
             />
@@ -2683,8 +3300,13 @@ export default function AdminPortalPage() {
 
           {activeTab === 'riders' && (
             <RidersPanel
-              riders={riders}
+              riders={
+                scopedHostelId && activeWorkspaceHostel
+                  ? riders.filter((r) => (r.assignedHostelCode || '').toUpperCase() === activeWorkspaceHostel.hostelCode.toUpperCase())
+                  : riders
+              }
               hostelCodes={hostels.map((h) => h.hostelCode)}
+              {...(activeWorkspaceHostel?.hostelCode ? { defaultHostelCode: activeWorkspaceHostel.hostelCode } : {})}
               riderPortalUrl={riderPortalUrl}
               onCreate={async (input) => {
                 if (apiConnected) {
@@ -2741,31 +3363,35 @@ export default function AdminPortalPage() {
 
           {activeTab === 'coupons' && (
             <CouponsPanel
+              scopeLabel={workspaceScopeLabel}
               coupons={coupons}
               onCreate={(input) => {
+                const { applyToAllHostels, ...couponPayload } = input;
+                const targetHostelId = scopedHostelId && !applyToAllHostels ? scopedHostelId : null;
                 const temp: AdminCouponView = {
                   id: `cp-${Date.now()}`,
-                  code: input.code,
-                  discountType: input.discountType,
-                  discountValue: input.discountValue,
-                  maxDiscountPaise: input.maxDiscountPaise,
-                  minOrderPaise: input.minOrderPaise,
-                  firstOrderOnly: input.firstOrderOnly,
+                  hostelId: targetHostelId,
+                  code: couponPayload.code,
+                  discountType: couponPayload.discountType,
+                  discountValue: couponPayload.discountValue,
+                  maxDiscountPaise: couponPayload.maxDiscountPaise,
+                  minOrderPaise: couponPayload.minOrderPaise,
+                  firstOrderOnly: couponPayload.firstOrderOnly,
                   maxRedemptionsTotal: 1000,
                   startsAt: new Date().toISOString(),
-                  endsAt: new Date(Date.now() + input.daysValid * 86400000).toISOString(),
+                  endsAt: new Date(Date.now() + couponPayload.daysValid * 86400000).toISOString(),
                   isActive: true,
                 };
-                const next = [temp, ...coupons.filter((c) => c.code !== input.code)];
+                const next = [temp, ...coupons.filter((c) => c.code !== couponPayload.code)];
                 setCoupons(next);
                 try { localStorage.setItem('nb_coupons_v1', JSON.stringify(next)); } catch { /* ignore */ }
-                addAudit('COUPON_SAVED', input.code);
-                showNotice('success', `Coupon ${input.code} saved.`);
+                addAudit('COUPON_SAVED', `${couponPayload.code} (${targetHostelId ? activeWorkspaceHostel?.hostelCode : 'Global'})`);
+                showNotice('success', `Coupon ${couponPayload.code} saved.`);
                 if (apiConnected) {
                   apiClient
-                    .createAdminCoupon({ ...input, isActive: true })
+                    .createAdminCoupon({ ...couponPayload, isActive: true, ...(targetHostelId ? { hostelId: targetHostelId } : {}) })
                     .then((res) => {
-                      const synced = next.map((c) => (c.code === input.code ? res.coupon : c));
+                      const synced = next.map((c) => (c.code === couponPayload.code ? res.coupon : c));
                       setCoupons(synced);
                       try { localStorage.setItem('nb_coupons_v1', JSON.stringify(synced)); } catch { /* ignore */ }
                     })
@@ -2795,8 +3421,10 @@ export default function AdminPortalPage() {
 
           {activeTab === 'reports' && (
             <ReportsPanel
+              scopeLabel={workspaceScopeLabel}
               orders={orders}
-              hostelBreakdown={hostels.map((h) => {
+              topProducts={topProducts}
+              hostelBreakdown={(scopedHostelId && activeWorkspaceHostel ? [activeWorkspaceHostel] : hostels).map((h) => {
                 const ho = orders.filter((o) => o.hostelCode === h.hostelCode && o.status !== 'CANCELLED');
                 return {
                   hostelCode: h.hostelCode,
@@ -2824,16 +3452,18 @@ export default function AdminPortalPage() {
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = `nightbite-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+                const codeSlug = activeWorkspaceHostel?.hostelCode.toLowerCase().replace(/[^a-z0-9]/g, '') || 'all';
+                a.download = `nightbite-${codeSlug}-orders-${new Date().toISOString().slice(0, 10)}.csv`;
                 a.click();
                 URL.revokeObjectURL(url);
-                addAudit('REPORT_CSV_EXPORTED', `${orders.length} order(s)`);
+                addAudit('REPORT_CSV_EXPORTED', `${workspaceScopeLabel}: ${orders.length} order(s)`);
               }}
             />
           )}
 
           {activeTab === 'settings' && (
             <StoreSettingsSection
+              scopeLabel={workspaceScopeLabel}
               availabilityMode={availabilityMode}
               manualReason={manualReason}
               isOpenNow={liveStoreStatus.isOpenNow}
@@ -2841,6 +3471,7 @@ export default function AdminPortalPage() {
               weeklyHours={weeklyHours}
               deliveryFeePaise={deliveryFeePaise}
               processingFeePaise={processingFeePaise}
+              minOrderPaise={minOrderPaise}
               commissionBps={commissionBps}
               maintenanceMode={maintenanceMode}
               campusSuspended={campusSuspended}
@@ -2851,11 +3482,11 @@ export default function AdminPortalPage() {
               onChangeAvailabilityMode={(mode) => {
                 setAvailabilityMode(mode);
                 persistAdminConfig({ availabilityMode: mode, manualReason });
-                addAudit('STORE_AVAILABILITY_UPDATED', `${mode}${manualReason ? ` · ${manualReason}` : ''}`);
-                showNotice('success', `Store availability mode updated to ${mode}.`);
+                addAudit('STORE_AVAILABILITY_UPDATED', `${workspaceScopeLabel}: ${mode}${manualReason ? ` · ${manualReason}` : ''}`);
+                showNotice('success', `Store availability mode updated to ${mode} (${workspaceScopeLabel}).`);
                 if (apiConnected) {
                   apiClient
-                    .updateAdminStoreAvailability({ mode, manualReason })
+                    .updateAdminStoreAvailability({ mode, manualReason, hostelId: scopedHostelId ?? null })
                     .then((res) => {
                       if (res.storeConfig) {
                         setAvailabilityMode(res.storeConfig.availabilityMode);
@@ -2872,8 +3503,8 @@ export default function AdminPortalPage() {
               onSaveWeeklyHours={(days) => {
                 setWeeklyHours(days);
                 persistAdminConfig({ weeklyHours: days });
-                addAudit('OPERATING_HOURS_UPDATED', `${days.filter((d) => d.isActive).length}/7 active days saved (IST)`);
-                showNotice('success', 'Weekly operating hours saved (IST).');
+                addAudit('OPERATING_HOURS_UPDATED', `${workspaceScopeLabel}: ${days.filter((d) => d.isActive).length}/7 active days saved (IST)`);
+                showNotice('success', `Weekly operating hours saved (${workspaceScopeLabel}).`);
                 if (apiConnected) {
                   apiClient
                     .updateAdminWeeklyHours(
@@ -2883,31 +3514,33 @@ export default function AdminPortalPage() {
                         opensAt: d.opensAt,
                         closesAt: d.closesAt,
                       })),
+                      scopedHostelId,
                     )
                     .catch((err) => handleApiError('Save weekly operating hours', err));
                 }
               }}
               onChangeDeliveryFeePaise={setDeliveryFeePaise}
               onChangeProcessingFeePaise={setProcessingFeePaise}
+              onChangeMinOrderPaise={setMinOrderPaise}
               onChangeCommissionBps={setCommissionBps}
               onSaveCharges={() => {
                 persistAdminConfig({ deliveryFeePaise, processingFeePaise, commissionBps });
-                addAudit('FEE_CONFIG_UPDATED', `Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} · Processing ₹${(processingFeePaise / 100).toFixed(0)}`);
-                showNotice('success', `Fee settings saved: Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} + Processing ₹${(processingFeePaise / 100).toFixed(0)}.`);
+                addAudit('FEE_CONFIG_UPDATED', `${workspaceScopeLabel}: Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} · Processing ₹${(processingFeePaise / 100).toFixed(0)} · Min ₹${(minOrderPaise / 100).toFixed(0)}`);
+                showNotice('success', `Fee settings saved (${workspaceScopeLabel}): Delivery ₹${(deliveryFeePaise / 100).toFixed(0)} + Processing ₹${(processingFeePaise / 100).toFixed(0)}.`);
               }}
               onToggleMaintenance={() => {
                 const nextVal = !maintenanceMode;
                 setMaintenanceMode(nextVal);
                 persistAdminConfig({ maintenanceMode: nextVal });
-                addAudit('MAINTENANCE_MODE_TOGGLED', `Maintenance Mode: ${nextVal ? 'ACTIVE' : 'OFF'}`);
-                showNotice(nextVal ? 'error' : 'success', `Maintenance Mode ${nextVal ? 'ENABLED' : 'DISABLED'}.`);
+                addAudit('MAINTENANCE_MODE_TOGGLED', `${workspaceScopeLabel} Maintenance Mode: ${nextVal ? 'ACTIVE' : 'OFF'}`);
+                showNotice(nextVal ? 'error' : 'success', `Maintenance Mode ${nextVal ? 'ENABLED' : 'DISABLED'} (${workspaceScopeLabel}).`);
               }}
               onToggleCampusSuspended={() => {
                 const nextVal = !campusSuspended;
                 setCampusSuspended(nextVal);
                 persistAdminConfig({ campusSuspended: nextVal });
-                addAudit('CAMPUS_SUSPENSION_TOGGLED', `Campus Suspended: ${nextVal ? 'YES' : 'NO'}`);
-                showNotice(nextVal ? 'error' : 'success', `Emergency Campus Suspension ${nextVal ? 'ACTIVE' : 'CLEARED'}.`);
+                addAudit('CAMPUS_SUSPENSION_TOGGLED', `${workspaceScopeLabel} Suspended: ${nextVal ? 'YES' : 'NO'}`);
+                showNotice(nextVal ? 'error' : 'success', `Service Suspension ${nextVal ? 'ACTIVE' : 'CLEARED'} (${workspaceScopeLabel}).`);
               }}
               onChangeAdminTheme={(nextTheme) => {
                 setAdminTheme(nextTheme);
@@ -2927,7 +3560,7 @@ export default function AdminPortalPage() {
                   return;
                 }
                 apiClient
-                  .getAdminAuditLogs()
+                  .getAdminAuditLogs(scopedHostelId)
                   .then((r) => {
                     setAuditLogs(
                       r.auditLogs.map((l) => ({
@@ -2937,7 +3570,7 @@ export default function AdminPortalPage() {
                         detail: `${String(l.resourceType ?? '')} ${String(l.resourceId ?? '')}`.trim(),
                       })),
                     );
-                    showNotice('success', `Synced ${r.auditLogs.length} audit log(s).`);
+                    showNotice('success', `Synced ${r.auditLogs.length} audit log(s) for ${workspaceScopeLabel}.`);
                   })
                   .catch((err) => handleApiError('Failed to fetch audit logs', err));
               }}
