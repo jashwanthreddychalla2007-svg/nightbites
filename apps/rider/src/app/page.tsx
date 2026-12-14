@@ -26,7 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { NightbiteApiClient } from '@nightbite/api-client';
-import { formatInrPaise } from '@nightbite/localization';
+import { formatHostelRoomAddress, formatInrPaise } from '@nightbite/localization';
 import { NbButton } from '@nightbite/web-ui';
 
 type RiderThemeMode = 'light' | 'dark' | 'system';
@@ -96,8 +96,17 @@ interface RiderNotificationItem {
 
 function parseAddress(note: string | null): { block: string; room: string; payMethod: 'COD' | 'UPI' } {
   const txt = note ?? '';
-  const blk = txt.match(/Block\s+([A-Za-z0-9-]+)/i)?.[1]?.trim() ?? 'A';
-  const rm = txt.match(/Room\s+([^·|]+)/i)?.[1]?.trim() ?? 'Gate';
+  const blkMatch = txt.match(/Block\s+([A-Za-z0-9-]+)/i);
+  const rmMatch = txt.match(/Room\s+([^·|]+)/i);
+  let blk = blkMatch?.[1]?.trim() ?? 'A';
+  let rm = rmMatch?.[1]?.trim() ?? 'Gate';
+  if (!blkMatch && rmMatch?.[1]) {
+    const combined = rmMatch[1].trim().match(/^([A-Za-z]+)\s+(.+)$/);
+    if (combined?.[1] && combined[2]) {
+      blk = combined[1].toUpperCase();
+      rm = combined[2].trim();
+    }
+  }
   const pay: 'COD' | 'UPI' = txt.match(/Pay:\s*UPI/i) ? 'UPI' : 'COD';
   return { block: blk, room: rm, payMethod: pay };
 }
@@ -199,7 +208,7 @@ export default function RiderPortalPage() {
             return {
               id: `init-${d.id}`,
               title: `Assigned • #${d.orderNumber}`,
-              body: `Deliver to ${d.hostelCode} Block ${addr.block}, Room ${addr.room} (${formatInrPaise(d.totalPayablePaise)})`,
+              body: `Deliver to ${formatHostelRoomAddress({ hostelCode: d.hostelCode, blockCode: addr.block, roomNumber: addr.room })} (${formatInrPaise(d.totalPayablePaise)})`,
               orderId: d.id,
               timestamp: formatIst(d.assignedAt),
               unread: d.deliveryStatus === 'ASSIGNED',
@@ -215,7 +224,7 @@ export default function RiderPortalPage() {
               return {
                 id: `${d.id}-${Date.now()}`,
                 title: `New Delivery Assigned • #${d.orderNumber}`,
-                body: `Deliver to ${d.hostelCode} Block ${addr.block}, Room ${addr.room}. Amount: ${formatInrPaise(d.totalPayablePaise)}.`,
+                body: `Deliver to ${formatHostelRoomAddress({ hostelCode: d.hostelCode, blockCode: addr.block, roomNumber: addr.room })}. Amount: ${formatInrPaise(d.totalPayablePaise)}.`,
                 orderId: d.id,
                 timestamp: 'Just now',
                 unread: true,
@@ -465,7 +474,7 @@ export default function RiderPortalPage() {
           <div className="flex items-center justify-between gap-2">
             <p className="font-extrabold text-[#141D38] flex items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5 text-[#4B3ED4]" />
-              {task.hostelCode} · Block {addr.block} · Room {addr.room}
+              {formatHostelRoomAddress({ hostelCode: task.hostelCode, blockCode: addr.block, roomNumber: addr.room })}
             </p>
             {task.customerPhone && (
               <a
@@ -901,7 +910,7 @@ export default function RiderPortalPage() {
                         <div key={t.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <p className="font-extrabold text-[#141D38]">
-                              #{t.orderNumber} · {t.hostelCode} Block {addr.block} Room {addr.room}
+                              #{t.orderNumber} · {formatHostelRoomAddress({ hostelCode: t.hostelCode, blockCode: addr.block, roomNumber: addr.room })}
                             </p>
                             <p className="text-[#646E88]">{t.customerName} · Collect {formatInrPaise(t.totalPayablePaise)}</p>
                           </div>
@@ -1125,7 +1134,11 @@ export default function RiderPortalPage() {
             <div className="rounded-2xl border border-[#E2E5F0] bg-[#F8F9FC] p-3.5 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="font-extrabold text-[#141D38]">
-                  {detailTask.hostelCode} · Block {parseAddress(detailTask.customerNote).block} · Room {parseAddress(detailTask.customerNote).room}
+                  {formatHostelRoomAddress({
+                    hostelCode: detailTask.hostelCode,
+                    blockCode: parseAddress(detailTask.customerNote).block,
+                    roomNumber: parseAddress(detailTask.customerNote).room,
+                  })}
                 </p>
                 {detailTask.customerPhone && (
                   <a

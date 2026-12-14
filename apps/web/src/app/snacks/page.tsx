@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, Package, Utensils, Zap } from 'lucide-react';
+import { formatHostelRoomAddress } from '@nightbite/localization';
 import { CatalogGridView } from '@/components/CatalogGridView';
 import { useStore } from '@/components/StoreContext';
 
@@ -26,7 +27,7 @@ export default function SnacksStorePage() {
                 </span>
               </p>
               <p className="text-[#646E88]">
-                Delivering to <strong>{roomAddress.hostelCode} · Block {roomAddress.blockCode}{roomAddress.roomNumber ? ` · Room ${roomAddress.roomNumber}` : ''}</strong>
+                Delivering to <strong>{formatHostelRoomAddress(roomAddress)}</strong>
               </p>
             </div>
           </div>

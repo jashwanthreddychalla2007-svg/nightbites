@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { NbButton } from '@nightbite/web-ui';
 import { rankProductsByMerchandising, selectCartCrossSellRecommendations } from '@nightbite/business-rules';
-import { formatInrPaise, t } from '@nightbite/localization';
+import { formatHostelRoomAddress, formatInrPaise, t } from '@nightbite/localization';
 import { useStore } from './StoreContext';
 import { CATEGORIES, PILOT_HOSTELS } from '@/data/catalog';
 
@@ -184,8 +184,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </span>
               <span className="flex items-center gap-1 text-[11px] font-bold text-[#475069]">
                 <MapPin className="h-3 w-3 text-[#4B3ED4] shrink-0" aria-hidden="true" />
-                {roomAddress.hostelCode} · Blk {roomAddress.blockCode}
-                {roomAddress.roomNumber ? ` · Rm ${roomAddress.roomNumber}` : ' · Add Room'}
+                {formatHostelRoomAddress({
+                  hostelCode: roomAddress.hostelCode,
+                  blockCode: roomAddress.blockCode,
+                  roomNumber: roomAddress.roomNumber,
+                  emptyRoomLabel: 'Add Room',
+                })}
                 <ChevronDown className="h-3 w-3" />
               </span>
             </button>
@@ -281,7 +285,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
         >
           <span className="flex items-center gap-1 font-semibold truncate text-[#141D38]">
             <MapPin className="h-3.5 w-3.5 text-[#4B3ED4] shrink-0" />
-            {roomAddress.hostelCode} · Blk {roomAddress.blockCode} {roomAddress.roomNumber ? `· Room ${roomAddress.roomNumber}` : '· Tap to set Room'}
+            {formatHostelRoomAddress({
+              hostelCode: roomAddress.hostelCode,
+              blockCode: roomAddress.blockCode,
+              roomNumber: roomAddress.roomNumber,
+              emptyRoomLabel: 'Tap to set Room',
+            })}
           </span>
           <span className="font-bold text-[#4B3ED4]">Change</span>
         </button>
@@ -395,7 +404,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <div>
                 <h2 className="font-display text-base font-black text-[#141D38]">Your Bag</h2>
                 <p className="text-[11px] text-[#4B3ED4] font-bold">
-                  {roomAddress.hostelCode} · Block {roomAddress.blockCode} {roomAddress.roomNumber ? `· Room ${roomAddress.roomNumber}` : ''}
+                  {formatHostelRoomAddress(roomAddress)}
                 </p>
               </div>
               <button type="button" onClick={() => setCartOpen(false)} aria-label="Close cart" className="p-2 rounded-lg hover:bg-[#F4F5FA] cursor-pointer">

@@ -16,7 +16,7 @@ import {
   User,
 } from 'lucide-react';
 import { NbButton } from '@nightbite/web-ui';
-import { formatInrPaise } from '@nightbite/localization';
+import { formatHostelRoomAddress, formatInrPaise } from '@nightbite/localization';
 import { useStore } from '@/components/StoreContext';
 import { PILOT_CAMPUS } from '@/data/catalog';
 
@@ -51,7 +51,7 @@ export default function CustomerDashboardPage() {
             {customerSession.isSignedIn ? `Welcome back, ${customerSession.fullName}` : 'Your Nightbite Dashboard'}
           </h1>
           <p className="text-xs text-[#646E88] mt-0.5">
-            {PILOT_CAMPUS.campusName} · {roomAddress.hostelCode} · Block {roomAddress.blockCode} {roomAddress.roomNumber ? `· Room ${roomAddress.roomNumber}` : ''}
+            {PILOT_CAMPUS.campusName} · {formatHostelRoomAddress(roomAddress)}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -102,7 +102,7 @@ export default function CustomerDashboardPage() {
         <div className="rounded-2xl border border-[#E2E5F0] bg-white p-5 space-y-1.5 shadow-xs">
           <p className="flex items-center gap-1.5 font-bold text-[#646E88]"><MapPin className="h-4 w-4 text-[#4B3ED4]" /> Hostel Room</p>
           <p className="text-sm font-black text-[#141D38]">
-            {roomAddress.hostelCode} · Blk {roomAddress.blockCode} {roomAddress.roomNumber ? `· Rm ${roomAddress.roomNumber}` : ''}
+            {formatHostelRoomAddress(roomAddress)}
           </p>
           <Link href="/account/locations" className="text-[#4B3ED4] font-extrabold hover:underline inline-block">Edit Room / Block →</Link>
         </div>
@@ -138,7 +138,7 @@ export default function CustomerDashboardPage() {
               {orders.slice(0, 5).map((o) => (
                 <div key={o.orderId} className="rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-extrabold text-[#141D38]">{o.orderNumber} · {o.hostelCode} Blk {o.blockCode} Rm {o.roomNumber}</p>
+                    <p className="text-sm font-extrabold text-[#141D38]">{o.orderNumber} · {formatHostelRoomAddress(o)}</p>
                     <p className="text-xs text-[#646E88]">{o.paymentMethod} · {formatInrPaise(o.pricing.totalPayablePaise)}</p>
                   </div>
                   <div className="flex items-center gap-2">

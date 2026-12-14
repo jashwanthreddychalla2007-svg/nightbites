@@ -12,6 +12,7 @@ import {
   type CouponRuleInput,
 } from '@nightbite/business-rules';
 import { NightbiteApiClient } from '@nightbite/api-client';
+import { formatHostelRoomAddress } from '@nightbite/localization';
 import type {
   AdminBannerView,
   AdminCategoryView,
@@ -429,7 +430,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       blockCode,
       roomNumber,
       dropPreference: (dropMatch?.[1] as CustomerRoomAddress['dropPreference']) ?? 'ROOM_DOOR',
-      hostelLabel: `${hostelCode} · Block ${blockCode} · Room ${roomNumber}`,
+      hostelLabel: formatHostelRoomAddress({ hostelCode, blockCode, roomNumber }),
       customerName: fallbackName || 'Campus Resident',
       customerContact: fallbackContact || 'Verified Session',
       paymentMethod: payMethod,
@@ -745,7 +746,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(fullSession));
     setRoomAddress(address);
     void syncFromBackend();
-    setToast(`Welcome ${session.fullName || 'back'} · ${address.hostelCode} Block ${address.blockCode} Room ${address.roomNumber}`);
+    setToast(`Welcome ${session.fullName || 'back'} · ${formatHostelRoomAddress(address)}`);
   };
 
   const signOutCustomer = () => {
@@ -1266,7 +1267,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         blockCode: created.blockCode,
         roomNumber: created.roomNumber,
         dropPreference: roomAddress.dropPreference,
-        hostelLabel: `${created.hostelCode} · Block ${created.blockCode} · Room ${created.roomNumber}`,
+        hostelLabel: formatHostelRoomAddress({
+          hostelCode: created.hostelCode,
+          blockCode: created.blockCode,
+          roomNumber: created.roomNumber,
+        }),
         customerName: customerSession.fullName || 'Campus Resident',
         customerContact: customerSession.phone || customerSession.email || 'Verified Session',
         paymentMethod: created.paymentMethod === 'UPI' ? 'UPI_ONLINE' : 'COD',
@@ -1306,7 +1311,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       blockCode: roomAddress.blockCode,
       roomNumber: roomStr,
       dropPreference: roomAddress.dropPreference,
-      hostelLabel: `${selectedHostel.hostelCode} · Block ${roomAddress.blockCode} · Room ${roomStr}`,
+      hostelLabel: formatHostelRoomAddress({
+        hostelCode: selectedHostel.hostelCode,
+        blockCode: roomAddress.blockCode,
+        roomNumber: roomStr,
+      }),
       customerName: customerSession.fullName || 'Campus Resident',
       customerContact: customerSession.phone || customerSession.email || 'Verified Session',
       paymentMethod: opts.paymentMethod ?? 'COD',
@@ -1400,7 +1409,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       subject: input.subject.trim(),
       message: input.message.trim(),
       customerName: customerSession.fullName || 'Campus Resident',
-      hostelLabel: `${roomAddress.hostelCode} · Block ${roomAddress.blockCode}${roomAddress.roomNumber ? ` · Room ${roomAddress.roomNumber}` : ''}`,
+      hostelLabel: formatHostelRoomAddress(roomAddress),
       status: 'OPEN',
       createdAt: new Date().toISOString(),
     };

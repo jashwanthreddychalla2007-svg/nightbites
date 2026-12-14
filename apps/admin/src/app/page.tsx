@@ -50,7 +50,7 @@ import {
   evaluateWeeklyStoreStatus,
 } from '@nightbite/business-rules';
 import { NightbiteApiClient } from '@nightbite/api-client';
-import { formatInrPaise } from '@nightbite/localization';
+import { formatHostelRoomAddress, formatInrPaise } from '@nightbite/localization';
 import { NbButton } from '@nightbite/web-ui';
 import type {
   AdminBannerView,
@@ -2972,7 +2972,7 @@ export default function AdminPortalPage() {
             </button>
           </div>
           <p className="text-xs text-white/90 font-semibold">
-            {newOrderToast.customerName} · {newOrderToast.hostelCode} Block {newOrderToast.blockCode}, Room {newOrderToast.roomNumber}
+            {newOrderToast.customerName} · {formatHostelRoomAddress(newOrderToast)}
           </p>
           <p className="text-xs text-[#F9BA3E] font-black">
             {newOrderToast.items.reduce((s, i) => s + i.quantity, 0)} item(s) · {formatInrPaise(newOrderToast.totalPayablePaise)}

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { NbProductCard } from '@nightbite/web-ui';
 import { isCatalogProductAvailable, rankProductsByMerchandising } from '@nightbite/business-rules';
+import { formatHostelRoomAddress } from '@nightbite/localization';
 import { CATEGORIES, HERO_BANNERS } from '@/data/catalog';
 import { useStore } from '@/components/StoreContext';
 import type { CatalogProductView } from '@nightbite/domain-types';
@@ -189,8 +190,13 @@ export default function HomePage() {
         <div className="flex flex-wrap items-center gap-2">
           <MapPin className="h-4 w-4 text-[#4B3ED4]" />
           <span className="font-bold text-[#141D38]">
-            Delivering to: {roomAddress.hostelCode} · Block {roomAddress.blockCode}
-            {roomAddress.roomNumber ? ` · Room ${roomAddress.roomNumber}` : ' · Select Room'}
+            Delivering to:{' '}
+            {formatHostelRoomAddress({
+              hostelCode: roomAddress.hostelCode,
+              blockCode: roomAddress.blockCode,
+              roomNumber: roomAddress.roomNumber,
+              emptyRoomLabel: 'Select Room',
+            })}
           </span>
           <span
             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black ${

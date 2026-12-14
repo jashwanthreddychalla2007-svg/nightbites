@@ -11,7 +11,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { formatInrPaise } from '@nightbite/localization';
+import { formatHostelRoomAddress, formatInrPaise } from '@nightbite/localization';
 import { NbButton } from '@nightbite/web-ui';
 import type {
   AdminRiderView,
@@ -378,7 +378,7 @@ export function AdminOrdersPanel({
                           )}
                         </div>
                         <p className="font-bold text-[#475069]">
-                          {o.customerName} · {o.customerContact} · {o.hostelCode} Block {o.blockCode}, Room {o.roomNumber}
+                          {o.customerName} · {o.customerContact} · {formatHostelRoomAddress(o)}
                           {o.handoverOtpPreview ? ` · OTP: ${o.handoverOtpPreview}` : ''}
                         </p>
                         {Array.isArray(o.items) && o.items.length > 0 && (
@@ -507,7 +507,7 @@ export function AdminOrdersPanel({
               <div>
                 <p className="font-bold text-[#646E88]">HOSTEL &amp; ROOM</p>
                 <p className="font-extrabold text-[#141D38]">
-                  {detailOrder.hostelCode} · Block {detailOrder.blockCode} · Room {detailOrder.roomNumber}
+                  {formatHostelRoomAddress(detailOrder)}
                 </p>
                 <p className="text-[#475069]">OTP: {detailOrder.handoverOtpPreview ?? 'N/A'}</p>
               </div>

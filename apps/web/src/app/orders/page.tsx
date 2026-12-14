@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { RefreshCw } from 'lucide-react';
-import { formatInrPaise } from '@nightbite/localization';
+import { formatHostelRoomAddress, formatInrPaise } from '@nightbite/localization';
 import { NbButton } from '@nightbite/web-ui';
 import { useStore } from '@/components/StoreContext';
 
@@ -66,7 +66,7 @@ export default function OrdersPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-display font-extrabold text-[#141D38]">{o.orderNumber}</p>
                   <span className="rounded bg-[#EEEDFC] border border-[#C7C3F6] px-2 py-0.5 text-[10px] font-extrabold text-[#4B3ED4]">
-                    {o.hostelCode} · Blk {o.blockCode} · Rm {o.roomNumber}
+                    {formatHostelRoomAddress(o)}
                   </span>
                   <span className="rounded bg-[#F4F5FA] px-2 py-0.5 text-[10px] font-bold text-[#475069]">
                     {o.paymentMethod === 'COD' ? 'COD' : 'Paid Online'}

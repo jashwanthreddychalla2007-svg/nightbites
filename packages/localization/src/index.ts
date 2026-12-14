@@ -68,3 +68,61 @@ export const MESSAGES = {
 export function t(locale: SupportedLocale, key: keyof (typeof MESSAGES)['en-IN']): string {
   return MESSAGES[locale][key] ?? MESSAGES['en-IN'][key];
 }
+
+/**
+ * Formats Block + Room cleanly (e.g., Block 'A' + Room '202' -> 'Room A 202',
+ * avoiding duplication if input already starts with the block code or 'Room').
+ */
+export function formatRoomLabel(params: {
+  blockCode?: string | null | undefined;
+  roomNumber?: string | null | undefined;
+}): string {
+  const rawBlock = (params.blockCode ?? '').trim().toUpperCase();
+  const blockClean = rawBlock.replace(/^BLOCK\s+/i, '').trim();
+  const rawRoom = (params.roomNumber ?? '').trim().replace(/\s+/g, ' ');
+  const roomStripped = rawRoom.replace(/^(ROOM|RM)\s+/i, '').trim();
+
+  if (!roomStripped) {
+    return blockClean ? `Block ${blockClean}` : '';
+  }
+
+  if (/^(GATE|COUNTER|PENDING|LOBBY)$/i.test(roomStripped)) {
+    return blockClean ? `Block ${blockClean} · ${roomStripped}` : roomStripped;
+  }
+
+  if (!blockClean) {
+    return `Room ${roomStripped}`;
+  }
+
+  const blockEscaped = blockClean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const dupPrefixRegex = new RegExp(`^${blockEscaped}(?:\\s*[-/\\s]\\s*|(?=\\d))(.+)$`, 'i');
+  const dupMatch = roomStripped.match(dupPrefixRegex);
+  if (dupMatch?.[1]) {
+    return `Room ${blockClean} ${dupMatch[1].trim()}`;
+  }
+  if (roomStripped.toUpperCase() === blockClean) {
+    return `Block ${blockClean}`;
+  }
+
+  return `Room ${blockClean} ${roomStripped}`;
+}
+
+/**
+ * Formats full Hostel + Block + Room display label cleanly:
+ * (hostel='BH13', block='A', room='202') => 'BH13 · Room A 202'
+ */
+export function formatHostelRoomAddress(params: {
+  hostelCode?: string | null | undefined;
+  blockCode?: string | null | undefined;
+  roomNumber?: string | null | undefined;
+  emptyRoomLabel?: string | undefined;
+}): string {
+  const hostel = (params.hostelCode ?? '').trim().toUpperCase();
+  const roomPart = formatRoomLabel({ blockCode: params.blockCode, roomNumber: params.roomNumber });
+  const hasRoom = Boolean((params.roomNumber ?? '').trim());
+  const parts = [hostel, roomPart].filter(Boolean);
+  if (!hasRoom && params.emptyRoomLabel) {
+    parts.push(params.emptyRoomLabel);
+  }
+  return parts.join(' · ');
+}

@@ -17,6 +17,7 @@ import {
   validateUnifiedCartSources,
   validateUploadMagicBytes,
 } from '../../packages/business-rules/src/index.js';
+import { formatHostelRoomAddress, formatRoomLabel } from '../../packages/localization/src/index.js';
 import { updateProfileSchema } from '../../packages/validation/src/index.js';
 import type { CartItemInput, CatalogProductView } from '../../packages/domain-types/src/index.js';
 
@@ -334,5 +335,20 @@ describe('NIGHTBITE Business Rules & Validation', () => {
 
     // Excludes item already in cart, OOS item, and conflicting second canteen partner
     expect(suggestions.map((s) => s.id)).toEqual(['cold-brew']);
+  });
+
+  it('formats hostel, block and room cleanly without duplication', () => {
+    expect(formatRoomLabel({ blockCode: 'A', roomNumber: '202' })).toBe('Room A 202');
+    expect(formatRoomLabel({ blockCode: 'a', roomNumber: 'A-202' })).toBe('Room A 202');
+    expect(formatRoomLabel({ blockCode: 'A', roomNumber: 'Room 202' })).toBe('Room A 202');
+    expect(
+      formatHostelRoomAddress({ hostelCode: 'BH13', blockCode: 'A', roomNumber: '202' }),
+    ).toBe('BH13 · Room A 202');
+    expect(
+      formatHostelRoomAddress({ hostelCode: 'BH13', blockCode: 'A', roomNumber: '', emptyRoomLabel: 'Add Room' }),
+    ).toBe('BH13 · Block A · Add Room');
+    expect(
+      formatHostelRoomAddress({ hostelCode: 'BH13', blockCode: 'A', roomNumber: 'Gate' }),
+    ).toBe('BH13 · Block A · Gate');
   });
 });

@@ -4,7 +4,7 @@ import React, { useMemo } from 'react';
 import Link from 'next/link';
 import { NbButton } from '@nightbite/web-ui';
 import { selectCartCrossSellRecommendations } from '@nightbite/business-rules';
-import { formatInrPaise } from '@nightbite/localization';
+import { formatHostelRoomAddress, formatInrPaise } from '@nightbite/localization';
 import { useStore } from '@/components/StoreContext';
 
 export default function CartPage() {
@@ -19,7 +19,7 @@ export default function CartPage() {
         <div>
           <h1 className="font-display text-2xl font-black text-[#141D38]">Shopping Bag</h1>
           <p className="text-xs text-[#646E88]">
-            {roomAddress.hostelCode} · Block {roomAddress.blockCode} {roomAddress.roomNumber ? `· Room ${roomAddress.roomNumber}` : ''}
+            {formatHostelRoomAddress(roomAddress)}
           </p>
         </div>
         <Link href="/snacks" className="text-xs font-bold text-[#4B3ED4] hover:underline">Add more snacks →</Link>

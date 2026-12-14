@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, ChefHat, Clock, Package } from 'lucide-react';
+import { formatHostelRoomAddress } from '@nightbite/localization';
 import { CatalogGridView } from '@/components/CatalogGridView';
 import { useStore } from '@/components/StoreContext';
 
@@ -28,7 +29,7 @@ export default function FreshMealsPage() {
                 </span>
               </p>
               <p className="text-[#646E88]">
-                Freshly prepared meals delivered to <strong>{roomAddress.hostelCode} · Block {roomAddress.blockCode}{roomAddress.roomNumber ? ` · Room ${roomAddress.roomNumber}` : ''}</strong>
+                Freshly prepared meals delivered to <strong>{formatHostelRoomAddress(roomAddress)}</strong>
               </p>
             </div>
           </div>

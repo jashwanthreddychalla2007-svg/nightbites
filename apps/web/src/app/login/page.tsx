@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Building2, CheckCircle2, DoorClosed, Lock, RefreshCw, ShieldAlert, UserCheck } from 'lucide-react';
 import { NightbiteApiClient } from '@nightbite/api-client';
+import { formatHostelRoomAddress } from '@nightbite/localization';
 import { NbButton } from '@nightbite/web-ui';
 import { useStore } from '@/components/StoreContext';
 
@@ -185,7 +186,12 @@ function GoogleLoginContent() {
           <div className="rounded-2xl border border-[#E2E5F0] bg-[#F4F5FA] p-4 text-xs text-left space-y-1">
             <p className="font-bold text-[#646E88]">DELIVERY HOSTEL, BLOCK &amp; ROOM</p>
             <p className="font-black text-sm text-[#141D38]">
-              {roomAddress.hostelCode} · Block {roomAddress.blockCode} · Room {roomAddress.roomNumber || 'Pending'}
+              {formatHostelRoomAddress({
+                hostelCode: roomAddress.hostelCode,
+                blockCode: roomAddress.blockCode,
+                roomNumber: roomAddress.roomNumber,
+                emptyRoomLabel: 'Room Pending',
+              })}
             </p>
             <Link href="/account/locations" className="text-[#4B3ED4] font-bold hover:underline inline-block pt-1">
               Edit Hostel / Room →
