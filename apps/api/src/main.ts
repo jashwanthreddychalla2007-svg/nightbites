@@ -25,12 +25,13 @@ async function bootstrap(): Promise<void> {
 
   const webOrigin = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
   const adminOrigin = process.env.ADMIN_BASE_URL ?? 'http://localhost:3005';
+  const riderOrigin = process.env.RIDER_BASE_URL ?? 'http://localhost:3002';
   const extraOrigins = (process.env.CORS_ALLOWED_ORIGINS ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
   app.enableCors({
-    origin: [webOrigin, adminOrigin, ...extraOrigins],
+    origin: [webOrigin, adminOrigin, riderOrigin, ...extraOrigins],
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Correlation-Id', 'Idempotency-Key'],

@@ -9,6 +9,7 @@ export interface AuthenticatedPrincipal {
   mfaVerified: boolean;
   campusScopeId?: string | undefined;
   partnerScopeId?: string | undefined;
+  riderScopeId?: string | undefined;
 }
 
 declare module 'express' {
@@ -64,6 +65,7 @@ export class AuthGuard implements CanActivate {
       aal?: string;
       campus_scope_id?: string;
       partner_scope_id?: string;
+      rider_id?: string;
     };
 
     if (!payload.sub || (payload.exp !== undefined && payload.exp * 1000 < Date.now())) {
@@ -76,6 +78,7 @@ export class AuthGuard implements CanActivate {
       mfaVerified: payload.aal === 'aal2',
       campusScopeId: payload.campus_scope_id,
       partnerScopeId: payload.partner_scope_id,
+      riderScopeId: payload.rider_id,
     };
   }
 }

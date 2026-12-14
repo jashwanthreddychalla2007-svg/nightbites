@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 280" fill="none" role="img" aria-label="Nightbite Primary Logo">
+  <rect width="280" height="280" rx="44" fill="#FFFFFF"/>
+  <g transform="translate(52, 24) scale(1.38)">
+    <path d="M88 18C76.5 18 67 27.5 67 39C67 50.5 76.5 60 88 60C95.8 60 102.6 55.6 106.2 49.1C96.4 51.8 86.2 46 83.5 36.2C81.2 28 84.3 20.6 88 18Z" fill="#F9BA3E"/>
+    <path d="M97 30L98.6 34.4L103 36L98.6 37.6L97 42L95.4 37.6L91 36L95.4 34.4L97 30Z" fill="#141D38"/>
+    <path d="M107 43L108.1 45.9L111 47L108.1 48.1L107 51L105.9 48.1L103 47L105.9 45.9L107 43Z" fill="#141D38"/>
+    <rect x="10" y="54" width="22" height="6" rx="3" fill="#4B3ED4"/>
+    <rect x="6" y="66" width="24" height="6" rx="3" fill="#4B3ED4"/>
+    <rect x="13" y="78" width="16" height="6" rx="3" fill="#4B3ED4"/>
+    <circle cx="67" cy="36" r="4.5" fill="#141D38"/>
+    <path d="M35 84C35 61.9 49.3 44 67 44C84.7 44 99 61.9 99 84" stroke="#141D38" stroke-width="5.5" stroke-linecap="round" fill="#FFFFFF"/>
+    <path d="M31 86H103" stroke="#141D38" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M57 59L75 77" stroke="#141D38" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M53.5 55.5L59 61M56.5 53.5L62 59M51.5 58L57 63.5" stroke="#141D38" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M59 77L72 64" stroke="#141D38" stroke-width="3.6" stroke-linecap="round"/>
+    <ellipse cx="75.5" cy="60.5" rx="4.2" ry="6.2" transform="rotate(45 75.5 60.5)" fill="#141D38"/>
+    <circle cx="48" cy="99" r="7" stroke="#141D38" stroke-width="5" fill="#FFFFFF"/>
+    <circle cx="86" cy="99" r="7" stroke="#141D38" stroke-width="5" fill="#FFFFFF"/>
+  </g>
+  <text x="140" y="232" text-anchor="middle" font-family="'Plus Jakarta Sans', 'Inter', system-ui, sans-serif" font-weight="800" font-style="italic" font-size="46" letter-spacing="-1.2">
+    <tspan fill="#141D38">Night</tspan><tspan fill="#4B3ED4">bite</tspan>
+  </text>
+</svg>

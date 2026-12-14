@@ -248,6 +248,84 @@ export class AuthController {
     };
   }
 
+  @Post('rider-login')
+  @UseGuards(RateLimitGuard)
+  async riderLogin(
+    @Body() body: { identifier?: string },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const raw = String(body.identifier ?? '').trim();
+    if (!raw) {
+      throw new ForbiddenException({ code: 'RIDER_IDENTIFIER_REQUIRED', message: 'Enter your registered phone number or rider name.' });
+    }
+    const digits = raw.replace(/\D/g, '');
+    const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
+
+    const riderRes = await this.db.query<{
+      id: string;
+      user_id: string | null;
+      display_name: string;
+      phone: string;
+      vehicle_type: string;
+      assigned_hostel_code: string;
+      is_online: boolean;
+    }>(
+      `SELECT r.id, r.user_id,
+              COALESCE(r.display_name, p.full_name, 'Campus Rider') AS display_name,
+              COALESCE(r.phone, p.phone_e164, '') AS phone,
+              r.vehicle_type,
+              COALESCE(r.assigned_hostel_code, 'ALL') AS assigned_hostel_code,
+              COALESCE(ra.is_online, TRUE) AS is_online
+       FROM riders r
+       LEFT JOIN profiles p ON p.id = r.user_id
+       LEFT JOIN rider_availability ra ON ra.rider_id = r.id
+       WHERE r.is_active = TRUE
+         AND (
+           r.id::text = $1
+           OR LOWER(COALESCE(r.display_name, p.full_name, '')) = LOWER($1)
+           OR ($2 <> '' AND RIGHT(REGEXP_REPLACE(COALESCE(r.phone, p.phone_e164, ''), '\\D', '', 'g'), 10) = $2)
+         )
+       LIMIT 1`,
+      [raw, last10],
+    );
+
+    if (riderRes.rowCount === 0) {
+      throw new ForbiddenException({
+        code: 'RIDER_NOT_FOUND',
+        message: 'No active rider found matching that phone or name. Ask Ops Admin to add you in Delivery Staff.',
+      });
+    }
+
+    const rider = riderRes.rows[0]!;
+    const token = this.signDevJwt({
+      sub: rider.user_id ?? rider.id,
+      rider_id: rider.id,
+      roles: ['rider'],
+      aal: 'aal1',
+      exp: Math.floor(Date.now() / 1000) + 3600 * 12,
+    });
+
+    res.cookie('nb_access_token', token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 12 * 3600 * 1000,
+    });
+
+    return {
+      verified: true,
+      accessToken: token,
+      rider: {
+        id: rider.id,
+        displayName: rider.display_name,
+        phone: rider.phone,
+        vehicleType: rider.vehicle_type,
+        assignedHostelCode: rider.assigned_hostel_code,
+        isOnline: rider.is_online,
+      },
+    };
+  }
+
   private async authorizeAndIssueStaffAccount(
     email: string,
     fullName: string,

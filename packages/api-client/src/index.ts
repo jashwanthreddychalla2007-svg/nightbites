@@ -229,6 +229,32 @@ export class NightbiteApiClient {
     });
   }
 
+  assignAdminOrderRider(
+    orderIdOrNumber: string,
+    body: { riderIdentifier: string; productSku?: string; note?: string },
+  ) {
+    return this.request<{
+      assigned: boolean;
+      orderId: string;
+      riderId: string;
+      riderName: string;
+      deliveryStatus: string;
+    }>(`/admin/orders/${encodeURIComponent(orderIdOrNumber)}/assign-rider`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  updateAdminOrderPayment(orderId: string, paymentStatus: 'CAPTURED' | 'AUTHORIZED' | 'REFUNDED') {
+    return this.request<{ updated: boolean; orderId: string; paymentStatus: string }>(
+      `/admin/orders/${encodeURIComponent(orderId)}/payment`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ paymentStatus }),
+      },
+    );
+  }
+
   getAdminSupportTickets() {
     return this.request<{ tickets: Array<Record<string, unknown>> }>('/admin/support-tickets');
   }
@@ -416,6 +442,86 @@ export class NightbiteApiClient {
     }>('/auth/admin-login', {
       method: 'POST',
       body: JSON.stringify(body),
+    });
+  }
+
+  riderLogin(identifier: string) {
+    return this.request<{
+      verified: boolean;
+      accessToken: string;
+      rider: {
+        id: string;
+        displayName: string;
+        phone: string;
+        vehicleType: string;
+        assignedHostelCode: string;
+        isOnline: boolean;
+      };
+    }>('/auth/rider-login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier }),
+    });
+  }
+
+  getRiderPortal() {
+    return this.request<{
+      rider: {
+        id: string;
+        displayName: string;
+        phone: string;
+        vehicleType: string;
+        assignedHostelCode: string;
+        isOnline: boolean;
+      };
+      deliveries: Array<{
+        id: string;
+        orderId: string;
+        orderNumber: string;
+        deliveryStatus: string;
+        orderStatus: string;
+        paymentStatus: string;
+        totalPayablePaise: number;
+        riderPayoutPaise: number;
+        customerNote: string | null;
+        hostelCode: string;
+        hostelName: string;
+        handoverLabel: string;
+        handoverInstructions: string;
+        assignedAt: string | null;
+        deliveredAt: string | null;
+        customerName: string;
+        assignmentNote: string;
+        items: Array<{ title: string; quantity: number; fulfillmentSource: string }>;
+      }>;
+      earnings: { completedCount: number; totalEarningsPaise: number };
+    }>('/deliveries/rider/portal');
+  }
+
+  setRiderAvailability(isOnline: boolean) {
+    return this.request<{ updated: boolean; isOnline: boolean }>('/deliveries/rider/availability', {
+      method: 'POST',
+      body: JSON.stringify({ isOnline }),
+    });
+  }
+
+  riderConfirmPickup(deliveryId: string) {
+    return this.request<{ outForDelivery: boolean }>(`/deliveries/${encodeURIComponent(deliveryId)}/pickup`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  riderCompleteDelivery(deliveryId: string, body: { otp: string; collectCod?: boolean }) {
+    return this.request<{ delivered: boolean; orderId: string }>(`/deliveries/${encodeURIComponent(deliveryId)}/complete`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  riderReportFailure(deliveryId: string, reason: string) {
+    return this.request<{ failed: boolean }>(`/deliveries/${encodeURIComponent(deliveryId)}/fail`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
     });
   }
 }

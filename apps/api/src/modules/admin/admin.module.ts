@@ -1106,6 +1106,10 @@ export class AdminController {
               h.id AS "hostelId", h.code AS "hostelCode", h.name AS "hostelName",
               dl.label AS "deliveryLabel",
               p.full_name AS "customerName", p.email AS "customerEmail",
+              d.delivery_status AS "deliveryStatus",
+              d.rider_id AS "assignedRiderId",
+              COALESCE(rd.display_name, rp.full_name) AS "assignedRiderName",
+              COALESCE(rd.phone, rp.phone_e164) AS "assignedRiderPhone",
               COALESCE((
                 SELECT json_agg(json_build_object(
                   'title', oi.item_name_snapshot,
@@ -1123,12 +1127,120 @@ export class AdminController {
        JOIN hostels h ON h.id = o.hostel_id
        JOIN delivery_locations dl ON dl.id = o.delivery_location_id
        JOIN profiles p ON p.id = o.customer_id
+       LEFT JOIN deliveries d ON d.order_id = o.id
+       LEFT JOIN riders rd ON rd.id = d.rider_id
+       LEFT JOIN profiles rp ON rp.id = rd.user_id
        WHERE ($1::text IS NULL OR h.code = $1)
        ORDER BY o.created_at DESC
        LIMIT 200`,
       [hostelCode?.trim() || null],
     );
     return { orders: res.rows };
+  }
+
+  @Post('orders/:orderId/assign-rider')
+  @Roles('super_admin', 'operations_manager', 'campus_manager')
+  async assignRiderToOrder(
+    @Req() req: Request,
+    @Param('orderId') orderIdParam: string,
+    @Body() body: { riderIdentifier?: string; productSku?: string; note?: string },
+  ) {
+    const cleanOrderKey = orderIdParam.trim();
+    const cleanRiderKey = String(body.riderIdentifier ?? '').trim();
+    if (!cleanRiderKey) {
+      throw new BadRequestException({ code: 'RIDER_REQUIRED', message: 'Delivery rider ID, name, or phone is required.' });
+    }
+
+    return this.db.withTransaction(async (client) => {
+      const ordRes = await client.query<{ id: string; delivery_location_id: string; delivery_fee_paise: string }>(
+        `SELECT id, delivery_location_id, delivery_fee_paise
+         FROM orders
+         WHERE id::text = $1 OR UPPER(order_number) = UPPER($1)
+         LIMIT 1`,
+        [cleanOrderKey],
+      );
+      if (ordRes.rowCount === 0) {
+        throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: `Order "${cleanOrderKey}" not found.` });
+      }
+      const order = ordRes.rows[0]!;
+
+      const riderRes = await client.query<{ id: string; display_name: string | null }>(
+        `SELECT r.id, COALESCE(r.display_name, p.full_name, 'Campus Rider') AS display_name
+         FROM riders r
+         LEFT JOIN profiles p ON p.id = r.user_id
+         WHERE r.is_active = TRUE
+           AND (r.id::text = $1 OR LOWER(COALESCE(r.display_name, p.full_name, '')) = LOWER($1) OR COALESCE(r.phone, p.phone_e164, '') = $1)
+         LIMIT 1`,
+        [cleanRiderKey],
+      );
+      if (riderRes.rowCount === 0) {
+        throw new NotFoundException({ code: 'RIDER_NOT_FOUND', message: `Active rider "${cleanRiderKey}" not found.` });
+      }
+      const rider = riderRes.rows[0]!;
+      const riderName = rider.display_name || 'Campus Rider';
+
+      const delRes = await client.query<{ id: string }>(
+        `INSERT INTO deliveries (order_id, rider_id, delivery_location_id, delivery_status, rider_payout_paise, assigned_at)
+         VALUES ($1, $2, $3, 'ASSIGNED', $4, NOW())
+         ON CONFLICT (order_id) DO UPDATE
+         SET rider_id = EXCLUDED.rider_id,
+             delivery_status = CASE WHEN deliveries.delivery_status = 'DELIVERED' THEN 'DELIVERED' ELSE 'ASSIGNED' END,
+             assigned_at = COALESCE(deliveries.assigned_at, NOW()),
+             updated_at = NOW()
+         RETURNING id`,
+        [order.id, rider.id, order.delivery_location_id, Math.max(1500, Number(order.delivery_fee_paise ?? 1500))],
+      );
+      const deliveryId = delRes.rows[0]!.id;
+
+      await client.query(
+        `INSERT INTO delivery_events (delivery_id, event_type, notes, created_by)
+         VALUES ($1, 'RIDER_ASSIGNED', $2, $3)`,
+        [
+          deliveryId,
+          [body.productSku ? `SKU: ${body.productSku}` : '', body.note ? `Note: ${body.note}` : '']
+            .filter(Boolean)
+            .join(' · ') || `Assigned to ${riderName}`,
+          req.principal!.userId,
+        ],
+      );
+      await client.query(
+        `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+         VALUES ($1, 'ORDER_RIDER_ASSIGNED', 'order', $2, $3, $4::jsonb)`,
+        [
+          req.principal!.userId,
+          order.id,
+          (req.headers['x-correlation-id'] as string) ?? 'none',
+          JSON.stringify({ riderId: rider.id, riderName, note: body.note ?? '' }),
+        ],
+      );
+      return { assigned: true, orderId: order.id, riderId: rider.id, riderName, deliveryStatus: 'ASSIGNED' };
+    });
+  }
+
+  @Patch('orders/:orderId/payment')
+  @Roles('super_admin', 'operations_manager', 'campus_manager', 'finance_manager')
+  async updateOrderPaymentStatus(
+    @Req() req: Request,
+    @Param('orderId') orderId: string,
+    @Body() body: { paymentStatus: 'CAPTURED' | 'AUTHORIZED' | 'REFUNDED' },
+  ) {
+    const allowed = new Set(['CAPTURED', 'AUTHORIZED', 'REFUNDED']);
+    if (!allowed.has(body.paymentStatus)) {
+      throw new BadRequestException({ code: 'INVALID_PAYMENT_STATUS', message: 'Unsupported payment status.' });
+    }
+    const upd = await this.db.query(
+      `UPDATE orders SET payment_status = $2, updated_at = NOW() WHERE id = $1 RETURNING id`,
+      [orderId, body.paymentStatus],
+    );
+    if (upd.rowCount === 0) {
+      throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found.' });
+    }
+    await this.db.query(
+      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id, diff_json)
+       VALUES ($1, 'ORDER_PAYMENT_UPDATED', 'order', $2, $3, $4::jsonb)`,
+      [req.principal!.userId, orderId, (req.headers['x-correlation-id'] as string) ?? 'none', JSON.stringify(body)],
+    );
+    return { updated: true, orderId, paymentStatus: body.paymentStatus };
   }
 
   @Patch('orders/:orderId/status')
@@ -1157,7 +1269,25 @@ export class AdminController {
       throw new NotFoundException({ code: 'ORDER_NOT_FOUND', message: 'Order not found.' });
     }
     const prevStatus = existing.rows[0]!.order_status;
-    await this.db.query(`UPDATE orders SET order_status = $2, updated_at = NOW() WHERE id = $1`, [orderId, body.status]);
+    await this.db.query(
+      `UPDATE orders
+       SET order_status = $2,
+           delivered_at = CASE WHEN $2 = 'DELIVERED' THEN NOW() ELSE delivered_at END,
+           cancelled_at = CASE WHEN $2 = 'CANCELLED' THEN NOW() ELSE cancelled_at END,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [orderId, body.status],
+    );
+    if (body.status === 'OUT_FOR_DELIVERY' || body.status === 'DELIVERED') {
+      await this.db.query(
+        `UPDATE deliveries
+         SET delivery_status = $2,
+             delivered_at = CASE WHEN $2 = 'DELIVERED' THEN NOW() ELSE delivered_at END,
+             updated_at = NOW()
+         WHERE order_id = $1`,
+        [orderId, body.status],
+      );
+    }
     await this.db.query(
       `INSERT INTO order_status_history (order_id, from_status, to_status, changed_by, reason)
        VALUES ($1, $2, $3, $4, $5)`,

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -34,6 +34,7 @@ import {
 import { ProductPhotoEditor } from '../components/ProductPhotoEditor';
 import { SiteMediaPanel } from '../components/SiteMediaPanel';
 import { StoreSettingsSection, type AdminThemePreference } from '../components/StoreSettingsSection';
+import { AdminOrdersPanel, type AdminOrderView } from '../components/AdminOrdersPanel';
 import {
   AuditLogsPanel,
   BannersPanel,
@@ -152,28 +153,7 @@ const INITIAL_COUPONS: AdminCouponView[] = [
   },
 ];
 
-interface AdminOrderRow {
-  orderId: string;
-  orderNumber: string;
-  createdAt: string;
-  status: CustomerOrderStatus;
-  hostelCode: string;
-  hostelName: string;
-  blockCode: string;
-  roomNumber: string;
-  customerName: string;
-  customerContact: string;
-  paymentMethod: 'COD' | 'UPI_ONLINE';
-  totalPayablePaise: number;
-  deliveryFeePaise: number;
-  handoverOtpPreview?: string | undefined;
-  items: Array<{
-    title: string;
-    quantity: number;
-    unitPricePaise: number;
-    fulfillmentSource: FulfillmentSource;
-  }>;
-}
+type AdminOrderRow = AdminOrderView;
 
 function normalizeAdminOrder(raw: Record<string, unknown>): AdminOrderRow {
   const note = typeof raw.customerNote === 'string' ? raw.customerNote : '';
@@ -181,9 +161,9 @@ function normalizeAdminOrder(raw: Record<string, unknown>): AdminOrderRow {
   const rmMatch = note.match(/Room\s+([^·|]+)/i);
   const payMatch = note.match(/Pay:\s*([A-Z_]+)/i);
   const otpMatch = note.match(/OTP:\s*(\d{4,6})/i);
-  const paymentStatus = String(raw.paymentStatus ?? '');
+  const paymentStatus = String(raw.paymentStatus ?? 'AUTHORIZED');
   const inferredPay: 'COD' | 'UPI_ONLINE' =
-    payMatch?.[1] === 'UPI' || paymentStatus === 'CAPTURED' ? 'UPI_ONLINE' : 'COD';
+    payMatch?.[1] === 'UPI' || (payMatch?.[1] !== 'COD' && paymentStatus === 'CAPTURED') ? 'UPI_ONLINE' : 'COD';
 
   const rawItems = Array.isArray(raw.items) ? raw.items : [];
   return {
@@ -191,6 +171,7 @@ function normalizeAdminOrder(raw: Record<string, unknown>): AdminOrderRow {
     orderNumber: String(raw.orderNumber ?? ''),
     createdAt: String(raw.createdAt ?? new Date().toISOString()),
     status: String(raw.status ?? raw.orderStatus ?? 'CONFIRMED') as CustomerOrderStatus,
+    paymentStatus,
     hostelCode: String(raw.hostelCode ?? 'BH13'),
     hostelName: String(raw.hostelName ?? ''),
     blockCode: String(raw.blockCode ?? blkMatch?.[1]?.trim() ?? 'A'),
@@ -204,6 +185,10 @@ function normalizeAdminOrder(raw: Record<string, unknown>): AdminOrderRow {
       typeof raw.handoverOtpPreview === 'string'
         ? raw.handoverOtpPreview
         : otpMatch?.[1] ?? (note || undefined),
+    deliveryStatus: typeof raw.deliveryStatus === 'string' ? raw.deliveryStatus : undefined,
+    assignedRiderId: typeof raw.assignedRiderId === 'string' ? raw.assignedRiderId : undefined,
+    assignedRiderName: typeof raw.assignedRiderName === 'string' ? raw.assignedRiderName : undefined,
+    assignedRiderPhone: typeof raw.assignedRiderPhone === 'string' ? raw.assignedRiderPhone : undefined,
     items: rawItems.map((it) => {
       const obj = (it ?? {}) as Record<string, unknown>;
       return {
@@ -490,11 +475,14 @@ export default function AdminPortalPage() {
   const [riders, setRiders] = useState<AdminRiderView[]>([]);
   const [siteMedia, setSiteMedia] = useState<SiteMediaConfig>(DEFAULT_SITE_MEDIA);
   const [adminTheme, setAdminTheme] = useState<AdminThemePreference>('light');
-  const [pollIntervalSec, setPollIntervalSec] = useState(30);
+  const [pollIntervalSec, setPollIntervalSec] = useState(15);
   const [soundAlertsEnabled, setSoundAlertsEnabled] = useState(true);
   const [ackUpdatesBaseline, setAckUpdatesBaseline] = useState(0);
   const [updatesOpen, setUpdatesOpen] = useState(false);
   const [clockTick, setClockTick] = useState(0);
+  const [newOrderToast, setNewOrderToast] = useState<AdminOrderRow | null>(null);
+  const seenOrderIdsRef = useRef<Set<string> | null>(null);
+  const riderPortalUrl = process.env.NEXT_PUBLIC_RIDER_URL ?? 'http://localhost:3002';
 
   // Forms
   const [showAddHostelForm, setShowAddHostelForm] = useState(false);
@@ -854,7 +842,11 @@ export default function AdminPortalPage() {
           ]);
           if (hRes.hostels.length > 0) setHostels(hRes.hostels);
           if (pRes.products.length > 0) setProducts(pRes.products as unknown as CatalogProductView[]);
-          if (oRes && Array.isArray(oRes.orders)) setOrders(oRes.orders.map((o) => normalizeAdminOrder(o)));
+          if (oRes && Array.isArray(oRes.orders)) {
+            const mappedOrders = oRes.orders.map((o) => normalizeAdminOrder(o));
+            setOrders(mappedOrders);
+            seenOrderIdsRef.current = new Set(mappedOrders.map((o) => o.orderId));
+          }
           if (tRes && Array.isArray(tRes.tickets)) setTickets(tRes.tickets as unknown as AdminTicketRow[]);
           if (bRes && Array.isArray(bRes.banners) && bRes.banners.length > 0) setBanners(bRes.banners);
           if (cRes && Array.isArray(cRes.categories) && cRes.categories.length > 0) setCategories(cRes.categories);
@@ -890,16 +882,47 @@ export default function AdminPortalPage() {
 
   useEffect(() => {
     if (!authorized || !apiConnected || pollIntervalSec <= 0) return;
+    const playOrderChime = () => {
+      if (!soundAlertsEnabled || typeof window === 'undefined') return;
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.setValueAtTime(880, now + 0.12);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.35);
+      } catch { /* ignore autoplay blocks */ }
+    };
+
     const timer = setInterval(() => {
       apiClient
         .getAdminOrders()
         .then((res) => {
-          if (Array.isArray(res.orders)) setOrders(res.orders.map((o) => normalizeAdminOrder(o)));
+          if (!Array.isArray(res.orders)) return;
+          const mapped = res.orders.map((o) => normalizeAdminOrder(o));
+          setOrders(mapped);
+          if (seenOrderIdsRef.current) {
+            const fresh = mapped.find((o) => !seenOrderIdsRef.current!.has(o.orderId));
+            if (fresh) {
+              setNewOrderToast(fresh);
+              playOrderChime();
+            }
+          }
+          seenOrderIdsRef.current = new Set(mapped.map((o) => o.orderId));
         })
         .catch(() => { /* ignore background poll failures */ });
     }, pollIntervalSec * 1000);
     return () => clearInterval(timer);
-  }, [authorized, apiConnected, pollIntervalSec, apiClient]);
+  }, [authorized, apiConnected, pollIntervalSec, soundAlertsEnabled, apiClient]);
 
   const filteredProducts = useMemo(() => {
     const q = productSearch.trim().toLowerCase();
@@ -928,24 +951,6 @@ export default function AdminPortalPage() {
 
   const outOfStockCount = products.filter((p) => !p.inStock || (p.availableQty !== null && p.availableQty <= 0)).length;
   const inStockCount = products.length - outOfStockCount;
-
-  const filteredOrders = useMemo(() => {
-    return orders.filter((o) => {
-      if (selectedHostelTab !== 'ALL' && o.hostelCode !== selectedHostelTab) return false;
-      if (orderStatusFilter !== 'ALL' && o.status !== orderStatusFilter) return false;
-      return true;
-    });
-  }, [orders, selectedHostelTab, orderStatusFilter]);
-
-  const ordersByHostel = useMemo(() => {
-    const map = new Map<string, AdminOrderRow[]>();
-    for (const o of filteredOrders) {
-      const list = map.get(o.hostelCode) ?? [];
-      list.push(o);
-      map.set(o.hostelCode, list);
-    }
-    return Array.from(map.entries());
-  }, [filteredOrders]);
 
   const lowStockCount = products.filter((p) => p.availableQty !== null && p.availableQty <= 5).length;
   const totalBlocksCount = hostels.reduce((s, h) => s + (h.blocks?.length ?? 0), 0);
@@ -1529,122 +1534,101 @@ export default function AdminPortalPage() {
             </div>
           )}
           {activeTab === 'orders' && (
-            <section className="space-y-4">
-              <div className="rounded-2xl border border-[#E2E5F0] bg-white p-4 space-y-3 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-display text-lg font-black">Orders Separated by Hostel &amp; Block</h2>
-                  <NbButton
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      if (!apiConnected) {
-                        showNotice('info', 'API offline (Local Preview): showing locally persisted hostel orders.');
-                        return;
-                      }
-                      apiClient
-                        .getAdminOrders()
-                        .then((r) => {
-                          setOrders(r.orders.map((o) => normalizeAdminOrder(o)));
-                          showNotice('success', `Synced ${r.orders.length} live order(s) from backend.`);
-                        })
-                        .catch((err) => handleApiError('Failed to fetch live orders', err));
-                    }}
-                  >
-                    Refresh Live Orders
-                  </NbButton>
-                </div>
-                <div className="flex flex-wrap gap-1.5 text-xs font-bold">
-                  <button type="button" onClick={() => setSelectedHostelTab('ALL')} className={`rounded-lg px-3 py-1.5 cursor-pointer ${selectedHostelTab === 'ALL' ? 'bg-[#141D38] text-white' : 'bg-[#F4F5FA] text-[#475069]'}`}>
-                    All Hostels ({orders.length})
-                  </button>
-                  {hostels.map((h) => (
-                    <button key={h.hostelId} type="button" onClick={() => setSelectedHostelTab(h.hostelCode)} className={`rounded-lg px-3 py-1.5 cursor-pointer ${selectedHostelTab === h.hostelCode ? 'bg-[#4B3ED4] text-white' : 'bg-[#EEEDFC] text-[#4B3ED4]'}`}>
-                      {h.hostelCode} ({orders.filter((o) => o.hostelCode === h.hostelCode).length})
-                    </button>
-                  ))}
-                </div>
-                <div className="flex flex-wrap gap-1.5 text-[11px] font-bold pt-1 border-t border-[#F3F4F6]">
-                  {['ALL', 'CONFIRMED', 'IN_PREPARATION', 'READY_FOR_PICKUP', 'OUT_FOR_DELIVERY', 'DELIVERED'].map((st) => (
-                    <button key={st} type="button" onClick={() => setOrderStatusFilter(st)} className={`rounded-md px-2.5 py-1 cursor-pointer ${orderStatusFilter === st ? 'bg-[#141D38] text-white' : 'bg-[#F4F5FA] text-[#475069]'}`}>{st}</button>
-                  ))}
-                </div>
-              </div>
-
-              {ordersByHostel.length === 0 ? (
-                <div className="rounded-2xl border border-[#E2E5F0] bg-white p-10 text-center text-sm text-[#646E88] shadow-xs">
-                  No orders in queue yet. Once connected to your live API, incoming customer orders group automatically here by Hostel &amp; Block.
-                </div>
-              ) : (
-                ordersByHostel.map(([code, hostelOrders]) => (
-                  <div key={code} className="rounded-2xl border border-[#E2E5F0] bg-white overflow-hidden shadow-xs">
-                    <div className="bg-[#F8F9FC] border-b border-[#E2E5F0] px-5 py-3 flex justify-between items-center">
-                      <span className="font-display font-black text-sm">{code} · {hostelOrders.length} Order(s)</span>
-                    </div>
-                    <div className="divide-y divide-[#F3F4F6]">
-                      {hostelOrders.map((o) => {
-                        const advanceStatus = (nextStatus: CustomerOrderStatus) => {
-                          const nextList = orders.map((row) => (row.orderId === o.orderId ? { ...row, status: nextStatus } : row));
-                          persistAdminOrders(nextList);
-                          addAudit('ORDER_STATUS_UPDATED', `${o.orderNumber} -> ${nextStatus}`);
-                          showNotice('success', `Order ${o.orderNumber} marked ${nextStatus}.`);
-                          if (apiConnected) {
-                            apiClient
-                              .updateAdminOrderStatus(o.orderId, nextStatus)
-                              .catch((err) => handleApiError(`Live status sync (${o.orderNumber})`, err));
+            <AdminOrdersPanel
+              orders={orders}
+              hostels={hostels}
+              riders={riders}
+              selectedHostelTab={selectedHostelTab}
+              setSelectedHostelTab={setSelectedHostelTab}
+              orderStatusFilter={orderStatusFilter}
+              setOrderStatusFilter={setOrderStatusFilter}
+              riderPortalUrl={riderPortalUrl}
+              onRefresh={() => {
+                if (!apiConnected) {
+                  showNotice('info', 'API offline (Local Preview): showing locally persisted hostel orders.');
+                  return;
+                }
+                Promise.all([apiClient.getAdminOrders(), apiClient.getAdminRiders().catch(() => null)])
+                  .then(([r, rRes]) => {
+                    const mapped = r.orders.map((o) => normalizeAdminOrder(o));
+                    setOrders(mapped);
+                    seenOrderIdsRef.current = new Set(mapped.map((o) => o.orderId));
+                    if (rRes && Array.isArray(rRes.riders)) setRiders(rRes.riders);
+                    showNotice('success', `Synced ${mapped.length} live order(s) from backend.`);
+                  })
+                  .catch((err) => handleApiError('Failed to fetch live orders', err));
+              }}
+              onUpdateStatus={(o, nextStatus) => {
+                const nextList = orders.map((row) => (row.orderId === o.orderId ? { ...row, status: nextStatus } : row));
+                persistAdminOrders(nextList);
+                addAudit('ORDER_STATUS_UPDATED', `${o.orderNumber} -> ${nextStatus}`);
+                showNotice('success', `Order ${o.orderNumber} marked ${nextStatus}.`);
+                if (apiConnected) {
+                  apiClient
+                    .updateAdminOrderStatus(o.orderId, nextStatus)
+                    .catch((err) => handleApiError(`Live status sync (${o.orderNumber})`, err));
+                }
+              }}
+              onAssignRider={async (orderIdOrNumber, riderIdentifier, productSku, note) => {
+                if (!apiConnected) {
+                  const matchedRider = riders.find(
+                    (r) =>
+                      r.id === riderIdentifier ||
+                      r.displayName.toLowerCase() === riderIdentifier.toLowerCase() ||
+                      r.phone === riderIdentifier,
+                  );
+                  const nextList = orders.map((row) =>
+                    row.orderId === orderIdOrNumber || row.orderNumber.toLowerCase() === orderIdOrNumber.toLowerCase()
+                      ? {
+                          ...row,
+                          assignedRiderId: matchedRider?.id ?? riderIdentifier,
+                          assignedRiderName: matchedRider?.displayName ?? riderIdentifier,
+                          deliveryStatus: 'ASSIGNED',
+                        }
+                      : row,
+                  );
+                  persistAdminOrders(nextList);
+                  showNotice('success', `Assigned ${matchedRider?.displayName ?? riderIdentifier} locally.`);
+                  return;
+                }
+                try {
+                  const res = await apiClient.assignAdminOrderRider(orderIdOrNumber, {
+                    riderIdentifier,
+                    ...(productSku ? { productSku } : {}),
+                    ...(note ? { note } : {}),
+                  });
+                  setOrders((prev) =>
+                    prev.map((row) =>
+                      row.orderId === res.orderId
+                        ? {
+                            ...row,
+                            assignedRiderId: res.riderId,
+                            assignedRiderName: res.riderName,
+                            deliveryStatus: res.deliveryStatus,
                           }
-                        };
-                        return (
-                          <div key={o.orderId} className="p-4 flex flex-wrap items-start justify-between gap-4 text-xs">
-                            <div className="space-y-1">
-                              <p className="font-black text-sm text-[#141D38]">
-                                {o.orderNumber} · Block {o.blockCode} · Room {o.roomNumber}
-                              </p>
-                              <p className="text-[#646E88]">
-                                {o.customerName} ({o.customerContact}) · {o.paymentMethod} · <strong>{formatInrPaise(o.totalPayablePaise)}</strong>
-                                {o.handoverOtpPreview ? ` · OTP: ${o.handoverOtpPreview}` : ''}
-                              </p>
-                              {Array.isArray(o.items) && o.items.length > 0 && (
-                                <p className="text-[11px] text-[#475069]">
-                                  {o.items.map((i) => `${i.quantity}× ${i.title}`).join(', ')}
-                                </p>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="rounded bg-[#F0FDF4] px-2.5 py-1 font-extrabold text-[#15803D]">{o.status}</span>
-                              {o.status === 'CONFIRMED' && (
-                                <NbButton size="sm" variant="secondary" onClick={() => advanceStatus('IN_PREPARATION')}>
-                                  Start Prep
-                                </NbButton>
-                              )}
-                              {o.status === 'IN_PREPARATION' && (
-                                <NbButton size="sm" variant="secondary" onClick={() => advanceStatus('READY_FOR_PICKUP')}>
-                                  Ready
-                                </NbButton>
-                              )}
-                              {o.status === 'READY_FOR_PICKUP' && (
-                                <NbButton size="sm" variant="accent" onClick={() => advanceStatus('OUT_FOR_DELIVERY')}>
-                                  Dispatch
-                                </NbButton>
-                              )}
-                              {o.status === 'OUT_FOR_DELIVERY' && (
-                                <NbButton size="sm" onClick={() => advanceStatus('DELIVERED')}>
-                                  Mark Delivered
-                                </NbButton>
-                              )}
-                              {o.status !== 'DELIVERED' && o.status !== 'CANCELLED' && (
-                                <NbButton size="sm" variant="danger" onClick={() => advanceStatus('CANCELLED')}>
-                                  Cancel
-                                </NbButton>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))
-              )}
-            </section>
+                        : row,
+                    ),
+                  );
+                  addAudit('ORDER_RIDER_ASSIGNED', `${orderIdOrNumber} -> ${res.riderName}`);
+                  showNotice('success', `Assigned ${res.riderName} (${res.deliveryStatus}) to order.`);
+                } catch (err) {
+                  handleApiError('Assign delivery rider', err);
+                }
+              }}
+              onMarkPaymentCollected={(o) => {
+                const nextList = orders.map((row) =>
+                  row.orderId === o.orderId ? { ...row, paymentStatus: 'CAPTURED' } : row,
+                );
+                persistAdminOrders(nextList);
+                addAudit('ORDER_PAYMENT_COLLECTED', `${o.orderNumber} COD collected`);
+                showNotice('success', `Marked ${o.orderNumber} payment as Collected.`);
+                if (apiConnected) {
+                  apiClient
+                    .updateAdminOrderPayment(o.orderId, 'CAPTURED')
+                    .catch((err) => handleApiError(`Payment sync (${o.orderNumber})`, err));
+                }
+              }}
+            />
           )}
           {activeTab === 'products' && (
             <div className="space-y-4">
@@ -2857,6 +2841,58 @@ export default function AdminPortalPage() {
           )}
         </div>
       </div>
+
+      {newOrderToast && (
+        <aside
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 w-80 rounded-2xl border-2 border-[#4B3ED4] bg-[#141D38] p-4 text-white shadow-2xl space-y-2.5"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#F9BA3E] text-[#141D38]">
+                <Bell className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-wider text-[#F9BA3E]">New Order Received</p>
+                <p className="font-mono text-xs font-extrabold">#{newOrderToast.orderNumber}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setNewOrderToast(null)}
+              aria-label="Close new order notification"
+              className="text-white/70 hover:text-white text-sm font-black cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
+          <p className="text-xs text-white/90 font-semibold">
+            {newOrderToast.customerName} · {newOrderToast.hostelCode} Block {newOrderToast.blockCode}, Room {newOrderToast.roomNumber}
+          </p>
+          <p className="text-xs text-[#F9BA3E] font-black">
+            {newOrderToast.items.reduce((s, i) => s + i.quantity, 0)} item(s) · {formatInrPaise(newOrderToast.totalPayablePaise)}
+          </p>
+          <div className="flex gap-2 pt-1">
+            <NbButton
+              size="sm"
+              variant="accent"
+              className="flex-1"
+              onClick={() => {
+                setSelectedHostelTab('ALL');
+                setOrderStatusFilter('ALL');
+                setActiveTab('orders');
+                setNewOrderToast(null);
+              }}
+            >
+              View Order
+            </NbButton>
+            <NbButton size="sm" variant="secondary" onClick={() => setNewOrderToast(null)}>
+              Dismiss
+            </NbButton>
+          </div>
+        </aside>
+      )}
     </div>
     </div>
   );

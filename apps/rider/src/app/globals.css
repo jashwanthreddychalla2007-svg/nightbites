@@ -1,3 +1,33 @@
 @import "tailwindcss";
 @source "../../../../packages/web-ui/src";
 @import "@nightbite/design-tokens/tokens.css";
+
+.nb-rider-dark {
+  background-color: #0e1428;
+  color: #f4f5fa;
+}
+
+.nb-rider-dark .bg-white {
+  background-color: #161e38 !important;
+  color: #f4f5fa;
+}
+
+.nb-rider-dark .bg-\[\#F8F9FC\],
+.nb-rider-dark .bg-\[\#F4F5FA\] {
+  background-color: #1c2647 !important;
+  color: #e2e5f0;
+}
+
+.nb-rider-dark .border-\[\#E2E5F0\],
+.nb-rider-dark .border-\[\#F3F4F6\] {
+  border-color: #29355c !important;
+}
+
+.nb-rider-dark .text-\[\#141D38\] {
+  color: #f8f9fc !important;
+}
+
+.nb-rider-dark .text-\[\#475069\],
+.nb-rider-dark .text-\[\#646E88\] {
+  color: #a6b0cc !important;
+}

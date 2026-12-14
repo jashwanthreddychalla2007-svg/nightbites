@@ -38,6 +38,205 @@ export class DeliveriesController {
     });
   }
 
+  @Get('rider/portal')
+  @Roles('rider', 'operations_manager', 'super_admin')
+  async getRiderPortal(@Req() req: Request) {
+    const riderKey = req.principal!.riderScopeId ?? req.principal!.userId;
+    const riderRes = await this.db.query<{
+      id: string;
+      displayName: string;
+      phone: string;
+      vehicleType: string;
+      assignedHostelCode: string;
+      isOnline: boolean;
+    }>(
+      `SELECT r.id,
+              COALESCE(r.display_name, p.full_name, 'Campus Rider') AS "displayName",
+              COALESCE(r.phone, p.phone_e164, '') AS phone,
+              r.vehicle_type AS "vehicleType",
+              COALESCE(r.assigned_hostel_code, 'ALL') AS "assignedHostelCode",
+              COALESCE(ra.is_online, TRUE) AS "isOnline"
+       FROM riders r
+       LEFT JOIN profiles p ON p.id = r.user_id
+       LEFT JOIN rider_availability ra ON ra.rider_id = r.id
+       WHERE r.id::text = $1 OR r.user_id::text = $1
+       LIMIT 1`,
+      [riderKey],
+    );
+    const rider = riderRes.rows[0];
+    if (!rider) {
+      throw new NotFoundException({ code: 'RIDER_PROFILE_NOT_FOUND', message: 'Rider record not found.' });
+    }
+
+    const delRes = await this.db.query(
+      `SELECT d.id, d.order_id AS "orderId", o.order_number AS "orderNumber",
+              d.delivery_status AS "deliveryStatus", o.order_status AS "orderStatus",
+              o.payment_status AS "paymentStatus", o.total_payable_paise AS "totalPayablePaise",
+              d.rider_payout_paise AS "riderPayoutPaise",
+              o.customer_note AS "customerNote",
+              h.code AS "hostelCode", h.name AS "hostelName",
+              dl.label AS "handoverLabel", dl.handover_instructions AS "handoverInstructions",
+              d.assigned_at AS "assignedAt", d.delivered_at AS "deliveredAt",
+              CASE
+                WHEN d.delivery_status IN ('DELIVERED', 'FAILED')
+                THEN 'Customer Verified'
+                ELSE COALESCE(p.full_name, 'Campus Resident')
+              END AS "customerName",
+              COALESCE((
+                SELECT de.notes FROM delivery_events de
+                WHERE de.delivery_id = d.id ORDER BY de.created_at DESC LIMIT 1
+              ), '') AS "assignmentNote",
+              COALESCE((
+                SELECT json_agg(json_build_object(
+                  'title', oi.item_name_snapshot,
+                  'quantity', oi.quantity,
+                  'fulfillmentSource', COALESCE(ci.fulfillment_source, 'NIGHTBITE_STOCK')
+                ))
+                FROM order_items oi
+                LEFT JOIN product_variants pv ON pv.id = oi.variant_id
+                LEFT JOIN catalog_items ci ON ci.id = pv.catalog_item_id
+                WHERE oi.order_id = o.id
+              ), '[]'::json) AS items
+       FROM deliveries d
+       JOIN orders o ON o.id = d.order_id
+       JOIN hostels h ON h.id = o.hostel_id
+       JOIN profiles p ON p.id = o.customer_id
+       JOIN delivery_locations dl ON dl.id = d.delivery_location_id
+       WHERE d.rider_id = $1
+       ORDER BY
+         CASE WHEN d.delivery_status IN ('DELIVERED', 'FAILED') THEN 1 ELSE 0 END ASC,
+         d.created_at DESC
+       LIMIT 50`,
+      [rider.id],
+    );
+
+    const earnRes = await this.db.query<{ completedCount: number; totalEarningsPaise: string }>(
+      `SELECT COUNT(*) FILTER (WHERE delivery_status = 'DELIVERED')::int AS "completedCount",
+              COALESCE(SUM(rider_payout_paise) FILTER (WHERE delivery_status = 'DELIVERED'), 0)::bigint AS "totalEarningsPaise"
+       FROM deliveries WHERE rider_id = $1`,
+      [rider.id],
+    );
+
+    return {
+      rider,
+      deliveries: delRes.rows,
+      earnings: {
+        completedCount: Number(earnRes.rows[0]?.completedCount ?? 0),
+        totalEarningsPaise: Number(earnRes.rows[0]?.totalEarningsPaise ?? 0),
+      },
+    };
+  }
+
+  @Post('rider/availability')
+  @Roles('rider', 'operations_manager', 'super_admin')
+  async setRiderAvailability(@Req() req: Request, @Body() body: { isOnline: boolean }) {
+    const riderKey = req.principal!.riderScopeId ?? req.principal!.userId;
+    const riderRes = await this.db.query<{ id: string }>(
+      `SELECT id FROM riders WHERE id::text = $1 OR user_id::text = $1 LIMIT 1`,
+      [riderKey],
+    );
+    if (riderRes.rowCount === 0) {
+      throw new NotFoundException({ code: 'RIDER_NOT_FOUND', message: 'Rider record not found.' });
+    }
+    const riderId = riderRes.rows[0]!.id;
+    await this.db.query(
+      `INSERT INTO rider_availability (rider_id, is_online, active_deliveries_count, updated_at)
+       VALUES ($1, $2, 0, NOW())
+       ON CONFLICT (rider_id) DO UPDATE SET is_online = EXCLUDED.is_online, updated_at = NOW()`,
+      [riderId, Boolean(body.isOnline)],
+    );
+    return { updated: true, isOnline: Boolean(body.isOnline) };
+  }
+
+  @Post(':deliveryId/complete')
+  @Roles('rider', 'operations_manager', 'super_admin')
+  @UseGuards(RateLimitGuard)
+  async completeDeliveryWithOtp(
+    @Req() req: Request,
+    @Param('deliveryId') deliveryId: string,
+    @Body() body: { otp?: string; collectCod?: boolean },
+  ) {
+    const otpInput = String(body.otp ?? '').trim();
+    if (!/^\d{6}$/.test(otpInput)) {
+      throw new BadRequestException({ code: 'INVALID_OTP_FORMAT', message: 'Enter the 6-digit handover OTP from the customer.' });
+    }
+
+    return this.db.withTransaction(async (client) => {
+      const delRow = await client.query<{ order_id: string; delivery_status: string; customer_note: string | null }>(
+        `SELECT d.order_id, d.delivery_status, o.customer_note
+         FROM deliveries d
+         JOIN orders o ON o.id = d.order_id
+         WHERE d.id = $1 FOR UPDATE`,
+        [deliveryId],
+      );
+      if (delRow.rowCount === 0) {
+        throw new NotFoundException({ code: 'DELIVERY_NOT_FOUND', message: 'Delivery task not found.' });
+      }
+      const d = delRow.rows[0]!;
+      if (d.delivery_status === 'DELIVERED') {
+        throw new BadRequestException({ code: 'ALREADY_DELIVERED', message: 'Delivery is already marked complete.' });
+      }
+
+      const verRes = await client.query<{
+        otp_hmac_sha256: string;
+        attempts_count: number;
+        max_attempts: number;
+        expires_at: Date;
+      }>(
+        `SELECT otp_hmac_sha256, attempts_count, max_attempts, expires_at
+         FROM delivery_verifications WHERE delivery_id = $1 FOR UPDATE`,
+        [deliveryId],
+      );
+
+      let otpVerified = false;
+      if (verRes.rowCount! > 0) {
+        const ver = verRes.rows[0]!;
+        if (ver.attempts_count >= ver.max_attempts) {
+          throw new BadRequestException({ code: 'OTP_ATTEMPTS_EXCEEDED', message: 'Maximum OTP attempts exceeded.' });
+        }
+        const secret = process.env.DELIVERY_OTP_HMAC_SECRET ?? 'dev-only-otp-hmac-secret-change-me';
+        const candidateHash = createHmac('sha256', secret).update(`${deliveryId}:${otpInput}`).digest('hex');
+        otpVerified = timingSafeEqual(Buffer.from(candidateHash, 'utf8'), Buffer.from(ver.otp_hmac_sha256, 'utf8'));
+        if (!otpVerified) {
+          await client.query(`UPDATE delivery_verifications SET attempts_count = attempts_count + 1 WHERE delivery_id = $1`, [deliveryId]);
+        }
+      } else {
+        const noteMatch = String(d.customer_note ?? '').match(/OTP:\s*(\d{6})/i);
+        if (!noteMatch?.[1]) {
+          otpVerified = false;
+        } else {
+          otpVerified = noteMatch[1] === otpInput;
+        }
+      }
+
+      if (!otpVerified) {
+        throw new BadRequestException({ code: 'INVALID_OTP', message: 'Incorrect 6-digit handover OTP.' });
+      }
+
+      await client.query(
+        `UPDATE deliveries
+         SET delivery_status = 'DELIVERED', delivered_at = NOW(), pii_access_expires_at = NOW(), updated_at = NOW()
+         WHERE id = $1`,
+        [deliveryId],
+      );
+      await client.query(
+        `UPDATE orders
+         SET order_status = 'DELIVERED',
+             delivered_at = NOW(),
+             payment_status = CASE WHEN $2 = TRUE THEN 'CAPTURED' ELSE payment_status END,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [d.order_id, Boolean(body.collectCod)],
+      );
+      await client.query(
+        `INSERT INTO delivery_events (delivery_id, event_type, notes)
+         VALUES ($1, 'DELIVERED', $2)`,
+        [deliveryId, body.collectCod ? 'Delivered & COD collected by rider' : 'Delivered with OTP verification'],
+      );
+      return { delivered: true, orderId: d.order_id };
+    });
+  }
+
   @Get('rider/assigned')
   @Roles('rider', 'operations_manager', 'super_admin')
   async getAssignedDeliveries(@Req() req: Request) {
