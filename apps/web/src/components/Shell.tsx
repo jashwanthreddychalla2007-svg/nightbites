@@ -18,6 +18,8 @@ import {
   Check,
   Heart,
   AlertTriangle,
+  LogOut,
+  ShieldAlert,
 } from 'lucide-react';
 import { NbButton } from '@nightbite/web-ui';
 import { rankProductsByMerchandising, selectCartCrossSellRecommendations } from '@nightbite/business-rules';
@@ -69,7 +71,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
     setRoomAddress,
     isHydrated,
     isProfileComplete,
+    sessionExpired,
     customerSession,
+    signOutCustomer,
     orders,
     cartItems,
     pricing,
@@ -97,10 +101,29 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [apiSearchIds, setApiSearchIds] = useState<string[]>([]);
   const [locationModalOpen, setLocationModalOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [draftHostelId, setDraftHostelId] = useState(selectedHostel.hostelId);
   const [draftBlockCode, setDraftBlockCode] = useState(roomAddress.blockCode);
   const [draftRoomNo, setDraftRoomNo] = useState(roomAddress.roomNumber);
   const [draftPref, setDraftPref] = useState(roomAddress.dropPreference);
+
+  React.useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-nb-account-menu="true"]')) return;
+      setAccountMenuOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAccountMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [accountMenuOpen]);
 
   const activeLiveOrder = orders.find(
     (o) => !['DELIVERED', 'CANCELLED', 'FAILED_REFUNDED'].includes(o.status),
@@ -309,15 +332,72 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </>
             )}
 
-            <Link
-              href="/dashboard"
-              className="inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#E2E5F0] bg-white px-3 text-xs font-bold text-[#141D38] hover:bg-[#F4F5FA]"
-            >
-              <User className="h-3.5 w-3.5 text-[#475069]" aria-hidden="true" />
-              <span className="max-w-[80px] truncate">
-                {customerSession.fullName.split(' ')[0] || 'Account'}
-              </span>
-            </Link>
+            <div className="relative" data-nb-account-menu="true">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={accountMenuOpen}
+                onClick={() => setAccountMenuOpen((o) => !o)}
+                className="inline-flex h-[38px] items-center gap-1.5 rounded-xl border border-[#E2E5F0] bg-white px-3 text-xs font-bold text-[#141D38] hover:bg-[#F4F5FA] cursor-pointer"
+              >
+                <User className="h-3.5 w-3.5 text-[#475069]" aria-hidden="true" />
+                <span className="max-w-[80px] truncate">
+                  {customerSession.fullName.split(' ')[0] || 'Account'}
+                </span>
+                <ChevronDown className={`h-3.5 w-3.5 text-[#646E88] transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {accountMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Account menu"
+                  className="absolute right-0 top-full mt-1.5 w-60 rounded-2xl border border-[#E2E5F0] bg-white p-2 shadow-xl z-50 text-xs space-y-1"
+                >
+                  <div className="rounded-xl bg-[#F8F9FC] px-3 py-2 border border-[#E2E5F0]/70">
+                    <p className="font-extrabold text-[#141D38] truncate">{customerSession.fullName || 'Campus Resident'}</p>
+                    <p className="text-[11px] text-[#646E88] truncate">{customerSession.email || customerSession.phone}</p>
+                  </div>
+                  <Link
+                    href="/dashboard"
+                    role="menuitem"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-xl px-3 py-2 font-bold text-[#141D38] hover:bg-[#F4F5FA]"
+                  >
+                    <Home className="h-3.5 w-3.5 text-[#4B3ED4]" /> Customer Dashboard
+                  </Link>
+                  <Link
+                    href="/orders"
+                    role="menuitem"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-xl px-3 py-2 font-bold text-[#141D38] hover:bg-[#F4F5FA]"
+                  >
+                    <Package className="h-3.5 w-3.5 text-[#4B3ED4]" /> Orders &amp; Tracking
+                  </Link>
+                  <Link
+                    href="/account"
+                    role="menuitem"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-xl px-3 py-2 font-bold text-[#141D38] hover:bg-[#F4F5FA]"
+                  >
+                    <User className="h-3.5 w-3.5 text-[#4B3ED4]" /> Account &amp; Privacy
+                  </Link>
+                  <div className="border-t border-[#F3F4F6] pt-1">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        signOutCustomer();
+                        router.push('/login');
+                      }}
+                      className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left font-extrabold text-[#DC2626] hover:bg-[#FEF2F2] cursor-pointer"
+                    >
+                      <LogOut className="h-3.5 w-3.5" /> Log Out Account
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
@@ -683,6 +763,56 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </Link>
           );
         })()}
+
+      {sessionExpired && !isAuthMinimal && isHydrated && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Session Expired"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#141D38]/60 backdrop-blur-xs p-4"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-[#E2E5F0] bg-white p-6 sm:p-7 space-y-5 shadow-2xl text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FEF2F2] border border-[#FECACA]">
+              <ShieldAlert className="h-6 w-6 text-[#DC2626]" />
+            </div>
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#92400E]">
+                Session Timed Out
+              </span>
+              <h2 className="font-display text-xl font-black text-[#141D38]">Session Expired — Please Re-login</h2>
+              <p className="text-xs text-[#475069] leading-relaxed">
+                Your login session expired for security. Your bag ({totalQty} item{totalQty === 1 ? '' : 's'}) and hostel delivery details are safely saved.
+              </p>
+            </div>
+            <div className="space-y-2.5">
+              <NbButton
+                type="button"
+                size="lg"
+                className="w-full"
+                onClick={() => {
+                  try {
+                    sessionStorage.setItem('nb_relogin_preserve', '1');
+                  } catch { /* ignore */ }
+                  const targetNext = pathname && pathname !== '/login' ? pathname : '/';
+                  router.push(`/login?expired=1&next=${encodeURIComponent(targetNext)}`);
+                }}
+              >
+                Re-login with Google →
+              </NbButton>
+              <button
+                type="button"
+                onClick={() => {
+                  signOutCustomer();
+                  router.push('/login');
+                }}
+                className="w-full rounded-xl border border-[#E2E5F0] bg-[#F8F9FC] py-2.5 text-xs font-bold text-[#646E88] hover:text-[#DC2626] hover:border-[#FECACA] cursor-pointer transition-colors"
+              >
+                Log Out Completely &amp; Switch Account
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && (() => {
         const isWarn =

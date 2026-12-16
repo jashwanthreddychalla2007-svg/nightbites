@@ -2,10 +2,12 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ChefHat,
   Clock,
   Heart,
+  LogOut,
   MapPin,
   Package,
   RefreshCw,
@@ -22,10 +24,12 @@ import { getCustomerOrderStatusMeta } from '@/lib/orderStatus';
 import { PILOT_CAMPUS } from '@/data/catalog';
 
 export default function CustomerDashboardPage() {
+  const router = useRouter();
   const {
     catalog,
     roomAddress,
     customerSession,
+    signOutCustomer,
     cartItems,
     pricing,
     orders,
@@ -59,6 +63,16 @@ export default function CustomerDashboardPage() {
           <Link href="/snacks"><NbButton size="sm"><Package className="h-3.5 w-3.5" /> Our Snacks</NbButton></Link>
           <Link href="/fresh-meals"><NbButton size="sm" variant="accent"><ChefHat className="h-3.5 w-3.5" /> Canteen Meals</NbButton></Link>
           <Link href="/account"><NbButton size="sm" variant="secondary"><User className="h-3.5 w-3.5" /> Account</NbButton></Link>
+          <NbButton
+            size="sm"
+            variant="danger"
+            onClick={() => {
+              signOutCustomer();
+              router.push('/login');
+            }}
+          >
+            <LogOut className="h-3.5 w-3.5" /> Log Out
+          </NbButton>
         </div>
       </header>
       {activeOrder && (() => {

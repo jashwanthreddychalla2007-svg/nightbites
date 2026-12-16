@@ -541,15 +541,29 @@ export class AuthController {
     return { accepted: true, message: 'If an account matches that email, recovery instructions have been dispatched.' };
   }
 
+  @Post('logout')
+  logout(@Res({ passthrough: true }) res: Response) {
+    res.clearCookie('nb_access_token', {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+    });
+    return { loggedOut: true };
+  }
+
   @Post('logout-all')
   @UseGuards(AuthGuard)
   async logoutAll(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     res.clearCookie('nb_access_token', { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' });
-    await this.db.query(
-      `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id)
-       VALUES ($1::uuid, 'AUTH_LOGOUT_ALL', 'profile', $2, $3)`,
-      [req.principal!.userId, String(req.principal!.userId), (req.headers['x-correlation-id'] as string) ?? 'none'],
-    );
+    const rawUserId = String(req.principal!.userId ?? '');
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawUserId);
+    if (isUuid) {
+      await this.db.query(
+        `INSERT INTO audit_logs (actor_id, action, resource_type, resource_id, correlation_id)
+         VALUES ($1::uuid, 'AUTH_LOGOUT_ALL', 'profile', $2, $3)`,
+        [rawUserId, rawUserId, (req.headers['x-correlation-id'] as string) ?? 'none'],
+      );
+    }
     return { revoked: true };
   }
 

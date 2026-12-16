@@ -49,7 +49,7 @@ import {
   DEFAULT_PILOT_ASSUMPTIONS,
   evaluateWeeklyStoreStatus,
 } from '@nightbite/business-rules';
-import { NightbiteApiClient } from '@nightbite/api-client';
+import { isJwtTokenExpired, isSessionExpiredError, NightbiteApiClient } from '@nightbite/api-client';
 import { formatHostelRoomAddress, formatInrPaise } from '@nightbite/localization';
 import { NbButton } from '@nightbite/web-ui';
 import type {
@@ -563,7 +563,7 @@ export default function AdminPortalPage() {
 
   const handleApiError = (context: string, err: unknown) => {
     const msg = err instanceof Error ? err.message : 'Request failed';
-    if (/Authentication is required|Session has expired|Invalid token|token signature/i.test(msg)) {
+    if (isSessionExpiredError(err)) {
       setAdminToken('');
       setAuthorized(false);
       setAuthError('Your admin backend session is missing or expired. Sign in again with an authorized Google Admin account or Staff Access Key to save changes.');
@@ -999,7 +999,11 @@ export default function AdminPortalPage() {
           );
         }
       })
-      .catch(() => { /* handled via session guard */ });
+      .catch((err) => {
+        if (active && isSessionExpiredError(err)) {
+          handleApiError('Session verification', err);
+        }
+      });
     return () => {
       active = false;
     };
@@ -1044,7 +1048,11 @@ export default function AdminPortalPage() {
           }
           seenOrderIdsRef.current = new Set(mapped.map((o) => o.orderId));
         })
-        .catch(() => { /* ignore background poll failures */ });
+        .catch((err) => {
+          if (isSessionExpiredError(err)) {
+            handleApiError('Session verification', err);
+          }
+        });
     }, pollIntervalSec * 1000);
     return () => clearInterval(timer);
   }, [authorized, apiConnected, pollIntervalSec, soundAlertsEnabled, apiClient, scopedHostelId]);
@@ -1381,6 +1389,7 @@ export default function AdminPortalPage() {
             size="sm"
             variant="secondary"
             onClick={() => {
+              void apiClient.logout().catch(() => { /* ignore */ });
               setAuthorized(false);
               setAdminToken('');
               setAdminPasscode('');
@@ -1390,7 +1399,7 @@ export default function AdminPortalPage() {
               } catch { /* ignore */ }
             }}
           >
-            <Lock className="h-3.5 w-3.5" /> Lock
+            <Lock className="h-3.5 w-3.5" /> Log Out
           </NbButton>
         </div>
       </header>

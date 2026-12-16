@@ -25,7 +25,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { NightbiteApiClient } from '@nightbite/api-client';
+import { isJwtTokenExpired, isSessionExpiredError, NightbiteApiClient } from '@nightbite/api-client';
 import { formatHostelRoomAddress, formatInrPaise } from '@nightbite/localization';
 import { NbButton } from '@nightbite/web-ui';
 
@@ -173,7 +173,10 @@ export default function RiderPortalPage() {
       const savedSession = sessionStorage.getItem('nb_rider_session_v1');
       if (savedSession) {
         const parsed = JSON.parse(savedSession) as { token?: string; rider?: RiderProfile };
-        if (parsed.token && parsed.rider) {
+        if (parsed.token && isJwtTokenExpired(parsed.token)) {
+          try { sessionStorage.removeItem('nb_rider_session_v1'); } catch { /* ignore */ }
+          setAuthError('Your rider session has expired. Please sign in again.');
+        } else if (parsed.token && parsed.rider) {
           setToken(parsed.token);
           setRider(parsed.rider);
         }
@@ -189,6 +192,13 @@ export default function RiderPortalPage() {
       }
     } catch { /* ignore */ }
     if (!token) return;
+    if (isJwtTokenExpired(token)) {
+      setToken('');
+      setRider(null);
+      setAuthError('Your rider session has expired. Please sign in again.');
+      try { sessionStorage.removeItem('nb_rider_session_v1'); } catch { /* ignore */ }
+      return;
+    }
     try {
       const res = await apiClient.getRiderPortal();
       setRider(res.rider);
@@ -237,10 +247,10 @@ export default function RiderPortalPage() {
       }
       seenDeliveryIdsRef.current = new Set(res.deliveries.map((d) => d.id));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to sync rider queue';
-      if (/Authentication is required|expired|Invalid token/i.test(msg)) {
+      if (isSessionExpiredError(err)) {
         setToken('');
         setRider(null);
+        setAuthError('Your rider session has expired. Please sign in again.');
         try { sessionStorage.removeItem('nb_rider_session_v1'); } catch { /* ignore */ }
       }
     }
@@ -289,12 +299,14 @@ export default function RiderPortalPage() {
   };
 
   const handleSignOut = () => {
+    void apiClient.logout().catch(() => { /* ignore */ });
     setToken('');
     setRider(null);
     setDeliveries([]);
     setNotifications([]);
     seenDeliveryIdsRef.current = null;
     setActionNotice(null);
+    setAuthError(null);
     try { sessionStorage.removeItem('nb_rider_session_v1'); } catch { /* ignore */ }
   };
 

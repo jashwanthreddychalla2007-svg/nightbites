@@ -28,9 +28,10 @@ function GoogleLoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextParam = searchParams.get('next');
+  const expiredParam = searchParams.get('expired') === '1';
   const nextPath = nextParam || '/';
 
-  const { hostels, roomAddress, customerSession, isProfileComplete, siteMedia, signInCustomer, signOutCustomer } = useStore();
+  const { hostels, roomAddress, customerSession, isProfileComplete, sessionExpired, siteMedia, signInCustomer, signOutCustomer } = useStore();
   const activeHostels = hostels.filter((h) => h.isServiceable !== false);
 
   const [fullName, setFullName] = useState(customerSession.fullName || '');
@@ -89,10 +90,24 @@ function GoogleLoginContent() {
     setOauthError(null);
     setGoogleEmail(emailClaim);
     setFullName(nameClaim);
-    setHostelId('');
-    setBlockCode('');
-    setRoomNumber('');
-    setDropPreference('');
+    const shouldPreserve =
+      typeof window !== 'undefined' &&
+      sessionStorage.getItem('nb_relogin_preserve') === '1' &&
+      (!customerSession.email || customerSession.email.toLowerCase() === emailClaim.toLowerCase());
+    if (shouldPreserve && roomAddress.hostelId && roomAddress.blockCode && roomAddress.roomNumber.trim()) {
+      setHostelId(roomAddress.hostelId);
+      setBlockCode(roomAddress.blockCode);
+      setRoomNumber(roomAddress.roomNumber);
+      setDropPreference(roomAddress.dropPreference || 'ROOM_DOOR');
+      if (customerSession.phone) {
+        setPhoneNumber(customerSession.phone.replace(/^\+91/, ''));
+      }
+    } else {
+      setHostelId('');
+      setBlockCode('');
+      setRoomNumber('');
+      setDropPreference('');
+    }
     setOauthVerified(true);
 
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -103,9 +118,11 @@ function GoogleLoginContent() {
         if (authRes.accessToken) {
           setVerifiedAccessToken(authRes.accessToken);
         }
-      } catch { /* ignore */ }
+      } catch (err) {
+        setOauthError(err instanceof Error ? err.message : 'Unable to verify Google login with server. Please try again.');
+      }
     }
-  }, []);
+  }, [customerSession.email, customerSession.phone, roomAddress.blockCode, roomAddress.dropPreference, roomAddress.hostelId, roomAddress.roomNumber]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -182,7 +199,10 @@ function GoogleLoginContent() {
     };
 
     const storedNext = (typeof window !== 'undefined' && sessionStorage.getItem('nb_post_login_next')) || nextPath;
-    if (typeof window !== 'undefined') sessionStorage.removeItem('nb_post_login_next');
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem('nb_post_login_next');
+      sessionStorage.removeItem('nb_relogin_preserve');
+    }
 
     setEditingDetails(false);
     signInCustomer(
@@ -198,7 +218,7 @@ function GoogleLoginContent() {
     router.push(storedNext);
   };
 
-  if (customerSession.isSignedIn && isProfileComplete && !editingDetails) {
+  if (customerSession.isSignedIn && isProfileComplete && !editingDetails && !sessionExpired && !expiredParam) {
     return (
       <div className="mx-auto max-w-md px-4 py-12">
         <div className="rounded-3xl border border-[#E2E5F0] bg-white p-7 space-y-5 shadow-sm text-center">
@@ -293,6 +313,16 @@ function GoogleLoginContent() {
           </p>
         </div>
 
+        {(expiredParam || sessionExpired) && !oauthVerified && (
+          <div role="alert" className="flex items-start gap-2.5 rounded-2xl border border-[#FDE68A] bg-[#FEFCE8] p-3.5 text-xs font-bold text-[#92400E]">
+            <RefreshCw className="h-4 w-4 shrink-0 mt-0.5 text-[#B45309]" />
+            <div className="space-y-1">
+              <p className="font-extrabold text-[#B45309]">Session Expired — Re-login Required</p>
+              <p>Your previous session expired. Sign in again to continue — your cart and hostel room details are saved.</p>
+            </div>
+          </div>
+        )}
+
         {oauthError && (
           <div role="alert" className="flex items-start gap-2.5 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-xs font-bold text-[#DC2626]">
             <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
@@ -360,10 +390,22 @@ function GoogleLoginContent() {
                         setGoogleEmail(res.user.email);
                         setFullName(res.user.fullName);
                         setVerifiedAccessToken(res.accessToken);
-                        setHostelId('');
-                        setBlockCode('');
-                        setRoomNumber('');
-                        setDropPreference('');
+                        const shouldPreserve =
+                          typeof window !== 'undefined' &&
+                          sessionStorage.getItem('nb_relogin_preserve') === '1' &&
+                          (!customerSession.email || customerSession.email.toLowerCase() === res.user.email.toLowerCase());
+                        if (shouldPreserve && roomAddress.hostelId && roomAddress.blockCode && roomAddress.roomNumber.trim()) {
+                          setHostelId(roomAddress.hostelId);
+                          setBlockCode(roomAddress.blockCode);
+                          setRoomNumber(roomAddress.roomNumber);
+                          setDropPreference(roomAddress.dropPreference || 'ROOM_DOOR');
+                          if (customerSession.phone) setPhoneNumber(customerSession.phone.replace(/^\+91/, ''));
+                        } else {
+                          setHostelId('');
+                          setBlockCode('');
+                          setRoomNumber('');
+                          setDropPreference('');
+                        }
                         setOauthVerified(true);
                       } catch (err) {
                         setOauthError(err instanceof Error ? err.message : 'Demo customer sign-in failed.');

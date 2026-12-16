@@ -13,6 +13,47 @@ import type {
   WeeklyOperatingDay,
 } from '@nightbite/domain-types';
 
+export class NightbiteApiError extends Error {
+  readonly status: number;
+  readonly code?: string | undefined;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'NightbiteApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function isSessionExpiredError(err: unknown): boolean {
+  if (err instanceof NightbiteApiError) {
+    if (err.status === 401) return true;
+    if (err.code && ['TOKEN_EXPIRED', 'INVALID_TOKEN', 'AUTH_REQUIRED'].includes(err.code)) {
+      return true;
+    }
+  }
+  const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+  return /Session has expired|Authentication is required|Invalid token|Malformed authentication token|token signature|jwt expired/i.test(
+    msg,
+  );
+}
+
+export function isJwtTokenExpired(token: string | null | undefined, skewMs = 5000): boolean {
+  if (!token || typeof token !== 'string') return false;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3 || !parts[1]) return true;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const jsonText = new TextDecoder().decode(Uint8Array.from(atob(padded), (c) => c.charCodeAt(0)));
+    const payload = JSON.parse(jsonText) as { exp?: number };
+    if (typeof payload.exp !== 'number') return false;
+    return payload.exp * 1000 <= Date.now() + skewMs;
+  } catch {
+    return true;
+  }
+}
+
 export interface NightbiteClientOptions {
   baseUrl: string;
   getToken?: () => Promise<string | null> | string | null;
@@ -33,14 +74,26 @@ export class NightbiteApiClient {
       credentials: 'include',
     });
     if (!res.ok) {
-      const errBody = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
-      throw new Error(errBody?.error?.message ?? `HTTP_${res.status}`);
+      const errBody = (await res.json().catch(() => null)) as
+        | { error?: { code?: string; message?: string }; message?: string; code?: string }
+        | null;
+      const msg = errBody?.error?.message ?? errBody?.message ?? `HTTP_${res.status}`;
+      const code = errBody?.error?.code ?? errBody?.code;
+      throw new NightbiteApiError(msg, res.status, code);
     }
     return (await res.json()) as T;
   }
 
   getCampuses() {
     return this.request<{ campuses: CampusLocationSummary[] }>('/campuses');
+  }
+
+  logout() {
+    return this.request<{ loggedOut: boolean }>('/auth/logout', { method: 'POST' });
+  }
+
+  logoutAll() {
+    return this.request<{ revoked: boolean }>('/auth/logout-all', { method: 'POST' });
   }
 
   getHostels(campusId?: string) {

@@ -11,7 +11,7 @@ import {
   validateUnifiedCartSources,
   type CouponRuleInput,
 } from '@nightbite/business-rules';
-import { NightbiteApiClient } from '@nightbite/api-client';
+import { isJwtTokenExpired, isSessionExpiredError, NightbiteApiClient } from '@nightbite/api-client';
 import { formatHostelRoomAddress } from '@nightbite/localization';
 import type {
   AdminBannerView,
@@ -262,12 +262,14 @@ interface StoreContextValue {
   setRoomAddress: (next: CustomerRoomAddress) => void;
   isHydrated: boolean;
   isProfileComplete: boolean;
+  sessionExpired: boolean;
+  handleSessionExpired: () => void;
   customerSession: CustomerSessionState;
   signInCustomer: (
     session: Omit<CustomerSessionState, 'isSignedIn'>,
     address: CustomerRoomAddress,
   ) => void;
-  signOutCustomer: () => void;
+  signOutCustomer: (opts?: { revokeAll?: boolean }) => void;
   storeConfig: StoreConfigState;
   banners: AdminBannerView[];
   categories: AdminCategoryView[];
@@ -339,6 +341,15 @@ const CONFIG_STORAGE_KEY = 'nb_store_config_v1';
 const AUDIT_STORAGE_KEY = 'nb_admin_audit_v1';
 const TICKETS_STORAGE_KEY = 'nb_support_tickets_v1';
 
+const DEFAULT_ROOM_ADDRESS: CustomerRoomAddress = {
+  hostelId: PILOT_HOSTELS[0]!.hostelId,
+  hostelCode: PILOT_HOSTELS[0]!.hostelCode,
+  hostelName: PILOT_HOSTELS[0]!.hostelName,
+  blockCode: PILOT_HOSTELS[0]!.blocks?.[0]?.code ?? 'A',
+  roomNumber: '',
+  dropPreference: 'ROOM_DOOR',
+};
+
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [theme] = useState<ThemeMode>('modern');
   const [locale, setLocaleState] = useState<SupportedLocale>('en-IN');
@@ -346,15 +357,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [apiConnected, setApiConnected] = useState(false);
   const [catalog, setCatalog] = useState<CatalogProductView[]>(SYNTHETIC_DEMO_CATALOG);
   const [hostels, setHostels] = useState<HostelDeliveryPoint[]>(PILOT_HOSTELS);
-  const [roomAddress, setRoomAddressState] = useState<CustomerRoomAddress>({
-    hostelId: PILOT_HOSTELS[0]!.hostelId,
-    hostelCode: PILOT_HOSTELS[0]!.hostelCode,
-    hostelName: PILOT_HOSTELS[0]!.hostelName,
-    blockCode: PILOT_HOSTELS[0]!.blocks?.[0]?.code ?? 'A',
-    roomNumber: '',
-    dropPreference: 'ROOM_DOOR',
-  });
+  const [roomAddress, setRoomAddressState] = useState<CustomerRoomAddress>(DEFAULT_ROOM_ADDRESS);
   const [customerSession, setCustomerSession] = useState<CustomerSessionState>(DEFAULT_CUSTOMER_SESSION);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const sessionExpiredRef = useRef(false);
   const [storeConfig, setStoreConfig] = useState<StoreConfigState>(DEFAULT_STORE_CONFIG);
   const [banners, setBanners] = useState<AdminBannerView[]>([]);
   const [categories, setCategories] = useState<AdminCategoryView[]>(
@@ -419,6 +425,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const roomAddressRef = useRef<CustomerRoomAddress>(roomAddress);
   roomAddressRef.current = roomAddress;
   const seenOrderStatesRef = useRef<Map<string, { status: CustomerOrderStatus; rider?: string | undefined }> | null>(null);
+
+  const handleSessionExpired = useCallback(() => {
+    customerTokenRef.current = '';
+    try {
+      localStorage.removeItem('nb_customer_token_v1');
+      const rawSess = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (rawSess) {
+        const parsed = JSON.parse(rawSess) as CustomerSessionState;
+        if (parsed.accessToken) {
+          const { accessToken: _removed, ...rest } = parsed;
+          localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(rest));
+        }
+      }
+    } catch { /* ignore */ }
+    setCustomerSession((prev) => {
+      if (!prev.accessToken) return prev;
+      const { accessToken: _removed, ...rest } = prev;
+      return rest;
+    });
+    if (!sessionExpiredRef.current) {
+      sessionExpiredRef.current = true;
+      setSessionExpired(true);
+      setToast('Your session has expired. Please sign in again to continue.');
+    }
+  }, [setToast]);
 
   const apiClient = useMemo(
     () =>
@@ -668,11 +699,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }));
       }
 
+      if (customerTokenRef.current && isJwtTokenExpired(customerTokenRef.current)) {
+        handleSessionExpired();
+        return;
+      }
+
       if (customerTokenRef.current) {
+        const handlePollErr = (err: unknown) => {
+          if (isSessionExpiredError(err)) handleSessionExpired();
+          return null;
+        };
         const [ordRes, tktRes, favRes] = await Promise.all([
-          apiClient.getMyOrders().catch(() => null),
-          apiClient.getMySupportTickets().catch(() => null),
-          apiClient.getFavorites().catch(() => null),
+          apiClient.getMyOrders().catch(handlePollErr),
+          apiClient.getMySupportTickets().catch(handlePollErr),
+          apiClient.getFavorites().catch(handlePollErr),
         ]);
         if (favRes && Array.isArray(favRes.favorites)) {
           setFavorites(favRes.favorites.map((f) => String(f.id)));
@@ -711,7 +751,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch {
       setApiConnected(false);
     }
-  }, [apiClient, mapBackendOrder, applyOrdersSnapshot]);
+  }, [apiClient, mapBackendOrder, applyOrdersSnapshot, handleSessionExpired]);
 
   useEffect(() => {
     const loadFromStorage = () => {
@@ -745,18 +785,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setRoomAddressState(parsedRoom);
         }
       } catch { /* ignore */ }
+      let restoredSession: CustomerSessionState | null = null;
+      let restoredToken = '';
       try {
         const savedSession = localStorage.getItem(SESSION_STORAGE_KEY);
         if (savedSession) {
           const parsedSess = JSON.parse(savedSession) as CustomerSessionState;
-          setCustomerSession(parsedSess);
-          if (parsedSess.accessToken) customerTokenRef.current = parsedSess.accessToken;
+          restoredSession = parsedSess;
+          if (parsedSess.accessToken) restoredToken = parsedSess.accessToken;
         }
       } catch { /* ignore */ }
       try {
         const savedToken = localStorage.getItem('nb_customer_token_v1');
-        if (savedToken && !customerTokenRef.current) customerTokenRef.current = savedToken;
+        if (savedToken && !restoredToken) restoredToken = savedToken;
       } catch { /* ignore */ }
+      if (restoredToken && isJwtTokenExpired(restoredToken)) {
+        customerTokenRef.current = '';
+        try {
+          localStorage.removeItem('nb_customer_token_v1');
+          if (restoredSession?.accessToken) {
+            const { accessToken: _removed, ...rest } = restoredSession;
+            restoredSession = rest;
+            localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(rest));
+          }
+        } catch { /* ignore */ }
+        if (restoredSession) setCustomerSession(restoredSession);
+        if (restoredSession?.isSignedIn) {
+          sessionExpiredRef.current = true;
+          setSessionExpired(true);
+        }
+      } else {
+        if (restoredSession) setCustomerSession(restoredSession);
+        if (restoredToken) customerTokenRef.current = restoredToken;
+      }
       try {
         const savedConfig = localStorage.getItem(CONFIG_STORAGE_KEY);
         if (savedConfig) {
@@ -863,6 +924,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!hasActiveOrders || !customerTokenRef.current) return;
     let cancelled = false;
     const pollOrders = async () => {
+      if (customerTokenRef.current && isJwtTokenExpired(customerTokenRef.current)) {
+        handleSessionExpired();
+        return;
+      }
       try {
         const ordRes = await apiClient.getMyOrders();
         if (cancelled || !ordRes || !Array.isArray(ordRes.orders)) return;
@@ -875,7 +940,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           mapBackendOrder(o, storedSess.fullName || 'Campus Resident', storedSess.email || storedSess.phone || 'Verified Session'),
         );
         applyOrdersSnapshot(mapped);
-      } catch { /* ignore transient poll failure */ }
+      } catch (err) {
+        if (isSessionExpiredError(err)) handleSessionExpired();
+      }
     };
     const fastTimer = setInterval(() => {
       void pollOrders();
@@ -884,7 +951,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
       clearInterval(fastTimer);
     };
-  }, [hasActiveOrders, apiClient, mapBackendOrder, applyOrdersSnapshot]);
+  }, [hasActiveOrders, apiClient, mapBackendOrder, applyOrdersSnapshot, handleSessionExpired]);
 
   const selectedHostel = useMemo(() => {
     return (
@@ -932,6 +999,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       customerTokenRef.current = session.accessToken;
       try { localStorage.setItem('nb_customer_token_v1', session.accessToken); } catch { /* ignore */ }
     }
+    sessionExpiredRef.current = false;
+    setSessionExpired(false);
     setCustomerSession(fullSession);
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(fullSession));
     setRoomAddress(address);
@@ -959,13 +1028,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     );
   }, [customerSession.isSignedIn, customerSession.fullName, customerSession.phone, roomAddress]);
 
-  const signOutCustomer = () => {
+  const signOutCustomer: StoreContextValue['signOutCustomer'] = (opts) => {
+    const hadToken = Boolean(customerTokenRef.current);
+    if (opts?.revokeAll && hadToken) {
+      void apiClient.logoutAll().catch(() => { /* ignore */ });
+    } else {
+      void apiClient.logout().catch(() => { /* ignore */ });
+    }
     customerTokenRef.current = '';
+    sessionExpiredRef.current = false;
+    setSessionExpired(false);
     seenOrderStatesRef.current = null;
     setCustomerSession(DEFAULT_CUSTOMER_SESSION);
-    localStorage.removeItem(SESSION_STORAGE_KEY);
-    localStorage.removeItem('nb_customer_token_v1');
-    setToast('Signed out');
+    setOrders([]);
+    setFavorites([]);
+    setAppliedCoupon(null);
+    roomAddressRef.current = DEFAULT_ROOM_ADDRESS;
+    setRoomAddressState(DEFAULT_ROOM_ADDRESS);
+    try {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      localStorage.removeItem('nb_customer_token_v1');
+      localStorage.removeItem(ORDERS_STORAGE_KEY);
+      localStorage.removeItem('nb_test_orders_v1');
+      localStorage.removeItem(ROOM_STORAGE_KEY);
+      sessionStorage.removeItem('nb_post_login_next');
+      sessionStorage.removeItem('nb_relogin_preserve');
+    } catch { /* ignore */ }
+    setToast(opts?.revokeAll ? 'Logged out from all devices safely.' : 'Logged out safely.');
   };
 
   const persistCatalog = (next: CatalogProductView[]) => {
@@ -1378,7 +1467,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setToast(exists ? 'Removed from favorites' : 'Saved to favorites');
     if (apiConnected && customerTokenRef.current) {
       const req = exists ? apiClient.removeFavorite(productId) : apiClient.addFavorite(productId);
-      void req.catch(() => { /* fallback stays synced locally */ });
+      void req.catch((err) => {
+        if (isSessionExpiredError(err)) handleSessionExpired();
+      });
     }
   };
 
@@ -1396,30 +1487,66 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const submitOrderReview = async (orderId: string, rating: number, comment?: string) => {
-    const res = await apiClient.submitOrderReview(orderId, { rating, ...(comment?.trim() ? { comment: comment.trim() } : {}) });
-    setToast('Thank you for rating your order!');
-    void syncFromBackend();
-    return res;
+    try {
+      const res = await apiClient.submitOrderReview(orderId, { rating, ...(comment?.trim() ? { comment: comment.trim() } : {}) });
+      setToast('Thank you for rating your order!');
+      void syncFromBackend();
+      return res;
+    } catch (err) {
+      if (isSessionExpiredError(err)) handleSessionExpired();
+      throw err;
+    }
   };
 
-  const createPaymentIntent = useCallback((orderId: string) => apiClient.createPaymentIntent(orderId), [apiClient]);
+  const createPaymentIntent = useCallback(
+    async (orderId: string) => {
+      try {
+        return await apiClient.createPaymentIntent(orderId);
+      } catch (err) {
+        if (isSessionExpiredError(err)) handleSessionExpired();
+        throw err;
+      }
+    },
+    [apiClient, handleSessionExpired],
+  );
   const verifyPaymentSignature = useCallback(
-    (body: { orderId: string; razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string }) =>
-      apiClient.verifyPaymentSignature(body),
-    [apiClient],
+    async (body: { orderId: string; razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string }) => {
+      try {
+        return await apiClient.verifyPaymentSignature(body);
+      } catch (err) {
+        if (isSessionExpiredError(err)) handleSessionExpired();
+        throw err;
+      }
+    },
+    [apiClient, handleSessionExpired],
   );
   const switchOrderToCod = useCallback(
     async (orderId: string) => {
-      const res = await apiClient.switchOrderToCod(orderId);
-      setOrders((prev) =>
-        prev.map((o) => (o.orderId === orderId ? { ...o, status: 'CONFIRMED', paymentMethod: 'COD' } : o)),
-      );
-      void syncFromBackend();
-      return res;
+      try {
+        const res = await apiClient.switchOrderToCod(orderId);
+        setOrders((prev) =>
+          prev.map((o) => (o.orderId === orderId ? { ...o, status: 'CONFIRMED', paymentMethod: 'COD' } : o)),
+        );
+        void syncFromBackend();
+        return res;
+      } catch (err) {
+        if (isSessionExpiredError(err)) handleSessionExpired();
+        throw err;
+      }
     },
-    [apiClient, syncFromBackend],
+    [apiClient, syncFromBackend, handleSessionExpired],
   );
-  const getOrderInvoice = useCallback((orderId: string) => apiClient.getOrderInvoice(orderId), [apiClient]);
+  const getOrderInvoice = useCallback(
+    async (orderId: string) => {
+      try {
+        return await apiClient.getOrderInvoice(orderId);
+      } catch (err) {
+        if (isSessionExpiredError(err)) handleSessionExpired();
+        throw err;
+      }
+    },
+    [apiClient, handleSessionExpired],
+  );
   const getProductReviews = useCallback((slug: string) => apiClient.getProductReviews(slug), [apiClient]);
 
   const recordSearch = (q: string) => {
@@ -1443,26 +1570,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     const roomStr = roomAddress.roomNumber.trim() || 'Counter';
     if (apiConnected && customerTokenRef.current) {
+      if (isJwtTokenExpired(customerTokenRef.current)) {
+        handleSessionExpired();
+        throw new Error('Your session has expired. Please sign in again to continue.');
+      }
       const apiPayMethod: 'COD' | 'UPI' = opts.paymentMethod === 'UPI_ONLINE' ? 'UPI' : 'COD';
-      const created = await apiClient.submitCustomerOrder({
-        items: cartItems.map((i) => {
-          const foundSku = catalog.find((p) => p.variantId === i.variantId)?.sku;
-          return {
-            variantId: i.variantId,
-            ...(foundSku ? { sku: foundSku } : {}),
-            quantity: i.quantity,
-          };
-        }),
-        hostelId: selectedHostel.hostelId,
-        hostelCode: selectedHostel.hostelCode,
-        blockCode: roomAddress.blockCode,
-        roomNumber: roomStr,
-        dropPreference: roomAddress.dropPreference,
-        couponCode: appliedCoupon,
-        paymentMethod: apiPayMethod,
-        deliverySlot: opts.deliverySlot ?? 'Instant Room Delivery (15–22 mins)',
-        ...(opts.note ? { note: opts.note } : {}),
-      });
+      let created: Awaited<ReturnType<NightbiteApiClient['submitCustomerOrder']>>;
+      try {
+        created = await apiClient.submitCustomerOrder({
+          items: cartItems.map((i) => {
+            const foundSku = catalog.find((p) => p.variantId === i.variantId)?.sku;
+            return {
+              variantId: i.variantId,
+              ...(foundSku ? { sku: foundSku } : {}),
+              quantity: i.quantity,
+            };
+          }),
+          hostelId: selectedHostel.hostelId,
+          hostelCode: selectedHostel.hostelCode,
+          blockCode: roomAddress.blockCode,
+          roomNumber: roomStr,
+          dropPreference: roomAddress.dropPreference,
+          couponCode: appliedCoupon,
+          paymentMethod: apiPayMethod,
+          deliverySlot: opts.deliverySlot ?? 'Instant Room Delivery (15–22 mins)',
+          ...(opts.note ? { note: opts.note } : {}),
+        });
+      } catch (err) {
+        if (isSessionExpiredError(err)) {
+          handleSessionExpired();
+        }
+        throw err;
+      }
 
       const syncedRecord: LocalOrderRecord = {
         orderId: created.orderId,
@@ -1502,7 +1641,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (apiConnected && !customerTokenRef.current) {
-      throw new Error('Your Google Sign-In session needs to be refreshed to place a live order. Please sign out and sign back in with Google.');
+      handleSessionExpired();
+      throw new Error('Your session has expired. Please sign in again to place a live order.');
     }
 
     const orderId = crypto.randomUUID();
@@ -1587,6 +1727,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         await apiClient.cancelOrder(orderId, reason);
         void syncFromBackend();
       } catch (err) {
+        if (isSessionExpiredError(err)) handleSessionExpired();
         return { ok: false, message: err instanceof Error ? err.message : 'Unable to cancel order.' };
       }
     }
@@ -1601,15 +1742,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let createdNumber = `NB-TKT-${Date.now().toString().slice(-6)}`;
 
     if (apiConnected && customerTokenRef.current) {
-      const apiTicket = await apiClient.createSupportTicket({
-        category: input.category,
-        ...(input.orderNumber ? { orderNumber: input.orderNumber } : {}),
-        subject: input.subject.trim(),
-        message: input.message.trim(),
-      });
-      createdId = apiTicket.ticketId;
-      createdNumber = apiTicket.ticketNumber;
-      void syncFromBackend();
+      try {
+        const apiTicket = await apiClient.createSupportTicket({
+          category: input.category,
+          ...(input.orderNumber ? { orderNumber: input.orderNumber } : {}),
+          subject: input.subject.trim(),
+          message: input.message.trim(),
+        });
+        createdId = apiTicket.ticketId;
+        createdNumber = apiTicket.ticketNumber;
+        void syncFromBackend();
+      } catch (err) {
+        if (isSessionExpiredError(err)) handleSessionExpired();
+        throw err;
+      }
     }
 
     const ticket: SupportTicketRecord = {
@@ -1668,6 +1814,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setRoomAddress,
         isHydrated,
         isProfileComplete,
+        sessionExpired,
+        handleSessionExpired,
         customerSession,
         signInCustomer,
         signOutCustomer,

@@ -19,6 +19,7 @@ import {
 } from '../../packages/business-rules/src/index.js';
 import { formatHostelRoomAddress, formatRoomLabel } from '../../packages/localization/src/index.js';
 import { updateProfileSchema } from '../../packages/validation/src/index.js';
+import { isJwtTokenExpired, isSessionExpiredError, NightbiteApiError } from '../../packages/api-client/src/index.js';
 import type { CartItemInput, CatalogProductView } from '../../packages/domain-types/src/index.js';
 
 const ownedSnack: CartItemInput = {
@@ -355,5 +356,23 @@ describe('NIGHTBITE Business Rules & Validation', () => {
     expect(
       formatHostelRoomAddress({ hostelCode: 'BH13', blockCode: 'A', roomNumber: 'Gate' }),
     ).toBe('BH13 · Block A · Gate');
+  });
+
+  it('detects expired JWT tokens and 401 session-expired API errors cleanly', () => {
+    const expiredExp = Math.floor(Date.now() / 1000) - 60;
+    const activeExp = Math.floor(Date.now() / 1000) + 3600;
+    const makeJwt = (exp: number) => {
+      const header = Buffer.from(JSON.stringify({ alg: 'HS256' })).toString('base64url');
+      const payload = Buffer.from(JSON.stringify({ sub: 'u1', exp })).toString('base64url');
+      return `${header}.${payload}.sig`;
+    };
+
+    expect(isJwtTokenExpired(makeJwt(expiredExp))).toBe(true);
+    expect(isJwtTokenExpired(makeJwt(activeExp))).toBe(false);
+    expect(isJwtTokenExpired('malformed')).toBe(true);
+
+    expect(isSessionExpiredError(new NightbiteApiError('Session has expired.', 401, 'TOKEN_EXPIRED'))).toBe(true);
+    expect(isSessionExpiredError(new Error('Session has expired.'))).toBe(true);
+    expect(isSessionExpiredError(new NightbiteApiError('Bad request', 400, 'INVALID_COUPON'))).toBe(false);
   });
 });

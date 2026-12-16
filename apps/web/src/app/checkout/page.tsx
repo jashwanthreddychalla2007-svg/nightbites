@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Banknote, CheckCircle2, Clock, CreditCard, Lock, MapPin, ShieldCheck, Tag, Users } from 'lucide-react';
+import { isSessionExpiredError } from '@nightbite/api-client';
 import { NbButton } from '@nightbite/web-ui';
 import { formatInrPaise } from '@nightbite/localization';
 import { useStore } from '@/components/StoreContext';
@@ -20,6 +21,9 @@ export default function CheckoutPage() {
   const {
     hostels,
     customerSession,
+    sessionExpired,
+    handleSessionExpired,
+    signOutCustomer,
     cartItems,
     pricing,
     storeConfig,
@@ -88,6 +92,7 @@ export default function CheckoutPage() {
     !storeConfig.canteenAccepting && cartItems.some((i) => i.fulfillmentSource === 'CANTEEN_FRESH');
   const checkoutBlocked =
     storeConfig.maintenanceMode || storeConfig.campusSuspended || !storeConfig.isOpenNow || canteenPausedWithCanteenItems;
+  const isExpiredState = sessionExpired || Boolean(orderError && isSessionExpiredError(orderError));
   const totalMrpPaise = cartItems.reduce((s, i) => s + i.mrpPaise * i.quantity, 0);
   const mrpSavingsPaise = Math.max(0, totalMrpPaise - pricing.subtotalPaise);
   const roomNumberMissing = !roomAddress.roomNumber.trim();
@@ -172,13 +177,53 @@ export default function CheckoutPage() {
       });
       rzp.open();
     } catch (err) {
-      setOrderError(err instanceof Error ? err.message : 'Unable to place order right now.');
+      if (isSessionExpiredError(err)) {
+        handleSessionExpired();
+        setOrderError(null);
+      } else {
+        setOrderError(err instanceof Error ? err.message : 'Unable to place order right now.');
+      }
       setSubmitting(false);
     }
   };
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 space-y-6">
+      {isExpiredState && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs">
+          <div className="space-y-0.5">
+            <p className="font-black text-[#DC2626] uppercase tracking-wider text-[11px]">
+              Session Expired — Re-login Required
+            </p>
+            <p className="font-bold text-[#7F1D1D]">
+              Your session expired. Your bag ({cartItems.reduce((s, i) => s + i.quantity, 0)} items) and hostel details are saved — sign in again to place this order.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <NbButton
+              type="button"
+              size="sm"
+              onClick={() => {
+                try { sessionStorage.setItem('nb_relogin_preserve', '1'); } catch { /* ignore */ }
+                router.push('/login?expired=1&next=/checkout');
+              }}
+            >
+              Sign In Again &amp; Finish Order →
+            </NbButton>
+            <NbButton
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                signOutCustomer();
+                router.push('/login');
+              }}
+            >
+              Log Out
+            </NbButton>
+          </div>
+        </div>
+      )}
       {checkoutBlocked && (
         <div role="alert" className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs font-bold text-[#DC2626]">
           {storeConfig.maintenanceMode
@@ -190,7 +235,7 @@ export default function CheckoutPage() {
             : `Store is currently closed: ${storeConfig.statusLabel} (Operating hours: ${storeConfig.activeWindowLabel} IST).`}
         </div>
       )}
-      {orderError && (
+      {orderError && !isExpiredState && (
         <div role="alert" className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs font-bold text-[#DC2626]">
           {orderError}
         </div>
@@ -434,14 +479,29 @@ export default function CheckoutPage() {
             )}
           </div>
 
-          <NbButton type="submit" size="lg" className="w-full" disabled={submitting || checkoutBlocked || roomNumberMissing}>
-            <Lock className="h-4 w-4 text-[#F9BA3E]" />
-            {roomNumberMissing
-              ? 'Enter Room Number to Order'
-              : paymentMethod === 'COD'
-              ? `Place Order (${formatInrPaise(pricing.totalPayablePaise)} COD)`
-              : `Confirm & Pay ${formatInrPaise(pricing.totalPayablePaise)}`}
-          </NbButton>
+          {isExpiredState ? (
+            <NbButton
+              type="button"
+              size="lg"
+              className="w-full"
+              onClick={() => {
+                try { sessionStorage.setItem('nb_relogin_preserve', '1'); } catch { /* ignore */ }
+                router.push('/login?expired=1&next=/checkout');
+              }}
+            >
+              <Lock className="h-4 w-4 text-[#F9BA3E]" />
+              Sign In Again to Place Order →
+            </NbButton>
+          ) : (
+            <NbButton type="submit" size="lg" className="w-full" disabled={submitting || checkoutBlocked || roomNumberMissing}>
+              <Lock className="h-4 w-4 text-[#F9BA3E]" />
+              {roomNumberMissing
+                ? 'Enter Room Number to Order'
+                : paymentMethod === 'COD'
+                ? `Place Order (${formatInrPaise(pricing.totalPayablePaise)} COD)`
+                : `Confirm & Pay ${formatInrPaise(pricing.totalPayablePaise)}`}
+            </NbButton>
+          )}
           <p className="text-[11px] text-[#646E88] flex items-center gap-1.5">
             <CheckCircle2 className="h-3.5 w-3.5 text-[#15803D] shrink-0" /> Free cancellation before preparation begins.
           </p>
